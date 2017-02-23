@@ -43,20 +43,20 @@ samples = []    # will contain all the samples, as provided by the VCF
 #
 # function to reverse complete sequence. It finds complement and inverts the order
 #
-def rev_comp(x):
-        y = []
-        for i in x:
-                if i == 'A':
-                        y.append('T')
-                elif i == 'C':
-                        y.append('G')
-                elif i == 'G':
-                        y.append('C')
-                elif i == 'T':
-                        y.append('A')
-                elif i not in ['A', 'C', 'G', 'T']:
-                        y.append('N')
-        return ''.join(y[::-1])
+def rev_comp(seq):
+        rev = []
+        for nt in seq:
+                if nt == 'A':
+                        rev.append('T')
+                elif nt == 'C':
+                        rev.append('G')
+                elif nt == 'G':
+                        rev.append('C')
+                elif nt == 'T':
+                        rev.append('A')
+                elif nt not in ['A', 'C', 'G', 'T']:
+                        rev.append('N')
+        return ''.join(rev[::-1])
 
 
 starttime = time.time()
