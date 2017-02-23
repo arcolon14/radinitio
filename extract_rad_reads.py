@@ -40,8 +40,6 @@ starttime = time.time()
 def elapsed():
 	return round(time.time()-starttime)
 
-samples = [0, 19]  #for testing a few samples
-
 for sample_n in range(samples):
 	print elapsed(), 'Loading sample', sample_n
 	sys.stdout.flush()
@@ -80,7 +78,7 @@ for sample_n in range(samples):
 		# cut it to a random insert length (from a normal distribution)
 		insert_len = int(random.gauss(ins_mean, ins_stdv))            # mean ins length, sd of ins length
                 if insert_len >= len(locus[1]):
-                        insert_len = len(locus[1] - 1)                        # to remove indexes bigger that the locus
+                        insert_len = len(locus[1]) - 1                         # to remove indexes bigger that the locus
                 insert = locus[1][:insert_len]
 		
 		# split into paired reads - forward read
