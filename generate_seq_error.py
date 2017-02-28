@@ -1,41 +1,63 @@
 #! /usr/bin/python
 
-import random, gzip, sys, time
+import random, gzip, sys, time, optparse
 
-fasta = '/home/angelgr2/research/simulations_rad/rad_reads/files_from_test/'
-#fasta = '/home/angelgr2/research/simulations_rad/rad_reads/'
+#
+# set command line variables:
+#
+p = optparse.OptionParser()
+p.add_option('-r', '--rad_reads', dest='reads')
+p.add_option('-o', '--outpath', dest='outp')
+p.add_option('-l', '--read_length', type='int', dest='rlen')
+opts, args = p.parse_args()
 
-outdir = '/home/angelgr2/research/simulations_rad/fastq_files/files_from_test_v3/'
+# later versions of the code could implement the parameters for the phred scores and errors as additional variables
 
 #
 # variables
 #
-seq_len = 200                                  # length of the reads, comes from the previous step of analysis
+seq_len = opts.rlen                            # length of the reads, comes from the previous step of analysis
 phred = []                                     # list contains randomly generated phred scores 
 
 starttime = time.time()
 def elapsed():
-        return round(time.time()-starttime, 2)
+    return round(time.time()-starttime, 2)
 
 #
 # function to introduce random errors into sequence
 #
 def seq_error(seq):
+    # determine number of errors
+    mu = (1.0/100.0) * seq_len                 # number of errors defined by the error rate times the length of the sequence
+    si = 2
+    errors = int(round(random.gauss(mu, si)))
+    if errors < 0:
+        errors = 0
+    # introduce error
+    lseq = list(seq)
+    for i in range(errors):                   
+        e = random.randrange(seq_len)          # per error, determine its position in the sequence
+        lseq[e] = random.choice('ACGTN')       # change to random nucleotide
+    return ''.join(lseq)
+# this function defines provides a constant error rate across the whole sequence. could be improved in the future. 
+
+'''
+def seq_error(seq):
     lseq = list(seq)     
     thresh = 1                                 # threshold of errors. increased as you go along the read         
     for i in range(len(lseq)):
         # introduce errors
-        err = random.choice(range(1000))       # thresh/err rate of error. rate changes along read
+        err = random.choice(range(100))       # thresh/err rate of error. rate changes along read
         if err < thresh:
             lseq[i] = random.choice('ACGTN')   # change to a random nucleotide 
         thresh += 0.05                         # increase of the error rate
-	return ''.join(lseq)        
-
+    return ''.join(lseq)        
+'''
 
 #
 # generate random phred scores
 #
-print elapsed(), '- Generating Phred...'
+print( elapsed(), '- Generating Phred...')
 sys.stdout.flush()
 
 for i in range(10):                            # generate 10 random phred scores
@@ -53,7 +75,7 @@ for i in range(10):                            # generate 10 random phred scores
 		sigma += 0.025
 	phred.append(''.join(score))	             
 
-print elapsed(), '- Phred Generated'
+print( elapsed(), '- Phred Generated')
 sys.stdout.flush()
 
 
@@ -62,17 +84,17 @@ sys.stdout.flush()
 #
 for sample in range(20):
 
-    print elapsed(), '- Loading sample :', sample
+    print( elapsed(), '- Processing sample :', sample)
     sys.stdout.flush()
     
     # open/create corresponding files
-    indir = fasta+'msp_'+str(sample)+'-rad_reads.fa.gz'
-    outpath = outdir+'msp_'+str(sample)+'-seq_processed.fq'
+    indir = opts.reads+'/msp_'+str(sample)+'-rad_reads.fa.gz'
+    outpath = opts.outp+'/msp_'+str(sample)+'-seq_processed.fq'
     out = open(outpath, 'w')
 
     header = None
     sequence = None
-    for ln in gzip.open(indir, 'r'):
+    for ln in gzip.open(indir, 'rt'):
         line = ln.strip('\n')
         if line[0] == '>':
             header = line                                       # determine and store header
@@ -85,7 +107,6 @@ for sample in range(20):
 
     out.close()
 	
-
-print elapsed(), '- Total time'
+print( elapsed(), '- Total time')
 sys.stdout.flush()
 
