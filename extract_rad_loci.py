@@ -1,22 +1,21 @@
 #! /usr/bin/python
 
-import sys, re, gzip, time
+import sys, re, gzip, time, optparse
 
-vcf = '/home/angelgr2/research/simulations_rad/all_snps.vcf.gz'
-#vcf = '/home/angelgr2/research/simulations_rad/test_snps.vcf.gz'
-
-fasta = '/home/angelgr2/research/simulations_rad/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz'
-#fasta = '/home/angelgr2/research/simulations_rad/test_genome.fa.gz'
-
-outdir = '/home/angelgr2/research/simulations_rad/rad_loci/'
+#
+# set command line variables:
+#
+p = optparse.OptionParser()
+p.add_option('-g', '--genome', dest='geno')
+p.add_option('-v', '--vcf_dir', dest='vcfd')
+p.add_option('-o', '--outpath', dest='outp')
+opts, args = p.parse_args()
 
 enz = 'SbfI'
-
 renz = {}                                #dictionary that contains info for many different enzymes
 renz['SbfI']  = 'CCTGCAGG'               #it cuts CC|TGCAGG
 renz['PstI']  = 'CTGCAG'                 #it cuts CTGCA|G
 renz['EcoRI'] = 'GAATTC'                 #it cuts G|AATTC
-
 
 #
 # variables and contents
@@ -62,22 +61,22 @@ def elapsed():
 # load the genome into GENOME dictionary
 # structure of this dictionary:     { groupI : ATCGCAGGACTTACG... }
 #
-print(elapsed(), 'Loading the genome...')
+print(elapsed(), '- Loading the genome...')
 sys.stdout.flush()
 
 seq = []
 head = None
-for line in gzip.open(fasta, 'rt'):
+for line in gzip.open(opts.geno, 'rt'):
     row = line.strip('\n')
     if row[0] == '>':
         if row[1] not in ('M', 's'):        #this removes both MT dna and scaffolds
             if head != None:
                 GENOME[head] = ''.join(seq)
 
-                regex = re.match('>(\S+) dna:[a-z]+ [a-z]+:BROADS1:\S+:[0-9]+ REF', line)
-                #this creates a key for the dict using just the group number and not the whole fasta header
-                head = regex.group(1)
-                seq = []
+            regex = re.match('>(\S+)', line)
+            #this creates a key for the dict using just the group number and not the whole fasta header
+            head = regex.group(1)
+            seq = []
 
         elif row[1] == 's':
             break                           #stop once you reach the scaffolds, the last sequences in the genome file
@@ -93,12 +92,12 @@ seq = None
 # extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
 # structure of this dictionary:    { groupI : [(pos1, A/T, gt1gt2gt3gt4), ... ]}
 #
-print(elapsed(), 'Loading the SNPs...')
+print(elapsed(), '- Loading the SNPs...')
 sys.stdout.flush()
 
 curr_chrom = None
 chrom_snps = None
-for line in gzip.open(vcf, 'rt'):
+for line in gzip.open(opts.vcfd, 'rt'):
     if line[0] == '#':
 
         # Extract samples
@@ -139,27 +138,27 @@ SNPS[chrom] = chrom_snps
 # find rad loci per chromosome - into CUTS dictionary
 # structure of this dictionary:   { groupI : [ pos1, pos2, pos3, ... ] }
 #
-print(elapsed(), 'Finding cutsites...')
+print(elapsed(), '- Finding cutsites...')
 sys.stdout.flush()
 for k in sorted(SNPS.keys()):
-    print('For chromosome \''+k+'\'...')
+
+    print(elapsed(), '- For chromosome', k)
     cuts = []
     for match in re.finditer(renz[enz], GENOME[k]):
         cuts.append(match.start())
     CUTS[k] = cuts
 
-
 #
 # extract rad loci
 #
-print(elapsed(), 'Extracting RAD loci...')
+print(elapsed(), '- Extracting RAD loci...')
 sys.stdout.flush()
 
 for sam_i, sam in enumerate(samples):
-    print(elapsed(), 'Sample \''+sam_i+'\'...')
+    print(elapsed(), '- Extracting Sample:', sam_i)
     sys.stdout.flush()
 
-    outpath = outdir+sam+'-rad_loci.fa'
+    outpath = opts.outp+'/'+sam+'-rad_loci.fa'
     out = open(outpath, 'w')
 
     for k in sorted(CUTS.keys()):
@@ -191,38 +190,36 @@ for sam_i, sam in enumerate(samples):
 
                 # create the locus
                 copy = list(seq[sta:end])
-                    for allele in [0, 1]:
+                for allele in [0, 1]:
 
-                        for snp in curr_snps:
+                    for snp in curr_snps:
 
-                            geno = int(snp[2][ (sam_i * 2) + allele ]) 
-                            pos = snp[0] - sta
+                        geno = int(snp[2][ (sam_i * 2) + allele ]) 
+                        pos = snp[0] - sta
 
-                            # change alleles based on genotype
-                            if geno == 1:
-                                copy[pos] = snp[1][2]
+                        # change alleles based on genotype
+                        if geno == 1:
+                            copy[pos] = snp[1][2]
 
-                        # split into forward and reverse locus
-                        f_locus = copy[-1000:]         # the last 1000 elements of the list
-                        r_locus = copy[:1000]
+                    # split into forward and reverse locus
+                    f_locus = copy[-1000:]         # the last 1000 elements of the list
+                    r_locus = copy[:1000]
 
-                        # print RAD loci with changed SNPs - forward locus
+                    # print RAD loci with changed SNPs - forward locus
+                    h1 = '>'+sam+':'+k+':loci'+str(i+1)+'+:copy'+str(allele+1)+':'+str(end - 1000)+'-'+str(end)
+                    s1 = ''.join(f_locus)
 
-                        h1 = '>'+sam+':'+k+':loci'+str(i+1)+'+:copy'+str(allele+1)+':'+str(end - 1000)+'-'+str(end)
-                        s1 = ''.join(f_locus)
+                    out.write(h1+'\n')
+                    out.write(s1+'\n')
 
-                        out.write(h1+'\n')
-                        out.write(s1+'\n')
+                    # print RAD loci with changed SNPs - reverse locus
+                    h2 = '>'+sam+':'+k+':loci'+str(i+1)+'-:copy'+str(allele+1)+':'+str(sta)+'-'+str(sta + 1000)
+                    s2 = rev_comp(r_locus)
 
-                        # print RAD loci with changed SNPs - reverse locus
-
-                        h2 = '>'+sam+':'+k+':loci'+str(i+1)+'-:copy'+str(allele+1)+':'+str(sta)+'-'+str(sta + 1000)
-                        s2 = rev_comp(r_locus)
-
-                        out.write(h2+'\n')
-                        out.write(s2+'\n')
+                    out.write(h2+'\n')
+                    out.write(s2+'\n')
 
     out.close()
 
-print(elapsed())
+print(elapsed(), '- Total Time')
 sys.stdout.flush()
