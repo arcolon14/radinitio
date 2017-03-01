@@ -69,8 +69,8 @@ seq = None
 #
 # open output file
 #
-outfile = opts.outp+'/master_snps.vcf'
-out = open(outfile, 'wt')
+outfile = opts.outp+'master_snps.vcf.gz'
+out = gzip.open(outfile, 'wt')
 
 #
 # work on the vcf header
@@ -96,7 +96,7 @@ for k in sorted(GENOME.keys()):
     print(elapsed(), '- Processing VCF:', k)
     sys.stdout.flush()
     
-    vcf_dir = opts.vcfd+'/'+k+'-simulated_snps.vcf'
+    vcf_dir = opts.vcfd+k+'-simulated_snps.vcf'
     seq = GENOME[k]
     for i, line in enumerate(open(vcf_dir, 'rt')):
         if line[0] == '#':
