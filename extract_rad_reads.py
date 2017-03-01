@@ -53,11 +53,11 @@ for sample_n in range(samples):
     sys.stdout.flush()
 	
     # process input files
-    infile = opts.loci+'/msp_'+str(sample_n)+'-rad_loci.fa.gz'
+    infile = opts.loci+'msp_'+str(sample_n)+'-rad_loci.fa.gz'
 	
     # process output files
-    outpath = opts.outp+'/msp_'+str(sample_n)+'-rad_reads.fa'
-    out = open(outpath, 'w')
+    outpath = opts.outp+'msp_'+str(sample_n)+'-rad_reads.fa.gz'
+    out = gzip.open(outpath, 'wt')
 	
     header = None
     sequence = None
