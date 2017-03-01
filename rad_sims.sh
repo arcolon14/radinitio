@@ -12,19 +12,19 @@ module load python/3
 # variables and paths
 #
 
-# path to the reference genome
+# path to the reference genome - this is a file
 GENOME=/home/angelgr2/research/simulations_rad/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
-# individual simulated vcfs
+# individual simulated vcfs - this is a directory
 INDVCF=/home/angelgr2/research/simulations_rad/simulated_vcfs/
-# master vcf - all snps
-MASVCF=/home/angelgr2/research/simulations_rad/master_vcf/
-# extracted RAD loci
+# master vcf (all snps) - this is a file
+MASVCF=/home/angelgr2/research/simulations_rad/master_vcf/master_snps.vcf.gz
+# extracted RAD loci - this is a directory
 LOCI=/home/angelgr2/research/simulations_rad/rad_loci/
-# extracted RAD reads
+# extracted RAD reads - this is a directory
 READS=/home/angelgr2/research/simulations_rad/rad_reads/
-# fastq fles
+# fastq fles - this is a directory
 FASTQ=/home/angelgr2/research/simulations_rad/fastq_files/
-# scripts
+# scripts - this is a directory
 SCRIPTS=/home/angelgr2/research/simulations_rad/scripts/
 
 #
