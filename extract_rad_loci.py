@@ -158,8 +158,8 @@ for sam_i, sam in enumerate(samples):
     print(elapsed(), '- Extracting Sample:', sam_i)
     sys.stdout.flush()
 
-    outpath = opts.outp+'/'+sam+'-rad_loci.fa'
-    out = open(outpath, 'w')
+    outpath = opts.outp+sam+'-rad_loci.fa.gz'
+    out = gzip.open(outpath, 'wt')
 
     for k in sorted(CUTS.keys()):
         curr_snps = []              # list of current snps (in loci)
