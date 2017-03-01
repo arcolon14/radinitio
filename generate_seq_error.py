@@ -26,6 +26,7 @@ def elapsed():
 #
 # function to introduce random errors into sequence
 #
+'''
 def seq_error(seq):
     # determine number of errors
     mu = (1.0/100.0) * seq_len                 # number of errors defined by the error rate times the length of the sequence
@@ -40,19 +41,20 @@ def seq_error(seq):
         lseq[e] = random.choice('ACGTN')       # change to random nucleotide
     return ''.join(lseq)
 # this function defines provides a constant error rate across the whole sequence. could be improved in the future. 
-
 '''
 def seq_error(seq):
     lseq = list(seq)     
-    thresh = 1                                 # threshold of errors. increased as you go along the read         
-    for i in range(len(lseq)):
+    i_thr = 1000                               # initial threshold of errors        
+    f_thr = 10000                              # final threshold of errors
+    rang = 1e9
+    thr = 1000
+    for i in range(seq_len):
         # introduce errors
-        err = random.choice(range(100))       # thresh/err rate of error. rate changes along read
-        if err < thresh:
+        err = random.randrange(rang)           # thresh/err rate of error. rate changes along read
+        if err < thr:
             lseq[i] = random.choice('ACGTN')   # change to a random nucleotide 
-        thresh += 0.05                         # increase of the error rate
+        thr += int( (f_thr - i_thr)/(seq_len) )                         # increase of the error rate
     return ''.join(lseq)        
-'''
 
 #
 # generate random phred scores
@@ -88,9 +90,9 @@ for sample in range(20):
     sys.stdout.flush()
     
     # open/create corresponding files
-    indir = opts.reads+'/msp_'+str(sample)+'-rad_reads.fa.gz'
-    outpath = opts.outp+'/msp_'+str(sample)+'-seq_processed.fq'
-    out = open(outpath, 'w')
+    indir = opts.reads+'msp_'+str(sample)+'-rad_reads.fa.gz'
+    outpath = opts.outp+'msp_'+str(sample)+'-seq_processed.fq.gz'
+    out = gzip.open(outpath, 'wt')
 
     header = None
     sequence = None
@@ -102,11 +104,14 @@ for sample in range(20):
             sequence = line                                     # determine and store sequence                       
             out.write('@'+header[1:]+'\n')                      # convert fasta to fastq header
             out.write(seq_error(sequence)+'\n')                 # introduce error to the sequence
-            out.write('+'+'\n')
+            out.write('+\n')
             out.write(random.choice(phred)+'\n')                # create and introduce phred score
-
+    
+    # finish sample
     out.close()
-	
+    print( elapsed(), '- Finishing sample :', sample)
+    sys.stdout.flush()
+    	
 print( elapsed(), '- Total time')
 sys.stdout.flush()
 
