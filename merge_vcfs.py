@@ -69,7 +69,7 @@ seq = None
 #
 # open output file
 #
-outfile = opts.outp+'master_snps.vcf.gz'
+outfile = opts.outp
 out = gzip.open(outfile, 'wt')
 
 #
