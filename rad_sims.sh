@@ -22,8 +22,6 @@ MASVCF=/home/angelgr2/research/simulations_rad/master_vcf/master_snps.vcf.gz
 LOCI=/home/angelgr2/research/simulations_rad/rad_loci/
 # extracted RAD reads - this is a directory
 READS=/home/angelgr2/research/simulations_rad/rad_reads/
-# fastq fles - this is a directory
-FASTQ=/home/angelgr2/research/simulations_rad/fastq_files/
 # scripts - this is a directory
 SCRIPTS=/home/angelgr2/research/simulations_rad/scripts/
 
@@ -37,9 +35,7 @@ python3 $SCRIPTS/merge_vcfs.py -g $GENOME -v $INDVCF -o $MASVCF
 # extract RAD loci from the reference genome and add corresponding mutations
 python3 $SCRIPTS/extract_rad_loci.py -g $GENOME -v $MASVCF -o $LOCI
 
-# convert RAD loci into RAD reads by modifying shearing and read length
+# convert RAD loci into RAD reads by modifying shearing and introducing sequencing error
 python3 $SCRIPTS/extract_rad_reads.py -l $LOCI -o $READS -s 20 -i 1000000 -r 250 -m 700 -d 75
 
-# convert RAD reads into FASTQ files by introducing sequencing error and phred scores
-python3 $SCRIPTS/generate_seq_error.py -r $READS -o $FASTQ -l 250
 
