@@ -63,7 +63,7 @@ simulation = msprime.simulate(
 #
 # output simulation as a VCF
 #
-out_vcf = opts.out+opts.chrom+'-simulated_snps.vcf'
+out_vcf = opts.out+'/'+opts.chrom+'-simulated_snps.vcf'
 with open(out_vcf, 'w') as vcf_file:
     simulation.write_vcf(vcf_file, ploid)
 
