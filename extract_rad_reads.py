@@ -44,6 +44,26 @@ def rev_comp(seq):
             rev.append('N')
     return ''.join(rev[::-1])
 
+#
+# function to generate sequencing error
+#
+i_thr = 1000                               # initial threshold of errors
+f_thr = 10000                              # final threshold of errors
+rang = 1e9
+step = int( (f_thr - i_thr)/(read_len) )
+
+def seq_error(seq):
+    lseq = list(seq)
+    thr = 1000
+    for i in range(seq_len):
+        # introduce errors
+        err = random.randrange(rang)        # thresh/err rate of error. rate changes along read
+        if err < thr:
+            lseq[i] = random.choice('ACGT') # change to a random nucleotide
+        thr += step                         # increase of the error rate
+    return ''.join(lseq)
+                                                            
+
 starttime = time.time()
 def elapsed():
     return round(time.time()-starttime, 2)
@@ -60,20 +80,15 @@ for sample_n in range(samples):
     out = gzip.open(outpath, 'wt')
 	
     header = None
-    sequence = None
     loci = []                    # [ (locus1, seq1), (locus2, seq2), ... ]
 	
     # store loci into a list
-    print(elapsed(), '- Loading loci - sample :', sample_n)
-    sys.stdout.flush()
-	
     for line in gzip.open(infile, 'rt'):
         row = line.strip('\n')
         if row[0] == '>':
             header = row
         elif row[0] != '>':
-            sequence = row
-            loci.append( ( header, sequence ) )
+            loci.append( ( header, row ) )
 	
     # itereate randomly over our list of loci - number of iterations is representative of average coverage
     print(elapsed(), '- Iterating over loci - sample :', sample_n)
@@ -90,21 +105,16 @@ for sample_n in range(samples):
         insert = locus[1][:insert_len]
 		
         # split into paired reads - forward read
-        h1 = locus[0]+':read_'+str(i)+':1'
+        out.write(locus[0]+':read_'+str(i)+':1'+'\n')
         # read is defined from the start of the locus to the read length
-        s1 = locus[1][:read_len]
+        out.write(seq_error(locus[1][:read_len])+'\n')
 		
-        out.write(h1+'\n')
-        out.write(s1+'\n')
 		
         # split into paired reads - reverse read
-        h2 = locus[0]+':read_'+str(i)+':2'
+        out.write(locus[0]+':read_'+str(i)+':2'+'\n')
         # read is defined from the end of the locus at the insert length, minus the read length 
-        s2 = rev_comp(locus[1][(insert_len - read_len):insert_len])
-
-        out.write(h2+'\n')
-        out.write(s2+'\n')
-
+        out.write(seq_error(rev_comp(locus[1][(insert_len - read_len):insert_len]))+'\n')
+        
     out.close()
 
 print(elapsed(), '- Total time')
