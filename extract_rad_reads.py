@@ -1,6 +1,7 @@
 #! /usr/bin/python
 
 import random, gzip, time, sys, optparse
+import numpy as np
 
 #
 # set command line variables:
@@ -25,7 +26,6 @@ read_len = opts.rlen               # size of read length in bp
 ins_mean = opts.mean               # mean insert size
 ins_stdv = opts.stdv               # insert size standard deviation
 
-
 #
 # function to reverse complete sequence. It finds complement and inverts the order
 #
@@ -40,7 +40,7 @@ def rev_comp(seq):
             rev.append('C')
         elif nt == 'T':
             rev.append('A')
-        elif nt not in ['A', 'C', 'G', 'T']:
+        else:
             rev.append('N')
     return ''.join(rev[::-1])
 
@@ -49,20 +49,19 @@ def rev_comp(seq):
 #
 i_thr = 1000                               # initial threshold of errors
 f_thr = 10000                              # final threshold of errors
-rang = 1e9
+big = 1e9
 step = int( (f_thr - i_thr)/(read_len) )
 
+# introduce errors
 def seq_error(seq):
     lseq = list(seq)
     thr = 1000
-    for i in range(seq_len):
-        # introduce errors
-        err = random.randrange(rang)        # thresh/err rate of error. rate changes along read
-        if err < thr:
-            lseq[i] = random.choice('ACGT') # change to a random nucleotide
-        thr += step                         # increase of the error rate
+    rdm = np.random.randint(big, size=read_len)
+    for i in range(read_len):
+        if rdm[i] < thr:
+            lseq[i] = 'ACGT'[rdm[i]%4]
+        thr += step                        # increase of the error rate
     return ''.join(lseq)
-                                                            
 
 starttime = time.time()
 def elapsed():
@@ -81,14 +80,13 @@ for sample_n in range(samples):
 	
     header = None
     loci = []                    # [ (locus1, seq1), (locus2, seq2), ... ]
-	
+    
     # store loci into a list
     for line in gzip.open(infile, 'rt'):
-        row = line.strip('\n')
-        if row[0] == '>':
-            header = row
-        elif row[0] != '>':
-            loci.append( ( header, row ) )
+        if line[0] == '>':
+            header = line
+        elif line[0] != '>':
+            loci.append( ( header[:-1], line[:-1] ) )
 	
     # itereate randomly over our list of loci - number of iterations is representative of average coverage
     print(elapsed(), '- Iterating over loci - sample :', sample_n)
@@ -97,23 +95,20 @@ for sample_n in range(samples):
     for i in range(itrs):
         # select random loci from the list
         locus = random.choice(loci)
-                		
+        
         # cut it to a random insert length (from a normal distribution)
-        insert_len = int(random.gauss(ins_mean, ins_stdv))            # mean ins length, sd of ins length
-        if insert_len >= len(locus[1]):
-            insert_len = len(locus[1]) - 1                            # to remove indexes bigger that the locus
-        insert = locus[1][:insert_len]
-		
+        insert_len = int(random.gauss(ins_mean, ins_stdv))
+        insert_len = max(read_len, min(len(locus), insert_len))
+        
         # split into paired reads - forward read
-        out.write(locus[0]+':read_'+str(i)+':1'+'\n')
+        out.write('{}:read_{:d}:{:d}:1\n'.format(locus[0], i, insert_len))      # adds read # and insert length to the header
         # read is defined from the start of the locus to the read length
-        out.write(seq_error(locus[1][:read_len])+'\n')
-		
+        out.write('{}\n'.format(seq_error(locus[1][:read_len])))
 		
         # split into paired reads - reverse read
-        out.write(locus[0]+':read_'+str(i)+':2'+'\n')
+        out.write('{}:read_{:d}:{:d}:2\n'.format(locus[0], i))
         # read is defined from the end of the locus at the insert length, minus the read length 
-        out.write(seq_error(rev_comp(locus[1][(insert_len - read_len):insert_len]))+'\n')
+        out.write('{}\n'.format(seq_error(rev_comp(locus[1][(insert_len - read_len):insert_len]))))
         
     out.close()
 
