@@ -98,7 +98,8 @@ for sample_n in range(samples):
         
         # cut it to a random insert length (from a normal distribution)
         insert_len = int(random.gauss(ins_mean, ins_stdv))
-        insert_len = max(read_len, min(len(locus), insert_len))
+        if insert_len > len(locus[1]):
+            insert_len = len(locus[1])
         
         # split into paired reads - forward read
         out.write('{}:read_{:d}:{:d}:1\n'.format(locus[0], i, insert_len))      # adds read # and insert length to the header
@@ -106,7 +107,7 @@ for sample_n in range(samples):
         out.write('{}\n'.format(seq_error(locus[1][:read_len])))
 		
         # split into paired reads - reverse read
-        out.write('{}:read_{:d}:{:d}:2\n'.format(locus[0], i))
+        out.write('{}:read_{:d}:{:d}:2\n'.format(locus[0], i, insert_len))
         # read is defined from the end of the locus at the insert length, minus the read length 
         out.write('{}\n'.format(seq_error(rev_comp(locus[1][(insert_len - read_len):insert_len]))))
         
