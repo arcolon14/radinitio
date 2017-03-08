@@ -11,6 +11,8 @@ samples=/home/angelgr2/research/simulations_rad/rad_reads
 output=/home/angelgr2/research/simulations_rad/stacks_test/denovo_test
 pops=/home/angelgr2/research/simulations_rad/stacks_test
 
+module load gcc/4.9.2
+
 $scripts/denovo_map.pl -b 1 -T 16 -S -o $output -O $pops/populations.tsv -m 3 -M 2 -n 0 \
 -s $samples/msp_0-rad_reads.fa.gz \
 -s $samples/msp_1-rad_reads.fa.gz \
