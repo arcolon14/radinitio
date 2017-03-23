@@ -85,7 +85,7 @@ for k in sorted(GENOME.keys()):
     out.write('##contig=<ID='+str(k)+'>'+'\n')
 
 header = '''##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
-#CHROM  POS     ID      REF     ALT     QUAL    FILTER  INFO    FORMAT  msp_0   msp_1   msp_2   msp_3   msp_4   msp_5   msp_6   msp_7     msp_8   msp_9   msp_10  msp_11  msp_12  msp_13  msp_14  msp_15  msp_16  msp_17  msp_18  msp_19'''
+#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tmsp_0\tmsp_1\tmsp_2\tmsp_3\tmsp_4\tmsp_5\tmsp_6\tmsp_7\tmsp_8\tmsp_9\tmsp_10\tmsp_11\tmsp_12\tmsp_13\tmsp_14\tmsp_15\tmsp_16\tmsp_17\tmsp_18\tmsp_19'''
 out.write(header+'\n')
 header = None
 
