@@ -42,12 +42,11 @@ msprime.PopulationConfiguration(                    # for population 2
 #
 # determine migration parameters
 #
-M = 0.1                                                 # symmetric migration rate
-d = 2                                                   # number of populations
+M = 0.001                                               # symmetric migration rate
+d = 2                                                   # number of populations (demes)
 m = M / (4 * (d - 1))                                   # per generation migration rate
-matrix = [
-    [0,m],
-    [m,0] ]
+matrix = [ [ 0 , m ] , 
+           [ m , 0 ] ]
 
 #  
 # create msprime simulation object
