@@ -172,7 +172,7 @@ for sam_i, sam in enumerate(samples):
             if cut >= 1000:
 
                 #
-                # identify snps for whole locus: forward + revers
+                # identify snps for whole locus: forward + reverse
                 #
                 sta = ( cut - 994 )                 # start of the locus, start of reverse
                 end = ( cut + 1002 )                # end of the locus, end of forward
@@ -218,8 +218,38 @@ for sam_i, sam in enumerate(samples):
 
                     out.write(h2+'\n')
                     out.write(s2+'\n')
+        
+                #
+                # after last sample is extracted, generate a RAD loci-only VCF
+                #        
+                if sam_i == ( len(samples) - 1):
+            
+                    # select only Current SNPs 
+                    for snp in curr_snps:
+                    
+                        # generate genotype line
+                        genotypes = []
+                        for geno_i, geno in enumerate(snp[2]):
+                            if geno_i % 2 == 0:
+                                genotypes.append(geno)
+                                genotypes.append('|')
+                            else:
+                                genotypes.append(geno)
+                                genotypes.append('\t')
+                        genos = ''.join(genotypes)
+                        
+                        loc = 'loci'+str(i+1)
+                        
+                        # VCF header format is:
+                        #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...                        
+                        print(k, snp[0], loc, snp[1][0], snp[1][2], '.\tPASS\t.\tGT', genos, sep='\t')
+                        
 
     out.close()
-
+        
 print(elapsed(), '- Total Time')
 sys.stdout.flush()
+
+
+
+
