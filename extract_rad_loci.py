@@ -11,6 +11,8 @@ p.add_option('-v', '--vcf_dir', dest='vcfd')
 p.add_option('-o', '--outpath', dest='outp')
 opts, args = p.parse_args()
 
+rvcf = '/home/angelgr2/research/simulations_rad/loci_snps_test/rad_filtered.vcf.gz'
+
 enz = 'SbfI'
 renz = {}                                #dictionary that contains info for many different enzymes
 renz['SbfI']  = 'CCTGCAGG'               #it cuts CC|TGCAGG
@@ -88,6 +90,8 @@ GENOME[head] = ''.join(seq)
 seq = None
 
 
+out2 = gzip.open(rvcf, 'wt')
+
 #
 # extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
 # structure of this dictionary:    { groupI : [(pos1, A/T, gt1gt2gt3gt4), ... ]}
@@ -100,11 +104,19 @@ chrom_snps = None
 for line in gzip.open(opts.vcfd, 'rt'):
     if line[0] == '#':
 
-        # Extract samples
+        # Extract samples and output header to vcf
         if line[1:6] == 'CHROM':
             fields = line.strip('\n').split()
-            for sample in fields[9:]:
-                samples.append(sample)
+            header = []
+            for f in fields:
+                header.append(f)
+                if f[0:3] == 'msp':
+                    samples.append(f)
+            out2.write('\t'.join(header)+'\n')
+            
+        # output rest of fasta header to filtered VCF 
+        else:
+            out2.write( line )
 
         continue
 
@@ -241,11 +253,13 @@ for sam_i, sam in enumerate(samples):
                         loc = 'loci'+str(i+1)
                         
                         # VCF header format is:
-                        #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...                        
-                        print(k, snp[0], loc, snp[1][0], snp[1][2], '.\tPASS\t.\tGT', genos, sep='\t')
+                        #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...                 
+                        out2.write(k+'\t'+str(snp[0])+'\t'+loc+'\t'+snp[1][0]+'\t'+snp[1][2]+'\t.\tPASS\t.\tGT\t'+genos+'\n')
                         
 
     out.close()
+    
+out2.close()
         
 print(elapsed(), '- Total Time')
 sys.stdout.flush()
