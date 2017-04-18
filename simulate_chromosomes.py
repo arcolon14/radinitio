@@ -1,4 +1,4 @@
-#!/usr/bin/env python3 
+#!/usr/bin/env python3
 
 import msprime
 import time, sys, optparse
@@ -19,19 +19,19 @@ p.add_option(      '--mig-r',     type='float', dest='mig_r',     help='symmetri
 
 opts, args = p.parse_args()
 
-ne_list = [int(ne) for ne in opts.ne.split(',')]
+ne_list = [int(float(ne)) for ne in opts.ne.split(',')]
 if len(ne_list) == 1:
     ne_list = [ne_list[0] for i in range(opts.npops)]
-if len(ne_list) != opts.npops:
+elif len(ne_list) != opts.npops:
     print('Error: bad --eff-size parameter')
     sys.exit()
 
 samples_list = [int(float(s)) for s in opts.n_samples.split(',')]
 if len(samples_list) == 1:
     samples_list = [samples_list[0] for i in range(opts.npops)]
-    if len(samples_list) != opts.npops:
-        print('Error: bad --n-samples parameter')
-        sys.exit()
+elif len(samples_list) != opts.npops:
+    print('Error: bad --n-samples parameter')
+    sys.exit()
 
     
 starttime = time.time()
@@ -49,7 +49,6 @@ for i in range(opts.npops):
         growth_rate=0.0)
     pop_conf.append(x)
     	    				    	
-
 size = 0
 for n in ne_list:
     size += n
