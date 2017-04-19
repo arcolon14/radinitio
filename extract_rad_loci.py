@@ -232,12 +232,29 @@ for sam_i, sam in enumerate(samples):
         
                 #
                 # when processing the last sample, generate a RAD loci-only VCF
-                #        
+                #
+                
+                pos_loc_sta = end - 1000
+                neg_loc_sta = sta + 1000
+                        
                 if sam_i == ( len(samples) - 1):
             
                     # select only Current SNPs 
                     for snp in curr_snps:
-                    
+
+                        loc = 'loci'+str(i+1)
+                        ref = 'ref_pos='+k+':'+str(snp[0] + 1)
+                        col = 0                                              
+
+                        # check if snp belongs to positive or negative locus
+                        if snp[0] < neg_loc_sta:
+                            loc += 'n'
+                            col = neg_loc_sta - snp[0]
+
+                        elif snp[0] >= pos_loc_sta:
+                            loc += 'p'
+                            col = snp[0] - pos_loc_sta
+                        
                         # generate genotype line
                         genotypes = []
                         for geno_i, geno in enumerate(snp[2]):
@@ -249,14 +266,9 @@ for sam_i, sam in enumerate(samples):
                                 genotypes.append('\t')
                         genos = ''.join(genotypes)
                         
-                        loc = 'loci'+str(i+1)
-                        ref = 'ref_pos='+k+':'+str(snp[0])
-                        col = 's-i-l'
-
-                        
                         # VCF header format is:
                         #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...
-                        vout.write(loc+'\t'+col+'\t.\t'+snp[1][0]+'\t'+snp[1][2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos+'\n')
+                        vout.write(loc+'\t'+str(col)+'\t.\t'+snp[1][0]+'\t'+snp[1][2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos+'\n')
 
     out.close()
     
