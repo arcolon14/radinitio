@@ -1,4 +1,4 @@
-#! /usr/bin/python
+#! /usr/bin/env python3
 
 import sys, re, gzip, time, optparse
 
@@ -6,18 +6,17 @@ import sys, re, gzip, time, optparse
 # set command line variables:
 #
 p = optparse.OptionParser()
-p.add_option('-g', '--genome', dest='geno')
-p.add_option('-v', '--vcf_dir', dest='vcfd')
-p.add_option('-o', '--outpath', dest='outp')
+p.add_option('-g', '--genome',     dest='geno',  help='reference genome (gzipped fasta file)')
+p.add_option('-v', '--master-vcf', dest='vcfd',  help='master vcf with snps for all chromosomes')
+p.add_option('-o', '--outpath',    dest='outp',  help='output directory for rad loci fasta files')
+p.add_option('-r', '--rad-vcf',    dest='fvcf',  help='output directory for rad loci vcf')
 opts, args = p.parse_args()
-
-rvcf = '/home/angelgr2/research/simulations_rad/loci_snps_test/rad_filtered.vcf.gz'
 
 enz = 'SbfI'
 renz = {}                                #dictionary that contains info for many different enzymes
 renz['SbfI']  = 'CCTGCAGG'               #it cuts CC|TGCAGG
-renz['PstI']  = 'CTGCAG'                 #it cuts CTGCA|G
-renz['EcoRI'] = 'GAATTC'                 #it cuts G|AATTC
+renz['PstI']  =  'CTGCAG'                #it cuts CTGCA|G
+renz['EcoRI'] =  'GAATTC'                #it cuts G|AATTC
 
 #
 # variables and contents
@@ -90,7 +89,7 @@ GENOME[head] = ''.join(seq)
 seq = None
 
 
-out2 = gzip.open(rvcf, 'wt')
+vout = gzip.open(opts.fvcf, 'wt')
 
 #
 # extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
@@ -112,11 +111,11 @@ for line in gzip.open(opts.vcfd, 'rt'):
                 header.append(f)
                 if f[0:3] == 'msp':
                     samples.append(f)
-            out2.write('\t'.join(header)+'\n')
+            vout.write('\t'.join(header)+'\n')
             
         # output rest of fasta header to filtered VCF 
         else:
-            out2.write( line )
+            vout.write( line )
 
         continue
 
@@ -218,21 +217,21 @@ for sam_i, sam in enumerate(samples):
                     r_locus = copy[:1000]
 
                     # print RAD loci with changed SNPs - forward locus
-                    h1 = '>'+sam+':'+k+':loci'+str(i+1)+'+:copy'+str(allele+1)+':'+str(end - 1000)+'-'+str(end)
+                    h1 = '>locus'+str(i+1)+'p:'+k+':'+str(end - 1000)+'-'+str(end)+':'+sam+':copy'+str(allele+1)
                     s1 = ''.join(f_locus)
 
                     out.write(h1+'\n')
                     out.write(s1+'\n')
 
                     # print RAD loci with changed SNPs - reverse locus
-                    h2 = '>'+sam+':'+k+':loci'+str(i+1)+'-:copy'+str(allele+1)+':'+str(sta)+'-'+str(sta + 1000)
+                    h2 = '>locus'+str(i+1)+'n:'+k+':'+str(sta)+'-'+str(sta + 1000)+':'+sam+':copy'+str(allele+1)
                     s2 = rev_comp(r_locus)
 
                     out.write(h2+'\n')
                     out.write(s2+'\n')
         
                 #
-                # after last sample is extracted, generate a RAD loci-only VCF
+                # when processing the last sample, generate a RAD loci-only VCF
                 #        
                 if sam_i == ( len(samples) - 1):
             
@@ -251,15 +250,17 @@ for sam_i, sam in enumerate(samples):
                         genos = ''.join(genotypes)
                         
                         loc = 'loci'+str(i+1)
+                        ref = 'ref_pos='+k+':'+str(snp[0])
+                        col = 's-i-l'
+
                         
                         # VCF header format is:
-                        #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...                 
-                        out2.write(k+'\t'+str(snp[0])+'\t'+loc+'\t'+snp[1][0]+'\t'+snp[1][2]+'\t.\tPASS\t.\tGT\t'+genos+'\n')
-                        
+                        #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...
+                        vout.write(loc+'\t'+col+'\t.\t'+snp[1][0]+'\t'+snp[1][2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos+'\n')
 
     out.close()
     
-out2.close()
+vout.close()
         
 print(elapsed(), '- Total Time')
 sys.stdout.flush()
