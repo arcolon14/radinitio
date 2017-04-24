@@ -1,4 +1,4 @@
-#! /usr/bin/python
+#! /usr/bin/env python3
 
 import random, gzip, time, sys, optparse
 import numpy as np
@@ -7,20 +7,20 @@ import numpy as np
 # set command line variables:
 #
 p = optparse.OptionParser()
-p.add_option('-l', '--loci_dir', dest='loci')
-p.add_option('-o', '--outpath', dest='outp')
-p.add_option('-s', '--samples', type='int', dest='sam')
-p.add_option('-i', '--iteration', type='int', dest='itrs')
-p.add_option('-r', '--read_len', type='int', dest='rlen')
-p.add_option('-m', '--ins_mean', type='int', dest='mean')
-p.add_option('-d', '--ins_stdv', type='int', dest='stdv')
+p.add_option('-l', '--loci-dir',  type='str', dest='loci')
+p.add_option('-o', '--outpath',   type='str', dest='outp')
+p.add_option('-s', '--samples',   type='int', dest='sam')
+p.add_option('-x', '--coverage',  type='int', dest='cov')
+p.add_option('-r', '--read-len',  type='int', dest='rlen')
+p.add_option('-m', '--ins-mean',  type='int', dest='mean')
+p.add_option('-d', '--ins-stdv',  type='int', dest='stdv')
 opts, args = p.parse_args()
 
 #
 # variables
 #
 samples = opts.sam                 # number of samples
-itrs = opts.itrs                   # number of iterations
+cov = opts.cov                     # depth of coverage
 
 read_len = opts.rlen               # size of read length in bp
 ins_mean = opts.mean               # mean insert size
@@ -47,9 +47,9 @@ def rev_comp(seq):
 #
 # function to generate sequencing error
 #
-i_thr = 1000                               # initial threshold of errors
-f_thr = 10000                              # final threshold of errors
 big = 1e9
+i_thr = big // 1000                               # initial threshold of errors
+f_thr = big // 100                              # final threshold of errors
 step = int( (f_thr - i_thr)/(read_len) )
 
 # introduce errors
@@ -87,7 +87,10 @@ for sample_n in range(samples):
             header = line
         elif line[0] != '>':
             loci.append( ( header[:-1], line[:-1] ) )
-	
+
+    # calculate the number of iterations necessary for desired coverage
+    itrs = int( (len(loci) / 2) * cov )
+
     # itereate randomly over our list of loci - number of iterations is representative of average coverage
     print(elapsed(), '- Iterating over loci - sample :', sample_n)
     sys.stdout.flush()
@@ -102,12 +105,12 @@ for sample_n in range(samples):
             insert_len = len(locus[1])
         
         # split into paired reads - forward read
-        out.write('{}:read_{:d}:{:d}:1\n'.format(locus[0], i, insert_len))      # adds read # and insert length to the header
+        out.write('{}:read_{:d}:{:d}/1\n'.format(locus[0], i, insert_len))      # adds read # and insert length to the header
         # read is defined from the start of the locus to the read length
         out.write('{}\n'.format(seq_error(locus[1][:read_len])))
 		
         # split into paired reads - reverse read
-        out.write('{}:read_{:d}:{:d}:2\n'.format(locus[0], i, insert_len))
+        out.write('{}:read_{:d}:{:d}/2\n'.format(locus[0], i, insert_len))
         # read is defined from the end of the locus at the insert length, minus the read length 
         out.write('{}\n'.format(seq_error(rev_comp(locus[1][(insert_len - read_len):insert_len]))))
         
