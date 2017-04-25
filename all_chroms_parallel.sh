@@ -1,57 +1,54 @@
 #! /bin/bash
 
-#PBS -l walltime=18:00:00
-#PBS -l nodes=1:ppn=22
-#PBS -N all_chromosomes_parallel
-#PBS -q catchenlab
-#PBS -j oe
+#e.g.
+# ./all_chroms_parallel.sh 3 out ./scripts/simulate_chromosomes.py '--n-pops=2 --eff-sizes=2e3,750 --n-samples=10 --recomb-r=2e-8 --mut-r=7e-8 --mig-r=1e-3'
 
-module load python/3
+genome_fa=/projects/catchenlab/rochette/ensembl/gac/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
+#genome_fa=/projects/catchenlab/rochette/ensembl/gac/groupsXIX-XXI/Gasterosteus_aculeatus.BROADS1.dna.toplevel.groupsXIX-XXI.fa.gz
 
-INDIR=/home/angelgr2/research/simulations_rad/scripts
-OUTDIR=/home/angelgr2/research/simulations_rad/simulated_vcfs
+merge_vcfs_scr=/projects/catchenlab/angelgr2/simulations_rad/scripts/merge_vcfs.py
 
-python3 $INDIR/simulate_chromosomes.py -c groupI -l 28185914 -o $OUTDIR &
+# Check python, sem & the genome index.
+module unload python/3.4.0 gcc/4.9.2 &>/dev/null
+module load python/3 || exit
+python3 -c 'from msprime import check_numpy' || exit
+command -v sem >/dev/null || { sem; exit; }
+fai=${genome_fa/%.gz/}.fai
+[[ -e $fai ]] || { echo "Can't find the reference genome index:"; ls $fai; exit; }
+[[ -e $merge_vcfs_scr ]] || { ls $merge_vcfs_scr; exit; }
 
-python3 $INDIR/simulate_chromosomes.py -c groupII -l 23295652 -o $OUTDIR &
+# Check arguments.
+usage="\
+Usage:
+  $(basename $0) n_cpu out_dir /path/to/msprime_script.py \"--msp-opt=val [...]\"
 
-python3 $INDIR/simulate_chromosomes.py -c groupIII -l 16798506 -o $OUTDIR &
+The msprime script must support options -c and -l (chromosome name and length)
+and -o (output path). The msprime options that should be passed are the rates;
+the wrapper loops over chromosomes and creates output names automatically.
+"
+[[ $# -eq 4 ]] || { echo -n "$usage"; exit 13; }
 
-python3 $INDIR/simulate_chromosomes.py -c groupIV -l 32632948 -o $OUTDIR &
+n_cpu=$1
+out_d=$2
+msp_scr=$3
+msp_args="$4"
+[[ -e $msp_scr ]] || { ls $msp_scr; exit; }
 
-python3 $INDIR/simulate_chromosomes.py -c groupV -l 12251397 -o $OUTDIR &
+# Run the simulations.
+mkdir -p $out_d/msp_vcfs || exit
+rm -f $out_d/msp_vcfs/*
+echo "Running simulations..."
+for chr in $(cut -f1,2 --output-delimiter=':' $fai | sort -t':' -k2,2n) ;do
+    name=$(echo $chr | cut -d: -f1)
+    len=$(echo $chr | cut -d: -f2)
+    cmd="$msp_scr -c$name -l$len -o$out_d/msp_vcfs $msp_args"
+    echo "$cmd"
+    sem -j$n_cpu "$cmd"
+done
+sem --wait
 
-python3 $INDIR/simulate_chromosomes.py -c groupVI -l 17083675 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupVII -l 27937443 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupVIII -l 19368704 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupIX -l 20249479 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupX -l 15657440 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXI -l 16706052 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXII -l 18401067 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXIII -l 20083130 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXIV -l 15246461 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXV -l 16198764 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXVI -l 18115788 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXVII -l 14603141 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXVIII -l 16282716 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXIX -l 20240660 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXX -l 19732071 -o $OUTDIR &
-
-python3 $INDIR/simulate_chromosomes.py -c groupXXI -l 11717487 -o $OUTDIR &
-
-wait
-
+# Merge the VCFs.
+echo "Merging VCFs..."
+cmd="$merge_vcfs_scr -g $genome_fa -v $out_d/msp_vcfs/ -o $out_d/master.vcf.gz"
+echo "$cmd"
+$cmd
