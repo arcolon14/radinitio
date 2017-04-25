@@ -1,6 +1,6 @@
 #! /usr/bin/env python3
 
-import random, gzip, time, sys, optparse
+import random, gzip, time, sys, optparse, os
 import numpy as np
 
 #
@@ -9,7 +9,6 @@ import numpy as np
 p = optparse.OptionParser()
 p.add_option('-l', '--loci-dir',    type='str',   dest='loci')
 p.add_option('-o', '--outpath',     type='str',   dest='outp')
-p.add_option('-s', '--samples',     type='int',   dest='sam')
 p.add_option('-c', '--coverage',    type='int',   dest='cov')
 p.add_option('-r', '--read-len',    type='int',   dest='rlen')
 p.add_option('-m', '--ins-mean',    type='int',   dest='mean')
@@ -21,13 +20,18 @@ opts, args = p.parse_args()
 #
 # variables
 #
-samples = opts.sam                 # number of samples
 cov = opts.cov                     # depth of coverage
 read_len = opts.rlen               # size of read length in bp
 ins_mean = opts.mean               # mean insert size
 ins_stdv = opts.stdv               # insert size standard deviation
 i_err = opts.ierr                  # intial error rate (at the beginning (5') of the read)
 f_err = opts.ferr                  # final error rate (at the end (3') of the read) 
+samples = 0                        # number of samples
+
+# read 'loci' directory and obtain the number of samples
+for f in os.listdir(opts.loci):
+    if f[:3] == 'msp':
+        samples += 1
 
 #
 # function to reverse complete sequence. It finds complement and inverts the order
