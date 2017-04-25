@@ -12,30 +12,49 @@ module load python/3
 # variables and paths
 #
 
+rad_vcf=rad_filt
+cov=25
+r_len=250
+ins_m=700
+ins_d=75
+i_err=0.01
+f_err=0.10
+
+# working directory - directory to create output directories
+work=/home/angelgr2/research/simulations_rad/17-04-25_sims
+
 # path to the reference genome - this is a file
-GENOME=/home/angelgr2/research/simulations_rad/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
-# individual simulated vcfs - this is a directory
-INDVCF=/home/angelgr2/research/simulations_rad/simulated_vcfs/
+genome=/projects/catchenlab/rochette/ensembl/gac/groupsXIX-XXI/Gasterosteus_aculeatus.BROADS1.dna.toplevel.groupsXIX-XXI.fa.gz
+#genome=/projects/catchenlab/rochette/ensembl/gac/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
+#genome=/home/angelgr2/research/simulations_rad/test_genome.fa.gz
+
 # master vcf (all snps) - this is a file
-MASVCF=/home/angelgr2/research/simulations_rad/master_vcf/master_snps.vcf.gz
-# extracted RAD loci - this is a directory
-LOCI=/home/angelgr2/research/simulations_rad/rad_loci/
-# extracted RAD reads - this is a directory
-READS=/home/angelgr2/research/simulations_rad/rad_reads/
+masvcf=$work/master.vcf.gz
+#masvcf=/home/angelgr2/research/simulations_rad/test_snps.vcf.gz
+
 # scripts - this is a directory
-SCRIPTS=/home/angelgr2/research/simulations_rad/scripts/
+scripts=/home/angelgr2/research/simulations_rad/scripts
+
+# create output directories
+loci=$work/rad_loci
+reads=$work/rad_reads
+
+mkdir $loci $reads
 
 #
 # python scripts
 #
 
-# merge individual VCFs into a master VCF for the whole genome
-python3 $SCRIPTS/merge_vcfs.py -g $GENOME -v $INDVCF -o $MASVCF
-
+echo Extract RAD loci - extract_rad_loci.py
 # extract RAD loci from the reference genome and add corresponding mutations
-python3 $SCRIPTS/extract_rad_loci.py -g $GENOME -v $MASVCF -o $LOCI
+$scripts/extract_rad_loci.py -g $genome -v $masvcf -o $loci/ -r $work/${rad_vcf}.vcf.gz
 
+echo Extract RAD reads - extract_rad_reads.py
+echo Coverage: ${cov}X
+echo Read Lenght: ${r_len}bp
+echo Mean Insert Size: ${ins_m}bp \(${ins_d}bp\)
+echo Sequencing Error: ${i_err} - ${f_err}
 # convert RAD loci into RAD reads by modifying shearing and introducing sequencing error
-python3 $SCRIPTS/extract_rad_reads.py -l $LOCI -o $READS -s 20 -i 1000000 -r 250 -m 700 -d 75
+$scripts/extract_rad_reads.py -l $loci/ -o $reads/ -c $cov -r $r_len -m $ins_m -d $ins_d -i $i_err -f $f_err
 
 
