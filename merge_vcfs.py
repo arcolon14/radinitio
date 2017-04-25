@@ -1,4 +1,4 @@
-#!/usr/bin/python
+#!/usr/bin/env python3
 
 import sys, random, re, gzip, optparse, time
 
@@ -82,25 +82,29 @@ out.write(meta+'\n')
 meta = None
 
 for k in sorted(GENOME.keys()):
-    out.write('##contig=<ID='+str(k)+'>'+'\n')
+    out.write('##contig=<ID='+str(k)+',length='+str(len(GENOME[k]))+'>'+'\n')
 
-header = '''##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">
-#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tmsp_0\tmsp_1\tmsp_2\tmsp_3\tmsp_4\tmsp_5\tmsp_6\tmsp_7\tmsp_8\tmsp_9\tmsp_10\tmsp_11\tmsp_12\tmsp_13\tmsp_14\tmsp_15\tmsp_16\tmsp_17\tmsp_18\tmsp_19'''
-out.write(header+'\n')
-header = None
+out.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
 
 #
 # process master vcf
 #
-for k in sorted(GENOME.keys()):
+for i, k in enumerate(sorted(GENOME.keys())):
+
     print(elapsed(), '- Processing VCF:', k)
     sys.stdout.flush()
     
     vcf_dir = opts.vcfd+k+'-simulated_snps.vcf'
     seq = GENOME[k]
-    for i, line in enumerate(open(vcf_dir, 'rt')):
+    for line in open(vcf_dir, 'rt'):
+
+        # extract vcf header
         if line[0] == '#':
+            if line[1:6] == 'CHROM':
+                if i == 0:
+                    out.write(line)
             continue
+            
         row = ( line.strip('\n') ).split('\t')
         row[0] = k                                 # chromosome ID
         row[3] = seq[(int(row[1]) - 1)]            # position of the SNP in the reference sequence
