@@ -11,7 +11,7 @@ p.add_option('-c', '--chrom-id',  type='str',   dest='chrom',     help='chromoso
 p.add_option('-l', '--length',    type='int',   dest='len',       help='length of chromosome in bp')
 p.add_option('-o', '--outpath',   type='str',   dest='out',       help='output directory')
 p.add_option(      '--n-pops',    type='int',   dest='npops',     help='number of populations')
-p.add_option(      '--eff-sizes', type='str',   dest='ne',        help='Integer or comma-sep list of integers giving populations Ne')
+p.add_option(      '--eff-sizes', type='str',   dest='ne',        help='Integer (or comma-sep list of integers) giving populations Ne')
 p.add_option(      '--n-samples', type='str',   dest='n_samples', help='Integer (or comma-sep list of integers) giving the number of samples per population')
 p.add_option(      '--recomb-r',  type='float', dest='recom_r',   help='recombination rate per base per generation')
 p.add_option(      '--mut-r',     type='float', dest='mut_r',     help='mutation rate per base per generation')
@@ -44,7 +44,7 @@ def elapsed():
 pop_conf = []
 for i in range(opts.npops):
     x = msprime.PopulationConfiguration( 
-        sample_size=samples_list[i], 
+        sample_size=(samples_list[i] * 2), 
         initial_size=ne_list[i],
         growth_rate=0.0)
     pop_conf.append(x)
