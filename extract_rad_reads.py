@@ -7,13 +7,15 @@ import numpy as np
 # set command line variables:
 #
 p = optparse.OptionParser()
-p.add_option('-l', '--loci-dir',  type='str', dest='loci')
-p.add_option('-o', '--outpath',   type='str', dest='outp')
-p.add_option('-s', '--samples',   type='int', dest='sam')
-p.add_option('-x', '--coverage',  type='int', dest='cov')
-p.add_option('-r', '--read-len',  type='int', dest='rlen')
-p.add_option('-m', '--ins-mean',  type='int', dest='mean')
-p.add_option('-d', '--ins-stdv',  type='int', dest='stdv')
+p.add_option('-l', '--loci-dir',    type='str',   dest='loci')
+p.add_option('-o', '--outpath',     type='str',   dest='outp')
+p.add_option('-s', '--samples',     type='int',   dest='sam')
+p.add_option('-c', '--coverage',    type='int',   dest='cov')
+p.add_option('-r', '--read-len',    type='int',   dest='rlen')
+p.add_option('-m', '--ins-mean',    type='int',   dest='mean')
+p.add_option('-d', '--ins-stdv',    type='int',   dest='stdv')
+p.add_option('-i', '--init-error',  type='float', dest='ierr')
+p.add_option('-f', '--fin-error',   type='float', dest='ferr')
 opts, args = p.parse_args()
 
 #
@@ -21,10 +23,11 @@ opts, args = p.parse_args()
 #
 samples = opts.sam                 # number of samples
 cov = opts.cov                     # depth of coverage
-
 read_len = opts.rlen               # size of read length in bp
 ins_mean = opts.mean               # mean insert size
 ins_stdv = opts.stdv               # insert size standard deviation
+i_err = opts.ierr                  # intial error rate (at the beginning (5') of the read)
+f_err = opts.ferr                  # final error rate (at the end (3') of the read) 
 
 #
 # function to reverse complete sequence. It finds complement and inverts the order
@@ -47,9 +50,9 @@ def rev_comp(seq):
 #
 # function to generate sequencing error
 #
-big = 1e9
-i_thr = big // 1000                               # initial threshold of errors
-f_thr = big // 100                              # final threshold of errors
+big = 1e6
+i_thr = big * i_err                               # initial threshold of errors
+f_thr = big * f_err                               # final threshold of errors
 step = int( (f_thr - i_thr)/(read_len) )
 
 # introduce errors
