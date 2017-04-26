@@ -24,7 +24,7 @@ The msprime script must support options -c and -l (chromosome name and length)
 and -o (output path). The msprime options that should be passed are the rates;
 the wrapper loops over chromosomes and creates output names automatically.
 "
-[[ $# -eq 4 ]] || { echo -n "$usage"; exit 13; }
+[[ $# -eq 5 ]] || { echo -n "$usage"; exit 13; }
 
 n_cpu=$1
 out_d=$2
