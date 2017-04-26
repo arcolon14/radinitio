@@ -6,13 +6,13 @@
 #PBS -q catchenlab
 #PBS -j oe
 
-module load python/3
-
-work=/home/angelgr2/research/simulations_rad/
+# variables
+work=/home/angelgr2/research/simulations_rad
 scr=$work/scripts
 geno=/projects/catchenlab/rochette/ensembl/gac/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
 out=`date +$work/%y-%m-%d_sims`
 
+# create output directory
 mkdir $out
 
 $scr/all_chroms_parallel.sh ${PBS_NUM_PPN:-1} $out $scr/simulate_chromosomes.py $geno \
