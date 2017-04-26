@@ -1,12 +1,10 @@
-#! /bin/bash
+chroms_sims.sh#! /bin/bash
 
 #e.g.
-# ./all_chroms_parallel.sh 3 out ./scripts/simulate_chromosomes.py '--n-pops=2 --eff-sizes=2e3,750 --n-samples=10 --recomb-r=2e-8 --mut-r=7e-8 --mig-r=1e-3'
+# ./all_chroms_parallel.sh 3 out ./scripts/simulate_chromosomes.py ./directory/genome.fa '--n-pops=2 --eff-sizes=2e3,750 --n-samples=10 --recomb-r=2e-8 --mut-r=7e-8 --mig-r=1e-3'
 
-genome_fa=/projects/catchenlab/rochette/ensembl/gac/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
-#genome_fa=/projects/catchenlab/rochette/ensembl/gac/groupsXIX-XXI/Gasterosteus_aculeatus.BROADS1.dna.toplevel.groupsXIX-XXI.fa.gz
-
-merge_vcfs_scr=/projects/catchenlab/angelgr2/simulations_rad/scripts/merge_vcfs.py
+merge_vcfs_scr=$(dirname $0)/merge_vcfs.py
+genome_fa=$4
 
 # Check python, sem & the genome index.
 module unload python/3.4.0 gcc/4.9.2 &>/dev/null
@@ -31,14 +29,14 @@ the wrapper loops over chromosomes and creates output names automatically.
 n_cpu=$1
 out_d=$2
 msp_scr=$3
-msp_args="$4"
+msp_args="$5"
 [[ -e $msp_scr ]] || { ls $msp_scr; exit; }
 
 # Run the simulations.
 mkdir -p $out_d/msp_vcfs || exit
 rm -f $out_d/msp_vcfs/*
 echo "Running simulations..."
-for chr in $(cut -f1,2 --output-delimiter=':' $fai | sort -t':' -k2,2n) ;do
+for chr in $(cut -f1,2 --output-delimiter=':' $fai | grep 'group' | sort -r -t':' -k2,2n) ;do
     name=$(echo $chr | cut -d: -f1)
     len=$(echo $chr | cut -d: -f2)
     cmd="$msp_scr -c$name -l$len -o$out_d/msp_vcfs $msp_args"
