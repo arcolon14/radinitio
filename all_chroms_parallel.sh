@@ -1,4 +1,4 @@
-chroms_sims.sh#! /bin/bash
+#! /bin/bash
 
 #e.g.
 # ./all_chroms_parallel.sh 3 out ./scripts/simulate_chromosomes.py ./directory/genome.fa '--n-pops=2 --eff-sizes=2e3,750 --n-samples=10 --recomb-r=2e-8 --mut-r=7e-8 --mig-r=1e-3'
