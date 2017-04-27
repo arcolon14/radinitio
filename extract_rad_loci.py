@@ -235,7 +235,9 @@ for sam_i, sam in enumerate(samples):
                 #
                 # when processing the last sample, generate a RAD loci-only VCF
                 #
-                
+
+                print(elapsed(), '- Generating RAD-only VCF...')
+                sys.stdout.flush()
                 pos_loc_sta = end - 1000
                 neg_loc_sta = sta + 1000
                         
@@ -276,7 +278,7 @@ for sam_i, sam in enumerate(samples):
     
 vout.close()
         
-print(elapsed(), '- Total Time')
+print(elapsed(), '- Total Time\n')
 sys.stdout.flush()
 
 
