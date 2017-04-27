@@ -172,6 +172,7 @@ for sam_i, sam in enumerate(samples):
     outpath = opts.outp+sam+'-rad_loci.fa.gz'
     out = gzip.open(outpath, 'wt')
 
+    loc_num = 0                     # loci number (ID) continuous across all chromosomes
     for k in sorted(CUTS.keys()):
         curr_snps = []              # list of current snps (in loci)
         csnps_index = 0             # index of the current SNP in the list
@@ -182,6 +183,7 @@ for sam_i, sam in enumerate(samples):
         for i, cut in enumerate(cuts):
             if cut >= 1000:
 
+                loc_num += 1
                 #
                 # identify snps for whole locus: forward + reverse
                 #
@@ -217,14 +219,14 @@ for sam_i, sam in enumerate(samples):
                     r_locus = copy[:1000]
 
                     # print RAD loci with changed SNPs - forward locus
-                    h1 = '>locus'+str(i+1)+'p:'+k+':'+str(end - 1000)+'-'+str(end)+':'+sam+':copy'+str(allele+1)
+                    h1 = '>locus'+str(loc_num)+'p:'+k+':'+str(end - 1000)+'-'+str(end)+':'+sam+':copy'+str(allele+1)
                     s1 = ''.join(f_locus)
 
                     out.write(h1+'\n')
                     out.write(s1+'\n')
 
                     # print RAD loci with changed SNPs - reverse locus
-                    h2 = '>locus'+str(i+1)+'n:'+k+':'+str(sta)+'-'+str(sta + 1000)+':'+sam+':copy'+str(allele+1)
+                    h2 = '>locus'+str(loc_num)+'n:'+k+':'+str(sta)+'-'+str(sta + 1000)+':'+sam+':copy'+str(allele+1)
                     s2 = rev_comp(r_locus)
 
                     out.write(h2+'\n')
@@ -242,7 +244,7 @@ for sam_i, sam in enumerate(samples):
                     # select only Current SNPs 
                     for snp in curr_snps:
 
-                        loc = 'loci'+str(i+1)
+                        loc = 'locus'+str(loc_num)
                         ref = 'ref_pos='+k+':'+str(snp[0] + 1)
                         col = 0                                              
 
