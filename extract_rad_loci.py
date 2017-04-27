@@ -236,13 +236,15 @@ for sam_i, sam in enumerate(samples):
                 # when processing the last sample, generate a RAD loci-only VCF
                 #
 
-                print(elapsed(), '- Generating RAD-only VCF...')
-                sys.stdout.flush()
                 pos_loc_sta = end - 1000
                 neg_loc_sta = sta + 1000
                         
                 if sam_i == ( len(samples) - 1):
-            
+
+                    if loc_num == 1:
+                        print(elapsed(), '- Generating RAD-only VCF...')
+                        sys.stdout.flush()
+                    
                     # select only Current SNPs 
                     for snp in curr_snps:
 
@@ -277,10 +279,11 @@ for sam_i, sam in enumerate(samples):
     out.close()
     
 vout.close()
-        
-print(elapsed(), '- Total Time\n')
+
+print(elapsed(), '- Total Time')
 sys.stdout.flush()
 
-
+print('Restriction Enzyme Used:', enz)
+print('Number of Loci Found Per Individual:', (loc_num * 2), '\n')  
 
 
