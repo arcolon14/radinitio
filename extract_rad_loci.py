@@ -219,14 +219,14 @@ for sam_i, sam in enumerate(samples):
                     r_locus = copy[:1000]
 
                     # print RAD loci with changed SNPs - forward locus
-                    h1 = '>locus'+str(loc_num)+'p:'+k+':'+str(end - 1000)+'-'+str(end)+':'+sam+':copy'+str(allele+1)
+                    h1 = '>locus'+str(format(loc_num, "05d"))+'p:'+k+':'+str(end - 1000)+'-'+str(end)+':'+sam+':copy'+str(allele+1)
                     s1 = ''.join(f_locus)
 
                     out.write(h1+'\n')
                     out.write(s1+'\n')
 
                     # print RAD loci with changed SNPs - reverse locus
-                    h2 = '>locus'+str(loc_num)+'n:'+k+':'+str(sta)+'-'+str(sta + 1000)+':'+sam+':copy'+str(allele+1)
+                    h2 = '>locus'+str(format(loc_num, "05d"))+'n:'+k+':'+str(sta)+'-'+str(sta + 1000)+':'+sam+':copy'+str(allele+1)
                     s2 = rev_comp(r_locus)
 
                     out.write(h2+'\n')
@@ -248,7 +248,7 @@ for sam_i, sam in enumerate(samples):
                     # select only Current SNPs 
                     for snp in curr_snps:
 
-                        loc = 'locus'+str(loc_num)
+                        loc = 'locus'+str(format(loc_num, "05d"))
                         ref = 'ref_pos='+k+':'+str(snp[0] + 1)
                         col = 0                                              
 
@@ -274,7 +274,7 @@ for sam_i, sam in enumerate(samples):
                         
                         # VCF header format is:
                         #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...
-                        vout.write(loc+'\t'+str(col)+'\t.\t'+snp[1][0]+'\t'+snp[1][2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos+'\n')
+                        vout.write(loc+'\t'+str(col)+'\t.\t'+snp[1][0]+'\t'+snp[1][2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos[:-1]+'\n')
 
     out.close()
     
