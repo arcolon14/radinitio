@@ -6,14 +6,18 @@
 #PBS -q catchenlab
 #PBS -j oe
 
-scripts=/projects/catchenlab/local/bin
-samples=/home/angelgr2/research/simulations_rad/rad_reads
-output=/home/angelgr2/research/simulations_rad/stacks_test/denovo_test
-pops=/home/angelgr2/research/simulations_rad/stacks_test
+work=/home/angelgr2/research/simulations_rad/17-04-28_sims
+
+scripts=/projects/catchenlab/local/bin 
+samples=$work/rad_reads
+output=$work/denovo_loci
+pops=$work/files_stacks
+
+mkdir $output
 
 module load gcc/4.9.2
 
-$scripts/denovo_map.pl -b 1 -T 8 -S -o $output -O $pops/populations.tsv -m 4 -M 5 -n 5 \
+$scripts/denovo_map.pl -b 1 -T 8 -S -o $output -O $pops/pop_map.tsv -M 5 -n 5 \
 -s $samples/msp_0-rad_reads.fa.gz \
 -s $samples/msp_1-rad_reads.fa.gz \
 -s $samples/msp_10-rad_reads.fa.gz \
@@ -34,3 +38,8 @@ $scripts/denovo_map.pl -b 1 -T 8 -S -o $output -O $pops/populations.tsv -m 4 -M 
 -s $samples/msp_7-rad_reads.fa.gz \
 -s $samples/msp_8-rad_reads.fa.gz \
 -s $samples/msp_9-rad_reads.fa.gz
+
+
+# make whitelist
+
+grep -v "^#" $output/batch_1.sumstats.tsv | cut -f 2 | sort | uniq | shuf | head -n 2500 | sort -n > $output/w_2500
