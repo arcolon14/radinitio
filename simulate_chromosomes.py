@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
-import msprime
+import msprime, allel
 import time, sys, optparse
-
+import numpy as np
 #
 # set command line variables:
 #
@@ -66,8 +66,8 @@ matrix = [ [ 0 if i == j else m
 #  
 # create msprime simulation object
 #
-simulation = msprime.simulate(
-    Ne=(size),
+sims = msprime.simulate(
+    Ne=size,
     length=opts.len,
     recombination_rate=opts.recom_r,
     mutation_rate=opts.mut_r,
@@ -79,7 +79,33 @@ simulation = msprime.simulate(
 #
 out_vcf = opts.out+'/'+opts.chrom+'-simulated_snps.vcf'
 with open(out_vcf, 'w') as vcf_file:
-    simulation.write_vcf( vcf_file, 2 )
+    sims.write_vcf( vcf_file, 2 )
+
+#
+# calculate pi with scikit-allel
+#
+
+# determine number of mutations
+mut_n = sims.get_num_mutations()
+
+# store genotypes in two-dimensional array for scikit-allel compatibility
+shape = sims.get_num_mutations(), sims.get_sample_size()   #//2
+genos = np.empty(shape, dtype="u1")
+for variant in sims.variants():
+    genos[variant.index] = variant.genotypes   #[:20]
+
+# create an list containing positions variant sites
+pos = np.empty(sims.get_num_mutations(), dtype='int')
+for variant in sims.variants():
+    pos[variant.index] = round(variant.position, 0)
+
+# convert to a Allel haplotype object and make allele counts
+haplo = allel.HaplotypeArray(genos)
+all_c = haplo.count_alleles()
+
+# calculate pi
+pi = allel.stats.sequence_diversity(pos, all_c, start=1, stop=opts.len)
+print(opts.chrom+' Pi: '+str(pi))
 
 #
 # output and finish
