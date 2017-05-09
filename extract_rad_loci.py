@@ -214,28 +214,38 @@ for sam_i, sam in enumerate(samples):
                         if geno == 1:
                             copy[pos] = snp[1][2]
 
-                    # split into forward and reverse locus
-                    f_locus = copy[-1000:]         # the last 1000 elements of the list
-                    r_locus = copy[:1000]
+                    # remove loci if they have mutations in the cut site
+                    c_index = 994
+                    cutsite = ''.join(copy[c_index:(c_index + 8)])
+                    if cutsite != renz[enz]:
+                        break                   
 
-                    # print RAD loci with changed SNPs - forward locus
-                    h1 = '>locus'+str(format(loc_num, "05d"))+'p:'+k+':'+str(end - 1000)+'-'+str(end)+':'+sam+':copy'+str(allele+1)
-                    s1 = ''.join(f_locus)
+                    else:
+                        # split into forward and reverse locus
+                        f_locus = copy[-1000:]         # the last 1000 elements of the list
+                        r_locus = copy[:1000]
 
-                    out.write(h1+'\n')
-                    out.write(s1+'\n')
+                        # print RAD loci with changed SNPs - forward locus
+                        h1 = '>locus'+str(format(loc_num, "05d"))+'p:'+k+':'+str(end - 1000)+'-'+str(end)+':'+sam+':copy'+str(allele+1)
+                        s1 = ''.join(f_locus)
 
-                    # print RAD loci with changed SNPs - reverse locus
-                    h2 = '>locus'+str(format(loc_num, "05d"))+'n:'+k+':'+str(sta)+'-'+str(sta + 1000)+':'+sam+':copy'+str(allele+1)
-                    s2 = rev_comp(r_locus)
+                        out.write(h1+'\n')
+                        out.write(s1+'\n')
 
-                    out.write(h2+'\n')
-                    out.write(s2+'\n')
-        
+                        # print RAD loci with changed SNPs - reverse locus
+                        h2 = '>locus'+str(format(loc_num, "05d"))+'n:'+k+':'+str(sta)+'-'+str(sta + 1000)+':'+sam+':copy'+str(allele+1)
+                        s2 = rev_comp(r_locus)
+
+                        out.write(h2+'\n')
+                        out.write(s2+'\n')
+
+                        print(h1)
+                        print(h2)
+                    
                 #
                 # when processing the last sample, generate a RAD loci-only VCF
                 #
-
+                
                 pos_loc_sta = end - 1000
                 neg_loc_sta = sta + 1000
                         
@@ -275,7 +285,7 @@ for sam_i, sam in enumerate(samples):
                         # VCF header format is:
                         #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...
                         vout.write(loc+'\t'+str(col)+'\t.\t'+snp[1][0]+'\t'+snp[1][2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos[:-1]+'\n')
-
+                        
     out.close()
     
 vout.close()
@@ -283,7 +293,7 @@ vout.close()
 print(elapsed(), '- Total Time')
 sys.stdout.flush()
 
-print('Restriction Enzyme Used:', enz)
-print('Number of Loci Found Per Individual:', (loc_num * 2), '\n')  
 
+print('Restriction Enzyme Used:', enz)
+print('Number of Loci Found Per Individual:', (loc_num * 2), '\n')
 
