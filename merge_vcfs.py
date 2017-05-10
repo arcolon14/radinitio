@@ -104,13 +104,16 @@ for i, k in enumerate(sorted(GENOME.keys())):
                 if i == 0:
                     out.write(line)
             continue
-            
+        
         row = ( line.strip('\n') ).split('\t')
-        row[0] = k                                 # chromosome ID
-        row[3] = seq[(int(row[1]) - 1)]            # position of the SNP in the reference sequence
-        row[4] = change_nuc(row[3])                # change to the alternative allele
+
+        # in case any simulated positions are larger than the reference chromosome... 
+        if int(row[1]) <= len(seq):
+            row[0] = k                                 # chromosome ID
+            row[3] = seq[(int(row[1]) - 1)]            # position of the SNP in the reference sequence
+            row[4] = change_nuc(row[3])                # change to the alternative allele
                 
-        out.write('\t'.join(row)+'\n')
+            out.write('\t'.join(row)+'\n')
 
 #
 # close and finish
