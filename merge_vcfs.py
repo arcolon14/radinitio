@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import sys, random, re, gzip, optparse, time
+import numpy as np
 
 #
 # set command line variables:
@@ -14,6 +15,23 @@ opts, args = p.parse_args()
 #
 # function to change nucleotides
 #
+def change_nuc( nt ):
+    if nt == 'A':
+        mutations = [ 'C', 'G', 'T', 'AC', 'ACG', 'ACGT' ]
+        return np.random.choice( mutations, p = [0.333332, 0.333332, 0.333332, 2.5e-6, 1e-6, 5e-7] )
+    elif nt == 'C':
+        mutations = [ 'A', 'G', 'T', 'CG', 'CGT', 'CGTA' ]
+        return np.random.choice( mutations, p = [0.333332, 0.333332, 0.333332, 2.5e-6, 1e-6, 5e-7] )
+    elif nt == 'G':
+        mutations = [ 'A', 'C', 'T', 'GT', 'GTA', 'GTAC' ]
+        return np.random.choice( mutations, p = [0.333332, 0.333332, 0.333332, 2.5e-6, 1e-6, 5e-7] )
+    elif nt == 'T':
+        mutations = [ 'A', 'C', 'G', 'TA', 'TAC', 'TACG' ] 
+        return np.random.choice( mutations, p = [0.333332, 0.333332, 0.333332, 2.5e-6, 1e-6, 5e-7] )
+    elif nt not in ['A','C','G','T']:
+        return 'N'
+
+'''
 def change_nuc( nt ):
     other_nts = [
         'CGT', # A
@@ -31,6 +49,7 @@ def change_nuc( nt ):
         return random.choice(other_nts[3])
     elif nt not in ['A','C','G','T']:
         return 'N'
+'''
 
 starttime = time.time()
 def elapsed():
