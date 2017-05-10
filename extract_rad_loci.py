@@ -238,9 +238,6 @@ for sam_i, sam in enumerate(samples):
 
                         out.write(h2+'\n')
                         out.write(s2+'\n')
-
-                        print(h1)
-                        print(h2)
                     
                 #
                 # when processing the last sample, generate a RAD loci-only VCF
