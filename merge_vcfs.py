@@ -12,49 +12,55 @@ p.add_option('-v', '--vcf_dir', dest='vcfd')
 p.add_option('-o', '--outpath', dest='outp')
 opts, args = p.parse_args()
 
-#
-# function to change nucleotides
-#
-def change_nuc( nt ):
-    if nt == 'A':
-        mutations = [ 'C', 'G', 'T', 'AC', 'ACG', 'ACGT' ]
-        return np.random.choice( mutations, p = [0.333332, 0.333332, 0.333332, 2.5e-6, 1e-6, 5e-7] )
-    elif nt == 'C':
-        mutations = [ 'A', 'G', 'T', 'CG', 'CGT', 'CGTA' ]
-        return np.random.choice( mutations, p = [0.333332, 0.333332, 0.333332, 2.5e-6, 1e-6, 5e-7] )
-    elif nt == 'G':
-        mutations = [ 'A', 'C', 'T', 'GT', 'GTA', 'GTAC' ]
-        return np.random.choice( mutations, p = [0.333332, 0.333332, 0.333332, 2.5e-6, 1e-6, 5e-7] )
-    elif nt == 'T':
-        mutations = [ 'A', 'C', 'G', 'TA', 'TAC', 'TACG' ] 
-        return np.random.choice( mutations, p = [0.333332, 0.333332, 0.333332, 2.5e-6, 1e-6, 5e-7] )
-    elif nt not in ['A','C','G','T']:
-        return 'N'
-
-'''
-def change_nuc( nt ):
-    other_nts = [
-        'CGT', # A
-        'AGT', # C
-        'ACT', # G
-        'ACG'  # T
-        ]
-    if nt == 'A':
-        return random.choice(other_nts[0])
-    elif nt == 'C':
-        return random.choice(other_nts[1])
-    elif nt == 'G':
-        return random.choice(other_nts[2])
-    elif nt == 'T':
-        return random.choice(other_nts[3])
-    elif nt not in ['A','C','G','T']:
-        return 'N'
-'''
-
 starttime = time.time()
 def elapsed():
     return round(time.time()-starttime, 2)
 
+#
+# function to change nucleotides
+# 
+
+def change_nuc(seq, pos):
+    ref = seq[pos]
+    i = 1e-5          # probability of an indel
+    s = (1 - i)/3     # probability of a substitution
+    mutations = []
+    if ref == 'A':
+        mutations = [ 'C', 'G', 'T', 'I' ] 
+    elif ref == 'C':
+        mutations = [ 'A', 'G', 'T', 'I' ]
+    elif ref == 'G':
+        mutations = [ 'A', 'C', 'T', 'I' ]
+    elif ref == 'T':
+        mutations = [ 'A', 'C', 'G', 'I' ] 
+    elif ref not in [ 'A', 'C', 'G', 'T' ]:
+        mutations = [ 'N', 'N', 'N', 'N' ]
+    alt = np.random.choice( mutations, p = [s, s, s, i] )
+    if alt != 'I':
+        return ref, alt
+    else:
+        indel = random.choice(['In','Del'])
+        if indel == 'In':
+            size = 0 
+            while size == 0:
+                size = np.random.poisson(lam=1)
+            insert = [ref]
+            for i in range(size):
+                n = random.choice('ACGT')
+                insert.append(n)
+            return ref, ''.join(insert)
+        else:
+            size = 0 
+            while size == 0:
+                size = np.random.poisson(lam=1)
+            d_end = pos+size+1
+            if d_end <= len(seq):
+                deletion = seq[pos:d_end]
+                return deletion, ref
+            else:
+                deletion = seq[pos:len(seq)]
+                return deletion, ref
+            
 #        
 # load the genome
 #
@@ -128,9 +134,15 @@ for i, k in enumerate(sorted(GENOME.keys())):
 
         # in case any simulated positions are larger than the reference chromosome... 
         if int(row[1]) <= len(seq):
+
+            pos = (int(row[1]) - 1)                    # position of the SNP in the reference  sequence
             row[0] = k                                 # chromosome ID
-            row[3] = seq[(int(row[1]) - 1)]            # position of the SNP in the reference sequence
-            row[4] = change_nuc(row[3])                # change to the alternative allele
+            row[1] = str(pos)                          # new 0-based position of the polymorphism
+
+            # determine the new sequences of the reference and alternative alleles
+            changes = change_nuc(seq, pos)
+            row[3] = changes[0]                        # reference allele
+            row[4] = changes[1]                        # alternative allele
                 
             out.write('\t'.join(row)+'\n')
 
