@@ -19,14 +19,14 @@ renz['PstI']  =  'CTGCAG'                #it cuts CTGCA|G
 renz['EcoRI'] =  'GAATTC'                #it cuts G|AATTC
 
 #
-# variables and contents
+# global variables and contents
 #
 
 GENOME = {}     # will contain sequences for all chromosomes
                 # { groupI : ATCGCAGGACTTACG... }
 
 SNPS = {}       # will contain the SNPs of all chromosomes as (pos, A/T, genotypes) - from the simulated VCF
-                # { groupI : [(pos1, A/T, gt1gt2gt3gt4), ... ]}
+                # { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
 
 CUTS = {}       # will contain the positions of all the cut sites in all chromosomes - from the finditer search of renz
                 # { groupI : [ pos1, pos2, pos3, ... ] }
@@ -93,7 +93,7 @@ vout = gzip.open(opts.fvcf, 'wt')
 
 #
 # extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
-# structure of this dictionary:    { groupI : [(pos1, A/T, gt1gt2gt3gt4), ... ]}
+# structure of this dictionary:    { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
 #
 print(elapsed(), '- Loading the SNPs...')
 sys.stdout.flush()
@@ -137,13 +137,13 @@ for line in gzip.open(opts.vcfd, 'rt'):
 
     chrom_snps.append((
         int(fields[1]) - 1,
-        ','.join(fields[3:5]),
+        fields[3],
+        fields[4],
         ''.join(genotypes)
         ))
-        # [ (pos1, A/T, gt1gt2gt3gt4), ... ]
+        # [ (pos1, A, T, gt1gt2gt3gt4), ... ]
     
 SNPS[chrom] = chrom_snps
-
 
 #
 # find rad loci per chromosome - into CUTS dictionary
@@ -203,17 +203,47 @@ for sam_i, sam in enumerate(samples):
 
                 # create the locus
                 copy = list(seq[sta:end])
+
+                # for each allele...
                 for allele in [0, 1]:
+                    cut_i  = 994
+                    cut_j = cut_i
 
                     for snp in curr_snps:
 
-                        geno = int(snp[2][ (sam_i * 2) + allele ]) 
+                        geno = int(snp[3][ (sam_i * 2) + allele ])
                         pos = snp[0] - sta
-
-                        # change alleles based on genotype
+                        ref = snp[1]
+                        alt = snp[2]
                         if geno == 1:
-                            copy[pos] = snp[1][2]
 
+                            if len(ref) == 1 and len(alt) == 1:
+                                # substitution
+                                copy[pos] = alt
+
+                            elif len(ref) > 1: 
+                                # deletion
+                                loc = pos
+                                if pos <= cut_i:
+                                    cut_j -= (len(ref) - 1)
+                                for i in range(len(ref) - 1):
+                                    loc += 1
+                                    copy[loc] = ''
+                            
+                            elif len(alt) > 1: 
+                                # insertion
+                                copy[pos] = alt
+                                if pos <= cut_i:
+                                    cut_j += (len(alt) - 1)
+
+                    # remove loci if they have mutations in the cut site
+                    new = ''.join(copy)
+                    if (new[cut_j:(cut_j+8)]) != renz[enz]:
+                        print( (new[cut_j:(cut_j+8)]), renz[enz], sep='\t')
+
+                    ##\\ MAKE SURE THE CUTSITE IS BEING EXTRACTED CORRECTLY!!!! //##
+'''                
+                    
                     # remove loci if they have mutations in the cut site
                     c_index = 994
                     cutsite = ''.join(copy[c_index:(c_index + 8)])
@@ -238,7 +268,7 @@ for sam_i, sam in enumerate(samples):
 
                         out.write(h2+'\n')
                         out.write(s2+'\n')
-                    
+
                 #
                 # when processing the last sample, generate a RAD loci-only VCF
                 #
@@ -282,7 +312,7 @@ for sam_i, sam in enumerate(samples):
                         # VCF header format is:
                         #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...
                         vout.write(loc+'\t'+str(col)+'\t.\t'+snp[1][0]+'\t'+snp[1][2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos[:-1]+'\n')
-                        
+            
     out.close()
     
 vout.close()
@@ -294,3 +324,6 @@ sys.stdout.flush()
 print('Restriction Enzyme Used:', enz)
 print('Number of Loci Found Per Individual:', (loc_num * 2), '\n')
 
+
+
+'''
