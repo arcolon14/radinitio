@@ -22,7 +22,7 @@ def elapsed():
 
 def change_nuc(seq, pos):
     ref = seq[pos]
-    i = 1e-5          # probability of an indel
+    i = 1e-4          # probability of an indel
     s = (1 - i)/3     # probability of a substitution
     mutations = []
     if ref == 'A':
@@ -121,6 +121,7 @@ for i, k in enumerate(sorted(GENOME.keys())):
     
     vcf_dir = opts.vcfd+k+'-simulated_snps.vcf'
     seq = GENOME[k]
+    p_pos = 0
     for line in open(vcf_dir, 'rt'):
 
         # extract vcf header
@@ -139,12 +140,19 @@ for i, k in enumerate(sorted(GENOME.keys())):
             row[0] = k                                 # chromosome ID
             row[1] = str(pos)                          # new 0-based position of the polymorphism
 
-            # determine the new sequences of the reference and alternative alleles
-            changes = change_nuc(seq, pos)
-            row[3] = changes[0]                        # reference allele
-            row[4] = changes[1]                        # alternative allele
-                
-            out.write('\t'.join(row)+'\n')
+            # remove variants if they are overlapping with indel sizes
+            if pos > p_pos:
+            
+                # determine the new sequences of the reference and alternative alleles
+                changes = change_nuc(seq, pos)
+                row[3] = changes[0]                        # reference allele
+                row[4] = changes[1]                        # alternative allele
+            
+                # change the p_pos value
+                p_pos = pos + len(changes[0]) - 1
+
+                # write new VCF line
+                out.write('\t'.join(row)+'\n')
 
 #
 # close and finish
