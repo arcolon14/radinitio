@@ -180,13 +180,13 @@ for sam_i, sam in enumerate(samples):
         var = SNPS[k]               # contains the list of SNPs for that chromosome
         seq = GENOME[k]             # contains sequence for that chromosome
 
+        p_cut = 0                   # previous cut
         for i, cut in enumerate(cuts):
-            if cut >= 1000:
-
+            # only process if cut > 1000 and not overlapping with other cuts
+            if cut >= 1000 and (cut - p_cut) >= 1000:
                 loc_num += 1
-                #
-                # identify snps for whole locus: forward + reverse
-                #
+                
+                # identify locus boundaries 
                 sta = ( cut - 994 )                 # start of the locus, start of reverse
                 end = ( cut + 1002 )                # end of the locus, end of forward
 
@@ -201,16 +201,15 @@ for sam_i, sam in enumerate(samples):
                     curr_snps.append(var[csnps_index])
                     csnps_index += 1
 
-                # create the locus
-                copy = list(seq[sta:end])
-
                 # for each allele...
                 for allele in [0, 1]:
-                    cut_i  = 994
+                
+                    # create the locus
+                    copy = list(seq[sta:end])
+                    cut_i = 994
                     cut_j = cut_i
-
+                                                            				
                     for snp in curr_snps:
-
                         geno = int(snp[3][ (sam_i * 2) + allele ])
                         pos = snp[0] - sta
                         ref = snp[1]
@@ -221,50 +220,38 @@ for sam_i, sam in enumerate(samples):
                                 # substitution
                                 copy[pos] = alt
 
-                            elif len(ref) > 1: 
+                            elif len(ref) > 1:
                                 # deletion
-                                loc = pos
-                                if pos <= cut_i:
+                                if pos < cut_i:
                                     cut_j -= (len(ref) - 1)
                                 for i in range(len(ref) - 1):
-                                    loc += 1
-                                    copy[loc] = ''
-                            
+                                    copy[pos+i] = ''
+
                             elif len(alt) > 1: 
                                 # insertion
                                 copy[pos] = alt
-                                if pos <= cut_i:
+                                if pos < cut_i:
                                     cut_j += (len(alt) - 1)
 
                     # remove loci if they have mutations in the cut site
                     new = ''.join(copy)
-                    if (new[cut_j:(cut_j+8)]) != renz[enz]:
-                        print( (new[cut_j:(cut_j+8)]), renz[enz], sep='\t')
+                    cutsite = new[cut_j:cut_j+8]
+                    if cutsite == renz[enz]:
 
-                    ##\\ MAKE SURE THE CUTSITE IS BEING EXTRACTED CORRECTLY!!!! //##
-'''                
-                    
-                    # remove loci if they have mutations in the cut site
-                    c_index = 994
-                    cutsite = ''.join(copy[c_index:(c_index + 8)])
-                    if cutsite != renz[enz]:
-                        break                   
-
-                    else:
                         # split into forward and reverse locus
-                        f_locus = copy[-1000:]         # the last 1000 elements of the list
-                        r_locus = copy[:1000]
+                        f_locus = new[(cut_j+2):]
+                        r_locus = rev_comp(new[:(cut_j+6)])
 
                         # print RAD loci with changed SNPs - forward locus
-                        h1 = '>locus'+str(format(loc_num, "05d"))+'p:'+k+':'+str(end - 1000)+'-'+str(end)+':'+sam+':copy'+str(allele+1)
-                        s1 = ''.join(f_locus)
+                        h1 = '>locus'+str(format(loc_num, "05d"))+'p:'+k+':'+str(cut + 3)+'-'+str(cut + 1003)+':'+sam+':copy'+str(allele+1)
+                        s1 = f_locus[:1000]
 
                         out.write(h1+'\n')
                         out.write(s1+'\n')
 
                         # print RAD loci with changed SNPs - reverse locus
-                        h2 = '>locus'+str(format(loc_num, "05d"))+'n:'+k+':'+str(sta)+'-'+str(sta + 1000)+':'+sam+':copy'+str(allele+1)
-                        s2 = rev_comp(r_locus)
+                        h2 = '>locus'+str(format(loc_num, "05d"))+'n:'+k+':'+str((cut+7)-1000)+'-'+str(cut+7)+':'+sam+':copy'+str(allele+1)
+                        s2 = r_locus[:1000]
 
                         out.write(h2+'\n')
                         out.write(s2+'\n')
@@ -287,10 +274,10 @@ for sam_i, sam in enumerate(samples):
 
                         loc = 'locus'+str(format(loc_num, "05d"))
                         ref = 'ref_pos='+k+':'+str(snp[0] + 1)
-                        col = 0                                              
+                        col = None                                              
 
                         # check if snp belongs to positive or negative locus
-                        if snp[0] < neg_loc_sta:
+                        if snp[0] <= neg_loc_sta:
                             loc += 'n'
                             col = neg_loc_sta - snp[0]
 
@@ -300,7 +287,7 @@ for sam_i, sam in enumerate(samples):
                         
                         # generate genotype line
                         genotypes = []
-                        for geno_i, geno in enumerate(snp[2]):
+                        for geno_i, geno in enumerate(snp[3]):
                             if geno_i % 2 == 0:
                                 genotypes.append(geno)
                                 genotypes.append('|')
@@ -311,7 +298,9 @@ for sam_i, sam in enumerate(samples):
                         
                         # VCF header format is:
                         #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...
-                        vout.write(loc+'\t'+str(col)+'\t.\t'+snp[1][0]+'\t'+snp[1][2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos[:-1]+'\n')
+                        vout.write(loc+'\t'+str(col)+'\t.\t'+snp[1]+'\t'+snp[2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos[:-1]+'\n')
+
+            p_cut = cut
             
     out.close()
     
@@ -320,10 +309,9 @@ vout.close()
 print(elapsed(), '- Total Time')
 sys.stdout.flush()
 
-
-print('Restriction Enzyme Used:', enz)
-print('Number of Loci Found Per Individual:', (loc_num * 2), '\n')
-
+print('Restriction Enzyme Used: '+enz+' ('+renz[enz]+')')
+print('Average Number of Loci Found Per Individual:', (loc_num * 2), '\n')
 
 
-'''
+
+
