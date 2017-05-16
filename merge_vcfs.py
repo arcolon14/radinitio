@@ -7,9 +7,10 @@ import numpy as np
 # set command line variables:
 #
 p = optparse.OptionParser()
-p.add_option('-g', '--genome', dest='geno')
-p.add_option('-v', '--vcf_dir', dest='vcfd')
-p.add_option('-o', '--outpath', dest='outp')
+p.add_option('-g', '--genome',  dest='geno', type='str',   help='reference genome (gzipped fasta file)')
+p.add_option('-v', '--vcf-dir', dest='vcfd', type='str',   help='directory of simulated per-chromosome VCFs')
+p.add_option('-o', '--outpath', dest='outp', type='str',   help='output directory for master VCF')
+p.add_option('-i', '--indel_p', dest='indp', type='float', help='probability of variant being an indel')
 opts, args = p.parse_args()
 
 starttime = time.time()
@@ -22,7 +23,7 @@ def elapsed():
 
 def change_nuc(seq, pos):
     ref = seq[pos]
-    i = 1e-4          # probability of an indel
+    i = opts.indp     # probability of an indel
     s = (1 - i)/3     # probability of a substitution
     mutations = []
     if ref == 'A':
