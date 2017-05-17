@@ -17,13 +17,16 @@ starttime = time.time()
 def elapsed():
     return round(time.time()-starttime, 2)
 
+if opts.indp == None:
+    indel_p = 0.0
+else: 
+    indel_p = opts.indp
 #
 # function to change nucleotides
 # 
-
 def change_nuc(seq, pos):
     ref = seq[pos]
-    i = opts.indp     # probability of an indel
+    i = indel_p       # probability of an indel
     s = (1 - i)/3     # probability of a substitution
     mutations = []
     if ref == 'A':
