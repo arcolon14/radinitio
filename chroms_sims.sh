@@ -13,9 +13,17 @@ geno=/projects/catchenlab/rochette/ensembl/gac/groupsXIX-XXI/Gasterosteus_aculea
 #geno=/projects/catchenlab/rochette/ensembl/gac/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
 out=`date +$work/sims_%y-%m-%d_%H%M%S`
 
-# merge_vcf variables
-indel=1e-6
+# msprime variables
+pops=2
+ne=1e4
+sams=10
+rec=3e-8
+mut=7e-8
+mig=1e-3
+msp_args="--n-pops=$pops --eff-sizes=$ne --n-samples=$sams --recomb-r=$rec --mut-r=$mut --mig-r=$mig"
 
+# merge_vcf variables
+indelp=1e-6
 
 # create output directory
 mkdir $out
@@ -25,9 +33,6 @@ mkdir $out
 # pi~1%   Ne~40k
 # pi~3%   Ne~110k
 # pi~5%   Ne~185k
-
 # 0.2% mig = 8e-3
 
-$scr/all_chroms_parallel.sh ${PBS_NUM_PPN:-1} $out $scr/simulate_chromosomes.py $geno \
-'--n-pops=2 --eff-sizes=1e4 --n-samples=10 --recomb-r=2e-8 --mut-r=7e-8 --mig-r=1e-3' \
-$indel > $out/sims.log
+$scr/all_chroms_parallel.sh -o $out -r $geno -j ${PBS_NUM_PPN:-1} --indel-p=$indelp $scr/simulate_chromosomes.py $msp_args > $out/sims.log
