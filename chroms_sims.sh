@@ -11,7 +11,7 @@ work=/home/angelgr2/research/simulations_rad
 scr=$work/scripts
 geno=/projects/catchenlab/rochette/ensembl/gac/groupsXIX-XXI/Gasterosteus_aculeatus.BROADS1.dna.toplevel.groupsXIX-XXI.fa.gz
 #geno=/projects/catchenlab/rochette/ensembl/gac/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
-out=`date +$work/sims_%y-%m-%d_%H%M%S`
+out=`date +$work/simulated_datasets/sims_%y-%m-%d_%H%M%S`
 
 # msprime variables
 pops=2
@@ -23,7 +23,7 @@ mig=1e-3
 msp_args="--n-pops=$pops --eff-sizes=$ne --n-samples=$sams --recomb-r=$rec --mut-r=$mut --mig-r=$mig"
 
 # merge_vcf variables
-indelp=1e-6
+indelp=1e-5
 
 # create output directory
 mkdir $out
@@ -35,4 +35,4 @@ mkdir $out
 # pi~5%   Ne~185k
 # 0.2% mig = 8e-3
 
-$scr/all_chroms_parallel.sh -o $out -r $geno -j ${PBS_NUM_PPN:-1} --indel-p=$indelp $scr/simulate_chromosomes.py $msp_args > $out/sims.log
+$scr/all_chroms_parallel.sh -o $out -r $geno -j ${PBS_NUM_PPN:-1} --indel-p=$indelp -- $scr/simulate_chromosomes.py "$msp_args" > $out/sims.log
