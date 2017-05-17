@@ -23,7 +23,7 @@ the wrapper loops over chromosomes and creates output names automatically.
 "
 short_opts='o:r:j:'
 long_opts='indel-prob:'
-eval set -- $(getopt -o $short_opts --long $long_opts  -- "$@")
+eval "set -- $(getopt -o $short_opts --long $long_opts  -- "$@")"
 while true ; do
     case $1 in
         -o) out_d=$2; shift 2 ;;
