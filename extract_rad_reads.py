@@ -68,9 +68,7 @@ for i in range(read_len):
 def seq_error(seq):
     lseq = list(seq)
     rdm = np.random.randint(big, size=read_len)
-    if len(lseq) != read_len:
-        print(len(lseq), len(seq), seq)
-    for i in range(len(lseq)):
+    for i in range(read_len):
         if rdm[i] < thr_array[i]:
             lseq[i] = random.choice(['A','C','G','T'])
     return ''.join(lseq)
@@ -122,28 +120,17 @@ for sample_n in range(samples):
         while insert_len > len(locus[1]):
             insert_len = int(np.random.normal(ins_mean, ins_stdv))
         
-        frw = locus[1][:read_len]
-        rev = locus[1][(insert_len - read_len):insert_len]
-        
-        if len(frw) != read_len or len(rev) != read_len:
-            print(locus[1], len(frw), len(rev))
-            print(frw)
-            print(rev)
-               
         # split into paired reads - forward read
         out.write('{}:read_{:d}:{:d}/1\n'.format(locus[0], i, insert_len))      # adds read # and insert length to the header
         # read is defined from the start of the locus to the read length
-        out.write('{}\n'.format(seq_error(locus[1][:read_len])))    #trim[:read_len])))
+        out.write('{}\n'.format(seq_error(locus[1][:read_len])))
 		
         # split into paired reads - reverse read
         out.write('{}:read_{:d}:{:d}/2\n'.format(locus[0], i, insert_len))
         # read is defined from the end of the locus at the insert length, minus the read length 
-        #out.write('{}\n'.format(seq_error(rev_comp(trim[-read_len:]))))
         out.write('{}\n'.format(seq_error(rev_comp(locus[1][(insert_len - read_len):insert_len]))))
                 
     out.close()
 
 print(elapsed(), '- Total time')
 sys.stdout.flush()
-
-
