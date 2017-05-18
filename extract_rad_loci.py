@@ -112,8 +112,8 @@ for line in gzip.open(opts.vcfd, 'rt'):
                 if f[0:3] == 'msp':
                     samples.append(f)
             vout.write('\t'.join(header)+'\n')
-            
-        # output rest of fasta header to filtered VCF 
+
+        # output rest of fasta header to filtered VCF
         else:
             vout.write( line )
 
@@ -142,7 +142,7 @@ for line in gzip.open(opts.vcfd, 'rt'):
         ''.join(genotypes)
         ))
         # [ (pos1, A, T, gt1gt2gt3gt4), ... ]
-    
+
 SNPS[chrom] = chrom_snps
 
 #
@@ -185,8 +185,8 @@ for sam_i, sam in enumerate(samples):
             # only process if cut > 1000 and not overlapping with other cuts
             if cut >= 1000 and (cut - p_cut) >= 1000:
                 loc_num += 1
-                
-                # identify locus boundaries 
+
+                # identify locus boundaries
                 sta = ( cut - 994 )                 # start of the locus, start of reverse
                 end = ( cut + 1002 )                # end of the locus, end of forward
 
@@ -203,7 +203,7 @@ for sam_i, sam in enumerate(samples):
 
                 # for each allele...
                 for allele in [0, 1]:
-                
+
                     # create the locus
                     copy = list(seq[sta:end])
                     cut_i = 994
@@ -227,7 +227,7 @@ for sam_i, sam in enumerate(samples):
                                 for i in range(len(ref) - 1):
                                     copy[pos+i] = ''
 
-                            elif len(alt) > 1: 
+                            elif len(alt) > 1:
                                 # insertion
                                 copy[pos] = alt
                                 if pos < cut_i:
@@ -259,22 +259,22 @@ for sam_i, sam in enumerate(samples):
                 #
                 # when processing the last sample, generate a RAD loci-only VCF
                 #
-                
+
                 pos_loc_sta = end - 1000
                 neg_loc_sta = sta + 1000
-                        
+
                 if sam_i == ( len(samples) - 1):
 
                     if loc_num == 1:
                         print(elapsed(), '- Generating RAD-only VCF...')
                         sys.stdout.flush()
-                    
-                    # select only Current SNPs 
+
+                    # select only Current SNPs
                     for snp in curr_snps:
 
                         loc = 'locus'+str(format(loc_num, "05d"))
                         ref = 'ref_pos='+k+':'+str(snp[0] + 1)
-                        col = None                                              
+                        col = None
 
                         # check if snp belongs to positive or negative locus
                         if snp[0] <= neg_loc_sta:
@@ -284,7 +284,7 @@ for sam_i, sam in enumerate(samples):
                         elif snp[0] >= pos_loc_sta:
                             loc += 'p'
                             col = snp[0] - pos_loc_sta
-                        
+
                         # generate genotype line
                         genotypes = []
                         for geno_i, geno in enumerate(snp[3]):
@@ -295,15 +295,15 @@ for sam_i, sam in enumerate(samples):
                                 genotypes.append(geno)
                                 genotypes.append('\t')
                         genos = ''.join(genotypes)
-                        
+
                         # VCF header format is:
                         #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...
                         vout.write(loc+'\t'+str(col)+'\t.\t'+snp[1]+'\t'+snp[2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos[:-1]+'\n')
 
             p_cut = cut
-            
+
     out.close()
-    
+
 vout.close()
 
 print(elapsed(), '- Total Time')

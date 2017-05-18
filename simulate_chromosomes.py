@@ -33,7 +33,7 @@ elif len(samples_list) != opts.npops:
     print('Error: bad --n-samples parameter')
     sys.exit()
 
-    
+
 starttime = time.time()
 def elapsed():
     return round(time.time()-starttime, 2)
@@ -43,8 +43,8 @@ def elapsed():
 #
 pop_conf = []
 for i in range(opts.npops):
-    x = msprime.PopulationConfiguration( 
-        sample_size=(samples_list[i] * 2), 
+    x = msprime.PopulationConfiguration(
+        sample_size=(samples_list[i] * 2),
         initial_size=ne_list[i],
         growth_rate=0.0)
     pop_conf.append(x)
@@ -59,11 +59,11 @@ for n in ne_list:
 M = opts.mig_r                                          # symmetric migration rate for m = 0.002
 d = opts.npops                                          # number of populations (demes)
 m = M / (4 * (d - 1))                                   # per generation migration rate
-matrix = [ [ 0 if i == j else m 
-         for j in range(opts.npops) ] 
+matrix = [ [ 0 if i == j else m
+         for j in range(opts.npops) ]
          for i in range(opts.npops) ]
 
-#  
+#
 # create msprime simulation object
 #
 sims = msprime.simulate(

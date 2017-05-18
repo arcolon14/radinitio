@@ -17,7 +17,7 @@ opts, args = p.parse_args()
 # variables
 #
 seq_len = opts.rlen                            # length of the reads, comes from the previous step of analysis
-phred = []                                     # list contains randomly generated phred scores 
+phred = []                                     # list contains randomly generated phred scores
 
 starttime = time.time()
 def elapsed():
@@ -36,15 +36,15 @@ def seq_error(seq):
         errors = 0
     # introduce error
     lseq = list(seq)
-    for i in range(errors):                   
+    for i in range(errors):
         e = random.randrange(seq_len)          # per error, determine its position in the sequence
         lseq[e] = random.choice('ACGTN')       # change to random nucleotide
     return ''.join(lseq)
-# this function defines provides a constant error rate across the whole sequence. could be improved in the future. 
+# this function defines provides a constant error rate across the whole sequence. could be improved in the future.
 '''
 def seq_error(seq):
-    lseq = list(seq)     
-    i_thr = 1000                               # initial threshold of errors        
+    lseq = list(seq)
+    i_thr = 1000                               # initial threshold of errors
     f_thr = 10000                              # final threshold of errors
     rang = 1e9
     thr = 1000
@@ -52,9 +52,9 @@ def seq_error(seq):
         # introduce errors
         err = random.randrange(rang)           # thresh/err rate of error. rate changes along read
         if err < thr:
-            lseq[i] = random.choice('ACGTN')   # change to a random nucleotide 
+            lseq[i] = random.choice('ACGTN')   # change to a random nucleotide
         thr += int( (f_thr - i_thr)/(seq_len) )                         # increase of the error rate
-    return ''.join(lseq)        
+    return ''.join(lseq)
 
 #
 # generate random phred scores
@@ -66,7 +66,7 @@ for i in range(10):                            # generate 10 random phred scores
 	score = []
 	mu = 71.0                                  # average STARTING phred score (- 33)
 	sigma = 1.0                                # deviation of starting phred score
-	for bp in range(seq_len):              
+	for bp in range(seq_len):
 		sc = int(random.gauss(mu, sigma))      # pick a random score based on normal distribution
 		if sc > 73:
 			sc = 73
@@ -75,7 +75,7 @@ for i in range(10):                            # generate 10 random phred scores
 		score.append(str(chr(sc)))             # convert that score to corresponfing ascii character
 		mu += -0.025                           # rate of increase of phred score
 		sigma += 0.025
-	phred.append(''.join(score))	             
+	phred.append(''.join(score))	
 
 print( elapsed(), '- Phred Generated')
 sys.stdout.flush()
@@ -88,7 +88,7 @@ for sample in range(20):
 
     print( elapsed(), '- Processing sample :', sample)
     sys.stdout.flush()
-    
+
     # open/create corresponding files
     indir = opts.reads+'msp_'+str(sample)+'-rad_reads.fa.gz'
     outpath = opts.outp+'msp_'+str(sample)+'-seq_processed.fq.gz'
@@ -101,12 +101,12 @@ for sample in range(20):
         if line[0] == '>':
             header = line                                       # determine and store header
         elif line[0] != '>':
-            sequence = line                                     # determine and store sequence                       
+            sequence = line                                     # determine and store sequence
             out.write('@'+header[1:]+'\n')                      # convert fasta to fastq header
             out.write(seq_error(sequence)+'\n')                 # introduce error to the sequence
             out.write('+\n')
             out.write(random.choice(phred)+'\n')                # create and introduce phred score
-    
+
     # finish sample
     out.close()
     print( elapsed(), '- Finishing sample :', sample)

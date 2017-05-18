@@ -19,24 +19,24 @@ def elapsed():
 
 if opts.indp == None:
     indel_p = 0.0
-else: 
+else:
     indel_p = opts.indp
 #
 # function to change nucleotides
-# 
+#
 def change_nuc(seq, pos):
     ref = seq[pos]
     i = indel_p       # probability of an indel
     s = (1 - i)/3     # probability of a substitution
     mutations = []
     if ref == 'A':
-        mutations = [ 'C', 'G', 'T', 'I' ] 
+        mutations = [ 'C', 'G', 'T', 'I' ]
     elif ref == 'C':
         mutations = [ 'A', 'G', 'T', 'I' ]
     elif ref == 'G':
         mutations = [ 'A', 'C', 'T', 'I' ]
     elif ref == 'T':
-        mutations = [ 'A', 'C', 'G', 'I' ] 
+        mutations = [ 'A', 'C', 'G', 'I' ]
     elif ref not in [ 'A', 'C', 'G', 'T' ]:
         mutations = [ 'N', 'N', 'N', 'N' ]
     alt = np.random.choice( mutations, p = [s, s, s, i] )
@@ -45,7 +45,7 @@ def change_nuc(seq, pos):
     else:
         indel = random.choice(['In','Del'])
         if indel == 'In':
-            size = 0 
+            size = 0
             while size == 0:
                 size = np.random.poisson(lam=1)
             insert = [ref]
@@ -54,7 +54,7 @@ def change_nuc(seq, pos):
                 insert.append(n)
             return ref, ''.join(insert)
         else:
-            size = 0 
+            size = 0
             while size == 0:
                 size = np.random.poisson(lam=1)
             d_end = pos+size+1
@@ -64,8 +64,8 @@ def change_nuc(seq, pos):
             else:
                 deletion = seq[pos:len(seq)]
                 return deletion, ref
-            
-#        
+
+#
 # load the genome
 #
 print(elapsed(), '- Loading the genome...')
@@ -76,20 +76,20 @@ seq = []
 head = None
 for line in gzip.open(opts.geno, 'rt'):
     row = line.strip('\n')
-    if row[0] == '>':      
+    if row[0] == '>':
         if row[1] not in ('M', 's'):        #this removes both MT dna and scaffolds
             if head != None:
                 GENOME[head] = ''.join(seq)
-            
+
             regex = re.match('>(\S+)', row)
             #this creates a key for the dict using just the group number and not the whole fasta header
             head = regex.group(1)
             seq = []
 
-        elif row[1] == 's': 
+        elif row[1] == 's':
             break    	#stop once you reach the scaffolds, the last sequences in the genome file
 
-    elif row[0] != '>': 
+    elif row[0] != '>':
         seq.append(row)
 
 GENOME[head] = ''.join(seq)
@@ -122,7 +122,7 @@ for i, k in enumerate(sorted(GENOME.keys())):
 
     print(elapsed(), '- Processing VCF:', k)
     sys.stdout.flush()
-    
+
     vcf_dir = opts.vcfd+k+'-simulated_snps.vcf'
     seq = GENOME[k]
     p_pos = 0
@@ -134,10 +134,10 @@ for i, k in enumerate(sorted(GENOME.keys())):
                 if i == 0:
                     out.write(line)
             continue
-        
+
         row = ( line.strip('\n') ).split('\t')
 
-        # in case any simulated positions are larger than the reference chromosome... 
+        # in case any simulated positions are larger than the reference chromosome...
         if int(row[1]) <= len(seq):
 
             pos = (int(row[1]) - 1)                    # position of the SNP in the reference  sequence
@@ -146,12 +146,12 @@ for i, k in enumerate(sorted(GENOME.keys())):
 
             # remove variants if they are overlapping with indel sizes
             if pos > p_pos:
-            
+
                 # determine the new sequences of the reference and alternative alleles
                 changes = change_nuc(seq, pos)
                 row[3] = changes[0]                        # reference allele
                 row[4] = changes[1]                        # alternative allele
-            
+
                 # change the p_pos value
                 p_pos = pos + len(changes[0]) - 1
 
@@ -163,5 +163,5 @@ for i, k in enumerate(sorted(GENOME.keys())):
 #
 out.close()
 print( elapsed(), '- Total Time')
-sys.stdout.flush()                 
+sys.stdout.flush()
 

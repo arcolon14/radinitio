@@ -25,7 +25,7 @@ read_len = opts.rlen               # size of read length in bp
 ins_mean = opts.mean               # mean insert size
 ins_stdv = opts.stdv               # insert size standard deviation
 i_err = opts.ierr                  # intial error rate (at the beginning (5') of the read)
-f_err = opts.ferr                  # final error rate (at the end (3') of the read) 
+f_err = opts.ferr                  # final error rate (at the end (3') of the read)
 samples = 0                        # number of samples
 
 # read 'loci' directory and obtain the number of samples
@@ -60,7 +60,7 @@ f_thr = int(big * f_err)                               # final threshold of erro
 step = int( (f_thr - i_thr)/(read_len - 1))
 thr = i_thr
 # create an array that has the error threshold used for ALL reads
-thr_array = np.empty((0, read_len))    
+thr_array = np.empty((0, read_len))
 for i in range(read_len):
     thr_array = np.append(thr_array, thr)
     thr += step
@@ -96,7 +96,7 @@ for sample_n in range(samples):
 	
     header = None
     loci = []                    # [ (locus1, seq1), (locus2, seq2), ... ]
-    
+
     # store loci into a list
     for line in gzip.open(infile, 'rt'):
         if line[0] == '>':
@@ -114,12 +114,12 @@ for sample_n in range(samples):
     for i in range(itrs):
         # select random loci from the list
         locus = random.choice(loci)
-                    
+
         # cut it to a random insert length (from a normal distribution)
         insert_len = len(locus[1]) + 1
         while insert_len > len(locus[1]) or insert_len < read_len:
             insert_len = int(np.random.normal(ins_mean, ins_stdv))
-        
+
         # split into paired reads - forward read
         out.write('{}:read_{:d}:{:d}/1\n'.format(locus[0], i, insert_len))      # adds read # and insert length to the header
         # read is defined from the start of the locus to the read length
@@ -127,9 +127,9 @@ for sample_n in range(samples):
 		
         # split into paired reads - reverse read
         out.write('{}:read_{:d}:{:d}/2\n'.format(locus[0], i, insert_len))
-        # read is defined from the end of the locus at the insert length, minus the read length 
+        # read is defined from the end of the locus at the insert length, minus the read length
         out.write('{}\n'.format(seq_error(rev_comp(locus[1][(insert_len - read_len):insert_len]))))
-                
+
     out.close()
 
 print(elapsed(), '- Total time')
