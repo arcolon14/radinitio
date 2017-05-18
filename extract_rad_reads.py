@@ -55,19 +55,24 @@ def rev_comp(seq):
 # function to generate sequencing error
 #
 big = 1e6
-i_thr = big * i_err                               # initial threshold of errors
-f_thr = big * f_err                               # final threshold of errors
-step = int( (f_thr - i_thr)/(read_len) )
-
+i_thr = int(big * i_err)                               # initial threshold of errors
+f_thr = int(big * f_err)                               # final threshold of errors
+step = int( (f_thr - i_thr)/(read_len - 1))
+thr = i_thr
+# create an array that has the error threshold used for ALL reads
+thr_array = np.empty((0, read_len))    
+for i in range(read_len):
+    thr_array = np.append(thr_array, thr)
+    thr += step
 # introduce errors
 def seq_error(seq):
     lseq = list(seq)
-    thr = 1000
     rdm = np.random.randint(big, size=read_len)
-    for i in range(read_len):
-        if rdm[i] < thr:
-            lseq[i] = 'ACGT'[rdm[i]%4]
-        thr += step                        # increase of the error rate
+    if len(lseq) != read_len:
+        print(len(lseq), len(seq), seq)
+    for i in range(len(lseq)):
+        if rdm[i] < thr_array[i]:
+            lseq[i] = random.choice(['A','C','G','T'])
     return ''.join(lseq)
 
 starttime = time.time()
@@ -97,9 +102,9 @@ for sample_n in range(samples):
     # store loci into a list
     for line in gzip.open(infile, 'rt'):
         if line[0] == '>':
-            header = line
+            header = line[:-1]
         elif line[0] != '>':
-            loci.append( ( header[:-1], line[:-1] ) )
+            loci.append( ( header, line[:-1] ) )
 
     # calculate the number of iterations necessary for desired coverage
     itrs = int( (len(loci) / 2) * cov )
@@ -111,23 +116,34 @@ for sample_n in range(samples):
     for i in range(itrs):
         # select random loci from the list
         locus = random.choice(loci)
-        
+                    
         # cut it to a random insert length (from a normal distribution)
-        insert_len = int(random.gauss(ins_mean, ins_stdv))
-        if insert_len > len(locus[1]):
-            insert_len = len(locus[1])
+        insert_len = len(locus[1]) + 1
+        while insert_len > len(locus[1]):
+            insert_len = int(np.random.normal(ins_mean, ins_stdv))
         
+        frw = locus[1][:read_len]
+        rev = locus[1][(insert_len - read_len):insert_len]
+        
+        if len(frw) != read_len or len(rev) != read_len:
+            print(locus[1], len(frw), len(rev))
+            print(frw)
+            print(rev)
+               
         # split into paired reads - forward read
         out.write('{}:read_{:d}:{:d}/1\n'.format(locus[0], i, insert_len))      # adds read # and insert length to the header
         # read is defined from the start of the locus to the read length
-        out.write('{}\n'.format(seq_error(locus[1][:read_len])))
+        out.write('{}\n'.format(seq_error(locus[1][:read_len])))    #trim[:read_len])))
 		
         # split into paired reads - reverse read
         out.write('{}:read_{:d}:{:d}/2\n'.format(locus[0], i, insert_len))
         # read is defined from the end of the locus at the insert length, minus the read length 
+        #out.write('{}\n'.format(seq_error(rev_comp(trim[-read_len:]))))
         out.write('{}\n'.format(seq_error(rev_comp(locus[1][(insert_len - read_len):insert_len]))))
-        
+                
     out.close()
 
 print(elapsed(), '- Total time')
 sys.stdout.flush()
+
+
