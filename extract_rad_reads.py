@@ -117,7 +117,7 @@ for sample_n in range(samples):
                     
         # cut it to a random insert length (from a normal distribution)
         insert_len = len(locus[1]) + 1
-        while insert_len > len(locus[1]):
+        while insert_len > len(locus[1]) or insert_len < read_len:
             insert_len = int(np.random.normal(ins_mean, ins_stdv))
         
         # split into paired reads - forward read
