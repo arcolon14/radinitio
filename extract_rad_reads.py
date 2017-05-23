@@ -60,7 +60,7 @@ f_thr = int(big * f_err)                               # final threshold of erro
 step = int( (f_thr - i_thr)/(read_len - 1))
 thr = i_thr
 # create an array that has the error threshold used for ALL reads
-thr_array = np.empty((0, read_len), dtype=int)
+thr_array = np.empty((0, read_len), dtype=np.int32)
 for i in range(read_len):
     thr_array = np.append(thr_array, thr)
     thr += step
