@@ -184,11 +184,15 @@ for sam_i, sam in enumerate(samples):
         for i, cut in enumerate(cuts):
             # only process if cut > 1000 and not overlapping with other cuts
             if cut >= 1000 and (cut - p_cut) >= 1000:
-                loc_num += 1
 
                 # identify locus boundaries
                 sta = ( cut - 994 )                 # start of the locus, start of reverse
                 end = ( cut + 1002 )                # end of the locus, end of forward
+
+                if 'N' in seq[sta:end]:
+                    continue
+
+                loc_num += 1
 
                 # remove SNPs from previous loci from list
                 while len(curr_snps) > 0 and curr_snps[0][0] < sta:
@@ -208,7 +212,7 @@ for sam_i, sam in enumerate(samples):
                     copy = list(seq[sta:end])
                     cut_i = 994
                     cut_j = cut_i
-                                                            				
+
                     for snp in curr_snps:
                         geno = int(snp[3][ (sam_i * 2) + allele ])
                         pos = snp[0] - sta
