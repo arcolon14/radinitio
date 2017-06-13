@@ -129,10 +129,20 @@ for i, k in enumerate(sorted(GENOME.keys())):
     for line in open(vcf_dir, 'rt'):
 
         # extract vcf header
+        msp = []
+        iden = []
         if line[0] == '#':
             if line[1:6] == 'CHROM':
                 if i == 0:
-                    out.write(line)
+                    fields = line.strip('\n').split('\t')
+                    for f in fields:
+                        if f[0:3] == 'msp':
+                            msp.append(f)
+                        else:
+                            iden.append(f)
+                    for m in range(len(msp)):
+                        iden.append('msp_'+str(format(m, "02d")))
+                    out.write('\t'.join(iden)+'\n')
             continue
 
         row = ( line.strip('\n') ).split('\t')
