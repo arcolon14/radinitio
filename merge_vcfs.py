@@ -140,8 +140,11 @@ for i, k in enumerate(sorted(GENOME.keys())):
                             msp.append(f)
                         else:
                             iden.append(f)
+                    # determine pad size based on the length of largest sample number        
+                    p = str(len(msp[-1][4:]))
+                    pad = '0'+p+'d'
                     for m in range(len(msp)):
-                        iden.append('msp_'+str(format(m, "02d")))
+                        iden.append('msp_'+str(format(m, pad)))
                     out.write('\t'.join(iden)+'\n')
             continue
 
