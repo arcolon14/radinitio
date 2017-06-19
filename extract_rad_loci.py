@@ -169,7 +169,7 @@ for sam_i, sam in enumerate(samples):
     print(elapsed(), '- Extracting Sample:', sam_i)
     sys.stdout.flush()
 
-    outpath = opts.outp+sam+'-rad_loci.fa.gz'
+    outpath = opts.outp+sam+'.fa.gz'
     out = gzip.open(outpath, 'wt')
 
     loc_num = 0                     # loci number (ID) continuous across all chromosomes
