@@ -26,12 +26,14 @@ ins_mean = opts.mean               # mean insert size
 ins_stdv = opts.stdv               # insert size standard deviation
 i_err = opts.ierr                  # intial error rate (at the beginning (5') of the read)
 f_err = opts.ferr                  # final error rate (at the end (3') of the read)
-samples = 0                        # number of samples
+samples = []                       # sample list 
 
 # read 'loci' directory and obtain the number of samples
 for f in os.listdir(opts.loci):
     if f[:3] == 'msp':
-        samples += 1
+        i = f.find('.')
+        samples.append(f[:i])
+samples.sort()
 
 #
 # function to reverse complete sequence. It finds complement and inverts the order
@@ -83,15 +85,15 @@ print('Read Length: '+str(read_len)+'bp')
 print('Mean Insert Size: '+str(ins_mean)+'bp (sd = '+str(ins_stdv)+'bp)')
 print('Sequencing Error: from '+str(i_err * 100)+'% to '+str(f_err)+'%')
 
-for sample_n in range(samples):
-    print(elapsed(), '- Loading sample :', sample_n)
+for sample in samples:
+    print(elapsed(), '- Loading sample :', sample)
     sys.stdout.flush()
 	
     # process input files
-    infile = opts.loci+'msp_'+str(sample_n)+'-rad_loci.fa.gz'
+    infile = opts.loci+sample+'.fa.gz'
 	
     # process output files
-    outpath = opts.outp+'msp_'+str(sample_n)+'-rad_reads.fa.gz'
+    outpath = opts.outp+sample+'.fa.gz'
     out = gzip.open(outpath, 'wt')
 	
     header = None
@@ -108,7 +110,7 @@ for sample_n in range(samples):
     itrs = int( (len(loci) / 2) * cov )
 
     # itereate randomly over our list of loci - number of iterations is representative of average coverage
-    print(elapsed(), '- Iterating over loci - sample :', sample_n)
+    print(elapsed(), '- Iterating over loci - sample :', sample)
     sys.stdout.flush()
 	
     for i in range(itrs):
