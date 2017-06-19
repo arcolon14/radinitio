@@ -1,29 +1,23 @@
 # README #
 
-This README would normally document whatever steps are necessary to get your application up and running.
+### RAD Simulations Pipeline ### 
 
-### What is this repository for? ###
+* Available in https://angelgr2@bitbucket.org/angelgr2/rad_sims 
 
-* Quick summary
-* Version
-* [Learn Markdown](https://bitbucket.org/tutorials/markdowndemo)
+### Overview ###
 
-### How do I get set up? ###
+* Generate mutations
+	* all_chroms_parallel.sh
+		* Runs chromosome simulation (simulate_chromosomes.py)
 
-* Summary of set up
-* Configuration
-* Dependencies
-* Database configuration
-* How to run tests
-* Deployment instructions
+* Merge into master VCF
+	* merge_vcfs.py
 
-### Contribution guidelines ###
+* Generate sequence reads
+	* extract_rad_loci.py
+	* extract_rad_reads.py
 
-* Writing tests
-* Code review
-* Other guidelines
 
-### Who do I talk to? ###
-
-* Repo owner or admin
-* Other community or team contact
+### Authors ###
+Angel G. Rivera-Colon
+Nicolas Rochette
