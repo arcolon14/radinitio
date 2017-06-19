@@ -122,15 +122,21 @@ for sample in samples:
         while insert_len > len(locus[1]) or insert_len < read_len:
             insert_len = int(np.random.normal(ins_mean, ins_stdv))
 
+        # format header
+        loc = locus[0].split(' ')[0]
+        cg = loc.rfind(':')
+        cig1 = 'cig1=250M750H'
+        cig2 = 'cig2='+str(insert_len-read_len)+'H'+str(read_len)+'M'+str(1000-insert_len)+'H'
+
         # split into paired reads - forward read
-        out.write('{}:read_{:d}:{:d}/1\n'.format(locus[0], i, insert_len))      # adds read # and insert length to the header
+        out.write('{}:r{:d}:{}:{}/1\n'.format(loc[:cg], i, cig1, cig2))
         # read is defined from the start of the locus to the read length
         out.write('{}\n'.format(seq_error(locus[1][:read_len])))
 		
         # split into paired reads - reverse read
-        out.write('{}:read_{:d}:{:d}/2\n'.format(locus[0], i, insert_len))
+        out.write('{}:r{:d}:{}:{}/2\n'.format(loc[:cg], i, cig1, cig2))
         # read is defined from the end of the locus at the insert length, minus the read length
-        out.write('{}\n'.format(seq_error(rev_comp(locus[1][(insert_len - read_len):insert_len]))))
+        out.write('{}\n'.format(seq_error(locus[1][(insert_len - read_len):insert_len])))
 
     out.close()
 
