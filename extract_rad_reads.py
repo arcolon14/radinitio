@@ -122,11 +122,11 @@ for sample in samples:
         while insert_len > len(locus[1]) or insert_len < read_len:
             insert_len = int(np.random.normal(ins_mean, ins_stdv))
 
-        # format header
+        # format header components
         loc = locus[0].split(' ')[0]
         cg = loc.rfind(':')
-        cig1 = 'cig1=250M750H'
-        cig2 = 'cig2='+str(insert_len-read_len)+'H'+str(read_len)+'M'+str(1000-insert_len)+'H'
+        cig1 = 'cig1={:d}M{:d}H'.format(read_len, (1000 - read_len))
+        cig2 = 'cig2={:d}H{:d}M{:d}H'.format((insert_len - read_len), read_len, (1000 - insert_len))
 
         # split into paired reads - forward read
         out.write('{}:r{:d}:{}:{}/1\n'.format(loc[:cg], i, cig1, cig2))
