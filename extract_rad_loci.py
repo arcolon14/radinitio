@@ -192,7 +192,7 @@ for sam_i, sam in enumerate(samples):
                 if 'N' in seq[sta:end]:
                     continue
 
-                loc_num += 1
+                #loc_num += 1
 
                 # remove SNPs from previous loci from list
                 while len(curr_snps) > 0 and curr_snps[0][0] < sta:
@@ -247,19 +247,20 @@ for sam_i, sam in enumerate(samples):
                         r_locus = rev_comp(new[:(cut_j+6)])
 
                         # print RAD loci with changed SNPs - forward locus
-                        h1 = '>locus'+str(format(loc_num, "05d"))+'p:'+k+':'+str(cut + 3)+'-'+str(cut + 1003)+':'+sam+':copy'+str(allele+1)
+                        h1 = '>t'+str(format(loc_num, "05d"))+'p:'+sam+':a'+str(allele+1)+':cig=?? '+k+':'+str(cut + 3)+'-'+str(cut + 1003)
                         s1 = f_locus[:1000]
 
                         out.write(h1+'\n')
                         out.write(s1+'\n')
 
                         # print RAD loci with changed SNPs - reverse locus
-                        h2 = '>locus'+str(format(loc_num, "05d"))+'n:'+k+':'+str((cut+7)-1000)+'-'+str(cut+7)+':'+sam+':copy'+str(allele+1)
+                        #h2 = '>t'+str(format(loc_num, "05d"))+'n:'+k+':'+str((cut+7)-1000)+'-'+str(cut+7)+':'+sam+':copy'+str(allele+1)
+                        h2 = '>t'+str(format(loc_num, "05d"))+'n:'+sam+':a'+str(allele+1)+':cig=?? '+k+':'+str((cut+7)-1000)+'-'+str(cut+7)
                         s2 = r_locus[:1000]
 
                         out.write(h2+'\n')
                         out.write(s2+'\n')
-
+                
                 #
                 # when processing the last sample, generate a RAD loci-only VCF
                 #
@@ -276,7 +277,7 @@ for sam_i, sam in enumerate(samples):
                     # select only Current SNPs
                     for snp in curr_snps:
 
-                        loc = 'locus'+str(format(loc_num, "05d"))
+                        loc = 't'+str(format(loc_num, "05d"))
                         ref = 'ref_pos='+k+':'+str(snp[0] + 1)
                         col = None
 
@@ -304,6 +305,8 @@ for sam_i, sam in enumerate(samples):
                         #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...
                         vout.write(loc+'\t'+str(col)+'\t.\t'+snp[1]+'\t'+snp[2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos[:-1]+'\n')
 
+                loc_num += 1
+                
             p_cut = cut
 
     out.close()
