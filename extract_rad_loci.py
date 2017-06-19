@@ -247,20 +247,13 @@ for sam_i, sam in enumerate(samples):
                         r_locus = rev_comp(new[:(cut_j+6)])
 
                         # print RAD loci with changed SNPs - forward locus
-                        h1 = '>t'+str(format(loc_num, "05d"))+'p:'+sam+':a'+str(allele+1)+':cig=?? '+k+':'+str(cut + 3)+'-'+str(cut + 1003)
-                        s1 = f_locus[:1000]
-
-                        out.write(h1+'\n')
-                        out.write(s1+'\n')
+                        out.write('>t{:05d}p:{}:a{:d}:cig=?? {}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), k, (cut + 3), (cut + 1003)))
+                        out.write('{}\n'.format(f_locus[:1000]))
 
                         # print RAD loci with changed SNPs - reverse locus
-                        #h2 = '>t'+str(format(loc_num, "05d"))+'n:'+k+':'+str((cut+7)-1000)+'-'+str(cut+7)+':'+sam+':copy'+str(allele+1)
-                        h2 = '>t'+str(format(loc_num, "05d"))+'n:'+sam+':a'+str(allele+1)+':cig=?? '+k+':'+str((cut+7)-1000)+'-'+str(cut+7)
-                        s2 = r_locus[:1000]
+                        out.write('>t{:05d}n:{}:a{:d}:cig=?? {}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), k, ((cut + 7) - 1000), (cut + 7)))
+                        out.write('{}\n'.format(r_locus[:1000]))
 
-                        out.write(h2+'\n')
-                        out.write(s2+'\n')
-                
                 #
                 # when processing the last sample, generate a RAD loci-only VCF
                 #
@@ -303,7 +296,7 @@ for sam_i, sam in enumerate(samples):
 
                         # VCF header format is:
                         #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...
-                        vout.write(loc+'\t'+str(col)+'\t.\t'+snp[1]+'\t'+snp[2]+'\t.\tPASS\t'+ref+'\tGT\t'+genos[:-1]+'\n')
+                        vout.write('{}\t{:d}\t.\t{}\t{}\t.\tPASS\t{}\tGT\t{}\n'.format(loc, col, snp[1], snp[2], ref, genos[:-1]))
 
                 loc_num += 1
                 
