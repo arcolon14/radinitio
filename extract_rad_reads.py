@@ -93,8 +93,10 @@ for sample in samples:
     infile = opts.loci+sample+'.fa.gz'
 	
     # process output files
-    outpath = opts.outp+sample+'.fa.gz'
-    out = gzip.open(outpath, 'wt')
+    outp1 = opts.outp+sample+'.1.fa.gz'
+    outp2 = opts.outp+sample+'.2.fa.gz'
+    out1 = gzip.open(outp1, 'wt')
+    out2 = gzip.open(outp2, 'wt')
 	
     header = None
     loci = []                    # [ (locus1, seq1), (locus2, seq2), ... ]
@@ -129,16 +131,17 @@ for sample in samples:
         cig2 = 'cig2={:d}H{:d}M{:d}H'.format((insert_len - read_len), read_len, (1000 - insert_len))
 
         # split into paired reads - forward read
-        out.write('{}:r{:d}:{}:{}/1\n'.format(loc[:cg], i, cig1, cig2))
+        out1.write('{}:r{:d}:{}:{}/1\n'.format(loc[:cg], i, cig1, cig2))
         # read is defined from the start of the locus to the read length
-        out.write('{}\n'.format(seq_error(locus[1][:read_len])))
+        out1.write('{}\n'.format(seq_error(locus[1][:read_len])))
 		
         # split into paired reads - reverse read
-        out.write('{}:r{:d}:{}:{}/2\n'.format(loc[:cg], i, cig1, cig2))
+        out2.write('{}:r{:d}:{}:{}/2\n'.format(loc[:cg], i, cig1, cig2))
         # read is defined from the end of the locus at the insert length, minus the read length
-        out.write('{}\n'.format(seq_error(locus[1][(insert_len - read_len):insert_len])))
+        out2.write('{}\n'.format(seq_error(locus[1][(insert_len - read_len):insert_len])))
 
-    out.close()
+    out1.close()
+    out2.close()
 
 print(elapsed(), '- Total time')
 sys.stdout.flush()
