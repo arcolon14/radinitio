@@ -113,7 +113,7 @@ for line in gzip.open(opts.vcfd, 'rt'):
                     samples.append(f)
             vout.write('\t'.join(header)+'\n')
 
-        # output rest of fasta header to filtered VCF
+        # output rest of master VCF header to filtered VCF
         else:
             vout.write( line )
 
@@ -213,7 +213,9 @@ for sam_i, sam in enumerate(samples):
                     cut_i = 994
                     cut_j = cut_i
 
-                    for snp in curr_snps:
+                    match = 1
+                    cigar = []
+                    for s_i, snp in enumerate(curr_snps):
                         geno = int(snp[3][ (sam_i * 2) + allele ])
                         pos = snp[0] - sta
                         ref = snp[1]
@@ -223,6 +225,7 @@ for sam_i, sam in enumerate(samples):
                             if len(ref) == 1 and len(alt) == 1:
                                 # substitution
                                 copy[pos] = alt
+                                match = pos + 1
 
                             elif len(ref) > 1:
                                 # deletion
@@ -230,29 +233,58 @@ for sam_i, sam in enumerate(samples):
                                     cut_j -= (len(ref) - 1)
                                 for i in range(len(ref) - 1):
                                     copy[pos+i] = ''
+                                match = pos + 1
+                                cigar.append('{:d}M'.format(match))
+                                cigar.append('{:d}D'.format(len(ref) - 1))
+                                match = 1
 
+                                
                             elif len(alt) > 1:
                                 # insertion
                                 copy[pos] = alt
                                 if pos < cut_i:
                                     cut_j += (len(alt) - 1)
+                                match = pos + 1
+                                cigar.append('{:d}M'.format(match))
+                                cigar.append('{:d}I'.format(len(alt) - 1))
+                                match = 1
+                            print(pos, ref, alt)
 
+                    if len(cigar) == 0:
+                        cigar.append('{:d}M'.format(len(''.join(copy))))
+                    print(' '.join(cigar))
+                            
                     # remove loci if they have mutations in the cut site
                     new = ''.join(copy)
                     cutsite = new[cut_j:cut_j+8]
-                    if cutsite == renz[enz]:
+                    if cutsite != renz[enz]:
+                        continue
 
-                        # split into forward and reverse locus
-                        f_locus = new[(cut_j+2):]
-                        r_locus = rev_comp(new[:(cut_j+6)])
+                    # split into forward and reverse locus
+                    f_locus = new[(cut_j+2):]
+                    r_locus = rev_comp(new[:(cut_j+6)])
 
-                        # print RAD loci with changed SNPs - forward locus
-                        out.write('>t{:05d}p:{}:a{:d}:cig=?? {}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), k, (cut + 3), (cut + 1003)))
-                        out.write('{}\n'.format(f_locus[:1000]))
+                    # print RAD loci with changed SNPs - forward locus
+                    out.write('>t{:05d}p:{}:a{:d}:cig=?? ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), k, (cut + 3), (cut + 1003)))
+                    out.write('{}\n'.format(f_locus))
 
-                        # print RAD loci with changed SNPs - reverse locus
-                        out.write('>t{:05d}n:{}:a{:d}:cig=?? {}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), k, ((cut + 7) - 1000), (cut + 7)))
-                        out.write('{}\n'.format(r_locus[:1000]))
+                    # print RAD loci with changed SNPs - reverse locus
+                    out.write('>t{:05d}n:{}:a{:d}:cig=?? ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), k, ((cut + 7) - 1000), (cut + 7)))
+                    out.write('{}\n'.format(r_locus))
+
+                    '''
+                    match = 0
+                    cigar = []
+                    for snp in curr_snps:
+                        pos = snp[0] - sta 
+                        if len(snp[1]) == 1 and len(snp[2]) == 1:
+                            match += pos
+                        else:
+                            cigar.append('{:d}M'.format(match))
+                            if len() > 1:
+                                # deletion
+                    '''
+
 
                 #
                 # when processing the last sample, generate a RAD loci-only VCF
