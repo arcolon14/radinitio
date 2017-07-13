@@ -155,7 +155,6 @@ for i, k in enumerate(sorted(GENOME.keys())):
 
             pos = (int(row[1]) - 1)                    # position of the SNP in the reference  sequence
             row[0] = k                                 # chromosome ID
-            row[1] = str(pos)                          # new 0-based position of the polymorphism
 
             # remove variants if they are overlapping with indel sizes
             if pos > p_pos:
