@@ -113,8 +113,8 @@ for line in gzip.open(opts.vcfd, 'rt'):
                     samples.append(f)
             vout.write('\t'.join(header)+'\n')
 
-        # output rest of master VCF header to filtered VCF
-        else:
+        # output master VCF header to filtered VCF (except contig IDs)
+        elif line[2:8] != 'contig':
             vout.write( line )
 
         continue
@@ -189,10 +189,9 @@ for sam_i, sam in enumerate(samples):
                 sta = ( cut - 994 )                 # start of the locus, start of reverse
                 end = ( cut + 1002 )                # end of the locus, end of forward
 
+                # skip loci if the reference contains Ns
                 if 'N' in seq[sta:end]:
                     continue
-
-                #loc_num += 1
 
                 # remove SNPs from previous loci from list
                 while len(curr_snps) > 0 and curr_snps[0][0] < sta:
@@ -212,11 +211,11 @@ for sam_i, sam in enumerate(samples):
                     copy = list(seq[sta:end])
                     cut_i = 994
                     cut_j = cut_i
-
+               
                     ref_l = len(copy)         # length of reference sequence (for CIGAR purposes)
                     mat_l = 0                 # last match position (for CIGAR purposes)
                     cigar = []                # list containing the cigar string information
-
+                    
                     for s_i, snp in enumerate(curr_snps):
                         geno = int(snp[3][ (sam_i * 2) + allele ])
                         pos = snp[0] - sta
@@ -255,11 +254,26 @@ for sam_i, sam in enumerate(samples):
                                 cigar.append('{:d}I'.format(ind_l))
                                 mat_l = mat_s
 
-                            print(pos, ref, alt)
-
                     if mat_l != ref_l:
                         cigar.append('{:d}M'.format(ref_l - mat_l))
-                    print(' '.join(cigar))
+
+                    # create CIGAR for forward and reverse locus
+                    cig_f = []
+                    cig_r = []
+                    cnt = 0 
+                    for cig in cigar:
+                        size = int(cig[:-1])
+                        type = cig[-1:]
+                        if type != 'I':
+                            cnt += size
+                        if cnt < cut_i:
+                            cig_r.append(cig)
+                            #print(cnt)
+                        elif cnt > cut_i:
+                            cig_f.append(cig)
+
+                    print(cig_r[::-1], cig_f)
+                    
                             
                     # remove loci if they have mutations in the cut site
                     new = ''.join(copy)
@@ -295,8 +309,8 @@ for sam_i, sam in enumerate(samples):
                     # select only Current SNPs
                     for snp in curr_snps:
 
-                        loc = 't'+str(format(loc_num, "05d"))
-                        ref = 'ref_pos='+k+':'+str(snp[0] + 1)
+                        loc = 't{:05d}'.format(loc_num)
+                        ref = 'ref_pos={}:{:d}'.format(k, (snp[0]+1))
                         col = None
 
                         # check if snp belongs to positive or negative locus
@@ -335,7 +349,7 @@ print(elapsed(), '- Total Time')
 sys.stdout.flush()
 
 print('Restriction Enzyme Used: '+enz+' ('+renz[enz]+')')
-print('Average Number of Loci Found Per Individual:', (loc_num * 2), '\n')
+print('Average Number of Loci Found Per Individual:', ((loc_num - 1) * 2), '\n')
 
 
 
