@@ -293,11 +293,11 @@ for sam_i, sam in enumerate(samples):
                     r_locus = rev_comp(new[:(cut_j+6)])
 
                     # print RAD loci with changed SNPs - forward locus
-                    out.write('>t{:05d}p:{}:a{:d}:cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_f), k, (cut + 3), (cut + 1003)))
+                    out.write('>t{:05d}p:{}:a{:d} cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_f), k, (cut + 3), (cut + 1003)))
                     out.write('{}\n'.format(f_locus))
 
                     # print RAD loci with changed SNPs - reverse locus
-                    out.write('>t{:05d}n:{}:a{:d}:cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_r), k, ((cut + 7) - 1000), (cut + 7)))
+                    out.write('>t{:05d}n:{}:a{:d} cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_r), k, ((cut + 7) - 1000), (cut + 7)))
                     out.write('{}\n'.format(r_locus))
 
                 #
