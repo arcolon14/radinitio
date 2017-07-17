@@ -125,21 +125,56 @@ for sample in samples:
             insert_len = int(np.random.normal(ins_mean, ins_stdv))
 
         # format header components
-        loc = locus[0].split(' ')[0]
-        cg = loc.rfind(':')
+        loc = locus[0].split(' ')
+        cigar = loc[1][4:]
+        
+        # convert CIGAR string to CIGAR list
+        cig = []
+        mat = []
+        for c in cigar:
+            if c not in ['M', 'I', 'D']:
+                mat.append(c)
+            else:
+                mat.append(c)
+                cig.append(''.join(mat))
+                mat = []
+
+        # produce read1 cigar
+        c1_e = read_len
+        cig1 = []
+        cnt1 = 0
+        cnt2 = 0
+        cnt3 = 0        
+        for c in cig:
+            size = int(c[:-1])
+            type = c[-1:]
+            if type != 'D':
+                cnt1 += size
+            if cnt1 < c1_e:
+                cig1.append(c)
+                cnt3 += size
+            elif cnt1 >= c1_e:
+                cig1.append('{:d}{}'.format((c1_e - cnt2), type))
+                cnt3 += c1_e - cnt2
+                break
+            if type != 'D':
+                cnt2 += size
+        cig1.append('{:d}H'.format(1000 - cnt3))
+        print(cigar, ''.join(cig1))                                        
+        '''
         cig1 = 'cig1={:d}M{:d}H'.format(read_len, (1000 - read_len))
         cig2 = 'cig2={:d}H{:d}M{:d}H'.format((insert_len - read_len), read_len, (1000 - insert_len))
 
         # split into paired reads - forward read
-        out1.write('{}:r{:d}:{}:{}/1\n'.format(loc[:cg], i, cig1, cig2))
+        out1.write('{}:r{:d} cig={}/1\n'.format(loc[0], i, cig1, cig2))
         # read is defined from the start of the locus to the read length
         out1.write('{}\n'.format(seq_error(locus[1][:read_len])))
 		
         # split into paired reads - reverse read
-        out2.write('{}:r{:d}:{}:{}/2\n'.format(loc[:cg], i, cig1, cig2))
+        out2.write('{}:r{:d} cig={}/2\n'.format(loc[0], i, cig1, cig2))
         # read is defined from the end of the locus at the insert length, minus the read length
         out2.write('{}\n'.format(seq_error(locus[1][(insert_len - read_len):insert_len])))
-
+        '''
     out1.close()
     out2.close()
 
