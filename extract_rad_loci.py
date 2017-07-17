@@ -88,7 +88,6 @@ for line in gzip.open(opts.geno, 'rt'):
 GENOME[head] = ''.join(seq)
 seq = None
 
-
 vout = gzip.open(opts.fvcf, 'wt')
 
 #
@@ -258,23 +257,31 @@ for sam_i, sam in enumerate(samples):
                         cigar.append('{:d}M'.format(ref_l - mat_l))
 
                     # create CIGAR for forward and reverse locus
-                    cig_f = []
-                    cig_r = []
-                    cnt = 0 
+
+                    cig_f = []                      # cigar for forward locus
+                    cig_r = []                      # cigar for reverse locus
+                    cnt = 0
+                    split = False                   # check if cigar has been split
                     for cig in cigar:
                         size = int(cig[:-1])
                         type = cig[-1:]
+                        # do not count size of indels
                         if type != 'I':
                             cnt += size
-                        if cnt < cut_i:
+                        # if before the split
+                        if cnt <= cut_i:
                             cig_r.append(cig)
-                            #print(cnt)
+                        # if after the split
                         elif cnt > cut_i:
-                            cig_f.append(cig)
+                            # turn match in cutsite into the two corresponding matches
+                            if split == False:
+                                cig_f.append('{:d}M'.format((cnt - cut_i) - 2))
+                                cig_r.append('{:d}M'.format(size - (cnt - cut_i) + 6))
+                                split = True
+                            # add the other matches into the forward cigar    
+                            elif split == True:
+                                cig_f.append(cig)
 
-                    print(cig_r[::-1], cig_f)
-                    
-                            
                     # remove loci if they have mutations in the cut site
                     new = ''.join(copy)
                     cutsite = new[cut_j:cut_j+8]
@@ -286,11 +293,11 @@ for sam_i, sam in enumerate(samples):
                     r_locus = rev_comp(new[:(cut_j+6)])
 
                     # print RAD loci with changed SNPs - forward locus
-                    out.write('>t{:05d}p:{}:a{:d}:cig=?? ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), k, (cut + 3), (cut + 1003)))
+                    out.write('>t{:05d}p:{}:a{:d}:cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_f), k, (cut + 3), (cut + 1003)))
                     out.write('{}\n'.format(f_locus))
 
                     # print RAD loci with changed SNPs - reverse locus
-                    out.write('>t{:05d}n:{}:a{:d}:cig=?? ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), k, ((cut + 7) - 1000), (cut + 7)))
+                    out.write('>t{:05d}n:{}:a{:d}:cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_r), k, ((cut + 7) - 1000), (cut + 7)))
                     out.write('{}\n'.format(r_locus))
 
                 #
