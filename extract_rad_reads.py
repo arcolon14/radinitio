@@ -79,6 +79,45 @@ starttime = time.time()
 def elapsed():
     return round(time.time()-starttime, 2)
 
+#
+# function to extract read CIGAR from locus CIGAR
+#
+def extract_cigar(cig, cst, cen):
+    cig_n = []
+    if cst > 0:
+        # add the beginning 'Hs'
+        cig_n.append('{:d}H'.format(cst))
+    cnt1 = 0
+    cnt2 = 0
+    first = True
+    for c in cig:
+        size = int(c[:-1])
+        type = c[-1:]
+        if type != 'D':
+            cnt1 += size
+        if cnt1 >= cst:
+            if first == True:
+                # case for the first cigar element in the read
+                if cnt1 >= cen:
+                    cig_n.append('{:d}{}'.format((cen - cst), type))
+                else:
+                    cig_n.append('{:d}{}'.format((cnt1 - cst), type))
+                first = False
+            else:
+                if cnt1 <= cen:
+                    cig_n.append(c)
+                else:                     	                                                                                                            
+                    # case for last cigar element in the read
+                    if (cen - cnt2) > 0:
+                        cig_n.append('{:d}{}'.format((cen - cnt2), type))
+                    break
+        if type != 'D':
+            cnt2 += size
+    # add ending 'Hs'
+    if cen < 1000:
+        cig_n.append('{:d}H'.format(1000 - cen))    
+    return ''.join(cig_n)
+
 print('Extracting RAD Reads Parameters...')
 print('Coverage: '+str(cov)+'X')
 print('Read Length: '+str(read_len)+'bp')
@@ -139,42 +178,20 @@ for sample in samples:
                 cig.append(''.join(mat))
                 mat = []
 
-        # produce read1 cigar
-        c1_e = read_len
-        cig1 = []
-        cnt1 = 0
-        cnt2 = 0
-        cnt3 = 0        
-        for c in cig:
-            size = int(c[:-1])
-            type = c[-1:]
-            if type != 'D':
-                cnt1 += size
-            if cnt1 < c1_e:
-                cig1.append(c)
-                cnt3 += size
-            elif cnt1 >= c1_e:
-                cig1.append('{:d}{}'.format((c1_e - cnt2), type))
-                cnt3 += c1_e - cnt2
-                break
-            if type != 'D':
-                cnt2 += size
-        cig1.append('{:d}H'.format(1000 - cnt3))
-        print(cigar, ''.join(cig1))                                        
-        '''
-        cig1 = 'cig1={:d}M{:d}H'.format(read_len, (1000 - read_len))
-        cig2 = 'cig2={:d}H{:d}M{:d}H'.format((insert_len - read_len), read_len, (1000 - insert_len))
-
+        # produce read CIGARs
+        cig1 = extract_cigar(cig, 0, read_len)
+        cig2 = extract_cigar(cig, (insert_len - read_len), insert_len)
+        
         # split into paired reads - forward read
-        out1.write('{}:r{:d} cig={}/1\n'.format(loc[0], i, cig1, cig2))
+        out1.write('{}:r{:d} cig={}/1\n'.format(loc[0], i, ''.join(cig1)))
         # read is defined from the start of the locus to the read length
         out1.write('{}\n'.format(seq_error(locus[1][:read_len])))
-		
+
         # split into paired reads - reverse read
-        out2.write('{}:r{:d} cig={}/2\n'.format(loc[0], i, cig1, cig2))
+        out2.write('{}:r{:d} cig={}/2\n'.format(loc[0], i, cig2))
         # read is defined from the end of the locus at the insert length, minus the read length
         out2.write('{}\n'.format(seq_error(locus[1][(insert_len - read_len):insert_len])))
-        '''
+
     out1.close()
     out2.close()
 
