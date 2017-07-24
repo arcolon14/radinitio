@@ -232,8 +232,9 @@ for sam_i, sam in enumerate(samples):
                                 # deletion
                                 if pos < cut_i:
                                     cut_j -= (len(ref) - 1)
-                                for i in range(len(ref) - 1):
-                                    copy[pos+i] = ''
+                                for r in range(len(ref) - 1):
+                                    if (pos + r) <= len(copy):
+                                        copy[pos + r] = ''
 
                                 # For CIGAR
                                 ind_l = len(ref) - 1
