@@ -14,7 +14,6 @@ if len(samples_list) == 1:
 
 samples = [] 
 
-vcf = '/home/angelgr2/research/simulations_rad/test_snps_model2.vcf.gz'
 for line in gzip.open(opts.vcf, 'rt'):
     if line[1:6] == 'CHROM':
         fields = line.strip('\n').split('\t')
