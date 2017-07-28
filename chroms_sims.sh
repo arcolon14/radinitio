@@ -9,23 +9,21 @@
 module load python/3
 
 # variables
-work=/home/angelgr2/research/simulations_rad
-
-geno=/projects/catchenlab/rochette/ensembl/gac/groupsXIX-XXI/Gasterosteus_aculeatus.BROADS1.dna.toplevel.groupsXIX-XXI.fa.gz
-#geno=/projects/catchenlab/rochette/ensembl/gac/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
-out=`date +$work/simulated_datasets/sims_%y-%m-%d_%H%M%S`
+work=WORKING_DIRECTORY
+geno=GENOME_DIRECTORY
+out=$(date +$work/sims_%y-%m-%d_%H%M%S)
 
 # msprime variables
-pops=3
-ne=2.5e4,5e3,7.5e2
-sams=15,12,10
-rec=3e-8
-mut=7e-8
-mig=4e-3
+pops=N_POPS
+ne=EFF_SIZES
+sams=N_SAMPLES
+rec=REC
+mut=MUT
+mig=MIG
 msp_args="--n-pops=$pops --eff-sizes=$ne --n-samples=$sams --recomb-r=$rec --mut-r=$mut --mig-r=$mig"
 
 # merge_vcf variables
-indelp=5e-6
+indelp=INDEL_PROB
 
 # create output directory
 mkdir $out
