@@ -10,7 +10,7 @@ module load python/3
 
 # variables
 work=/home/angelgr2/research/simulations_rad
-scr=$work/scripts
+
 geno=/projects/catchenlab/rochette/ensembl/gac/groupsXIX-XXI/Gasterosteus_aculeatus.BROADS1.dna.toplevel.groupsXIX-XXI.fa.gz
 #geno=/projects/catchenlab/rochette/ensembl/gac/Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
 out=`date +$work/simulated_datasets/sims_%y-%m-%d_%H%M%S`
@@ -37,8 +37,8 @@ mkdir $out
 # pi~5%   Ne~185k
 # 0.2% mig = 8e-3
 
-$scr/all_chroms_parallel.sh -o $out -r $geno -j ${PBS_NUM_PPN:-1} --indel-p=$indelp -- $scr/simulate_chromosomes.py "$msp_args" > $out/sims.log
+all_chroms_parallel.sh -o $out -r $geno -j ${PBS_NUM_PPN:-1} --indel-p=$indelp -- simulate_chromosomes.py "$msp_args" > $out/sims.log
 
 
 # generate popmap
-$scr/popmap.py --vcf $out/master.vcf.gz --n-samples $sams --n-pops $pops > $out/pop_map.tsv
+popmap.py --vcf $out/master.vcf.gz --n-samples $sams --n-pops $pops > $out/pop_map.tsv
