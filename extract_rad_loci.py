@@ -266,7 +266,7 @@ for sam_i, sam in enumerate(samples):
                     split = False                   # check if cigar has been split
                     for cig in cigar:
                         size = int(cig[:-1])
-                        type = cig[-1:]
+                        type = cig[-1]
                         # do not count size of indels
                         if type != 'I':
                             cnt += size
@@ -277,10 +277,12 @@ for sam_i, sam in enumerate(samples):
                         elif cnt > cut_i:
                             # turn match in cutsite into the two corresponding matches
                             if split == False:
+                                if type != 'M':
+                                    raise Exception('cut_not_M')
                                 cig_f.append('{:d}M'.format((cnt - cut_i) - 2))
                                 cig_r.append('{:d}M'.format(size - (cnt - cut_i) + 6))
                                 split = True
-                            # add the other matches into the forward cigar    
+                            # add the other matches into the forward cigar
                             elif split == True:
                                 cig_f.append(cig)
 
@@ -299,7 +301,7 @@ for sam_i, sam in enumerate(samples):
                     out.write('{}\n'.format(f_locus))
 
                     # print RAD loci with changed SNPs - reverse locus
-                    out.write('>t{:05d}n:{}:a{:d} cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_r), k, ((cut + 7) - 1000), (cut + 7)))
+                    out.write('>t{:05d}n:{}:a{:d} cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_r[::-1]), k, ((cut + 7) - 1000), (cut + 7)))
                     out.write('{}\n'.format(r_locus))
 
                 #
