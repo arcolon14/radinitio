@@ -82,41 +82,64 @@ def elapsed():
 #
 # function to extract read CIGAR from locus CIGAR
 #
-def extract_cigar(cig, cst, cen):
+def extract_cigar(cig, start, read_len):
     cig_n = []
-    if cst > 0:
-        # add the beginning 'Hs'
-        cig_n.append('{:d}H'.format(cst))
-    cnt1 = 0
-    cnt2 = 0
-    first = True
-    for c in cig:
-        size = int(c[:-1])
-        type = c[-1:]
-        if type != 'D':
-            cnt1 += size
-        if cnt1 >= cst:
-            if first == True:
-                # case for the first cigar element in the read
-                if cnt1 >= cen:
-                    cig_n.append('{:d}{}'.format((cen - cst), type))
+    ref_consumed = 0
+    read_consumed = 0
+
+    for op in cig:
+        type = op[-1]
+        if not type in ('M','D','I'):
+            raise Exception('MDI')
+        size = int(op[:-1])
+
+        # Fast forward to the read region.
+        if len(cig_n) == 0:
+            if type == 'M':
+                if ref_consumed + size <= start:
+                    ref_consumed += size
+                    continue
+                elif ref_consumed < start:
+                    consume = start - ref_consumed
+                    ref_consumed += consume
+                    size -= consume
+            if type == 'D':
+                start += size
+                ref_consumed += size
+                continue
+            elif type == 'I':
+                start -= size
+                if ref_consumed <= start:
+                    continue
                 else:
-                    cig_n.append('{:d}{}'.format((cnt1 - cst), type))
-                first = False
-            else:
-                if cnt1 <= cen:
-                    cig_n.append(c)
-                else:                     	                                                                                                            
-                    # case for last cigar element in the read
-                    if (cen - cnt2) > 0:
-                        cig_n.append('{:d}{}'.format((cen - cnt2), type))
-                    break
-        if type != 'D':
-            cnt2 += size
-    # add ending 'Hs'
-    if cen < 1000:
-        cig_n.append('{:d}H'.format(1000 - cen))    
-    return ''.join(cig_n)
+                    size -= ref_consumed - start
+
+            if ref_consumed > 0:
+                cig_n.append('{}H'.format(ref_consumed))
+
+        # Write the cigar operations within the reads.
+        if type == 'M':
+            consume = min(size, read_len - read_consumed)
+            cig_n.append('{}M'.format(consume))
+            read_consumed += consume
+            ref_consumed += consume
+        elif type == 'D':
+            cig_n.append(op)
+            ref_consumed += size
+        elif type == 'I':
+            consume = min(size, read_len - read_consumed)
+            cig_n.append('{}I'.format(consume))
+            read_consumed += consume
+
+        # Break after the read.
+        if read_consumed == read_len:
+            if ref_consumed < 1000:
+                cig_n.append('{}H'.format(1000 - ref_consumed))
+            break
+        elif read_consumed > read_len:
+            raise Exception('>read_len')
+
+    return cig_n
 
 print('Extracting RAD Reads Parameters...')
 print('Coverage: '+str(cov)+'X')
@@ -180,7 +203,7 @@ for sample in samples:
 
         # produce read CIGARs
         cig1 = extract_cigar(cig, 0, read_len)
-        cig2 = extract_cigar(cig, (insert_len - read_len), insert_len)
+        cig2 = extract_cigar(cig, (insert_len - read_len), read_len)
         
         # split into paired reads - forward read
         out1.write('{}:r{:d} cig={}/1\n'.format(loc[0], i, ''.join(cig1)))
