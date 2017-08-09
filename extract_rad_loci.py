@@ -9,7 +9,7 @@ p = optparse.OptionParser()
 p.add_option('-g', '--genome',     dest='geno',  help='reference genome (gzipped fasta file)')
 p.add_option('-v', '--master-vcf', dest='vcfd',  help='master vcf with snps for all chromosomes')
 p.add_option('-o', '--outpath',    dest='outp',  help='output directory for rad loci fasta files')
-p.add_option('-r', '--rad-vcf',    dest='fvcf',  help='output directory for rad loci vcf')
+p.add_option('-r', '--rad-vcf',    dest='fvcf',  help='output path for rad loci vcf')
 opts, args = p.parse_args()
 
 if not opts.geno or not opts.vcfd or not opts.outp or not opts.fvcf:
