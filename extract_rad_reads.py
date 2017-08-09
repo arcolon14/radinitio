@@ -17,6 +17,10 @@ p.add_option('-i', '--init-error',  type='float', dest='ierr')
 p.add_option('-f', '--fin-error',   type='float', dest='ferr')
 opts, args = p.parse_args()
 
+if len(sys.argv) == 1:
+    p.print_help()
+    sys.exit(1)
+
 #
 # variables
 #
