@@ -259,39 +259,39 @@ for sam_i, sam in enumerate(samples):
                     if mat_l != ref_l:
                         cigar.append('{:d}M'.format(ref_l - mat_l))
 
-                    # remove locus if they have mutations in the cut site
-                    discard = False                 # check if locus needs to be discarded 
+                    # remove allele if it has mutations in the cut site
                     new = ''.join(copy)
                     cutsite = new[cut_j:cut_j+8]
                     if cutsite != renz[enz]:
-                        discard = True
+                        continue
 
                     # check CIGAR operations at the cutsite and create CIGAR for forward and reverse locus
                     cig_f = []                      # cigar for forward locus
                     cig_r = []                      # cigar for reverse locus
                     cnt = 0
                     split = False                   # check if cigar has been split
+                    discard = False                 # check if locus needs to be discarded 
                     for cig in cigar:
                         size = int(cig[:-1])
                         type = cig[-1]
                         # do not count size of indels
                         if type != 'I':
                             cnt += size
-                        # if before the split
+                        # if before the split (cutsite)
                         if cnt <= cut_i:
                             cig_r.append(cig)
-                        # if after the split
+                        # if after the split (cutsite)
                         elif cnt > cut_i:
                             # check the integrity of the cutsite 
                             if split == False:
-                                if cnt < (cut_i + 8):
+                                if cnt < (cut_i + 1 + 7):
                                     # if the operation does not cover the whole cutsite
                                     discard = True
-                                    continue
+                                    break
                                 if type != 'M':
                                     # if the operation is not a match
                                     discard = True
-                                    continue
+                                    break
                                 # if cutsite is intact, split CIGAR
                                 cig_f.append('{:d}{}'.format(((cnt - cut_i) - 2), type))
                                 cig_r.append('{:d}{}'.format((size - (cnt - cut_i) + 6), type))
@@ -299,8 +299,7 @@ for sam_i, sam in enumerate(samples):
                             # add the other matches into the forward cigar
                             elif split == True:
                                 cig_f.append(cig)
-
-                    # if cutsite is good generate output
+                    
                     if discard == True:
                         continue
 
