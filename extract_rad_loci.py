@@ -284,7 +284,7 @@ for sam_i, sam in enumerate(samples):
                         elif cnt > cut_i:
                             # check the integrity of the cutsite 
                             if split == False:
-                                if cnt < (cut_i + 7):
+                                if cnt < (cut_i + 8):
                                     # if the operation does not cover the whole cutsite
                                     discard = True
                                     continue
