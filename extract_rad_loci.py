@@ -16,10 +16,8 @@ if not opts.geno or not opts.vcfd or not opts.outp or not opts.fvcf:
     p.print_help()
     sys.exit(1)
 
-if opts.outp[-1] != '/': 
-    opts.outp += '/' 
-if opts.fvcf[-1] != '/':
-    opts.fvcf += '/'
+if opts.outp[-1] != '/':
+    opts.outp += '/'
 
 enz = 'SbfI'
 renz = {}                                #dictionary that contains info for many different enzymes
