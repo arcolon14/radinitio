@@ -41,14 +41,20 @@ fai=${genome_fa/%.gz/}.fai
 
 if [[ ! "$out_d" ]] \
         || [[ ! "$genome_fa" ]] \
-        || [[ ! -e "$genome_fa" ]] \
-        || [[ ! -e "$fai" ]] \
         || [[ ! "$msp_scr" ]] \
-        || [[ ! -e "$msp_scr" ]] \
         || [[ ! "$msp_args" ]] \
         ;then
     echo -n "$usage";
     exit 1
+elif [[ ! -e "$genome_fa" ]]; then
+    ls "$genome_fa"
+    exit
+elif [[ ! -e "$fai" ]]; then
+    ls "$fai"
+    exit
+elif [[ ! -e "$msp_scr" ]]; then
+    ls "$msp_scr"
+    exit
 fi
 
 # Run the simulations.
@@ -63,6 +69,21 @@ for chr in $(cut -f1,2 --output-delimiter=':' $fai | grep 'group' | sort -r -t':
     sem -j$n_cpu "$cmd"
 done
 sem --wait
+
+# Write the popmap.
+n_pops=$(echo "$msp_args" | grep -oE -- '--n-pops(=| +)[^ ]+' | cut -d '=' -f 2)
+n_samples=$(echo "$msp_args" | grep -oE -- '--n-samples(=| +)[^ ]+' | cut -d '=' -f 2)
+if [[ ! "$n_samples" =~ , ]];then
+    n_samples=$(yes "$n_samples" | head -n "$n_pops" | paste -s -d ',');
+elif [[ $(echo "$n_samples" | tr -c -d ',' | wc -c) -ne $((n_pops-1)) ]] ;then
+    echo "Oops: n_pops='$n_pops', n_samples='$n_samples'"
+    exit 1;
+fi
+n_samples_tot=$(echo $n_samples | tr ',' '+' | bc)
+paste \
+    <(seq -w 0 $((n_samples_tot-1)) | sed 's/^/msp_/') \
+    <(i=1; for n in $(echo $n_samples | tr ',' '\n') ;do yes "pop$i" | head -n "$n"; i=$((i+1)); done) \
+    > $out_d/popmap.tsv
 
 # Merge the VCFs.
 echo "Merging VCFs..."
