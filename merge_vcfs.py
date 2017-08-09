@@ -105,7 +105,7 @@ out = gzip.open(outfile, 'wt')
 # work on the vcf header
 #
 meta = '''##fileformat=VCFv4.2
-##source=msprime 0.4.0
+##source=RADseq Simulations 'merge_vcfs.py'
 ##FILTER=<ID=PASS,Description="All filters passed">'''
 out.write(meta+'\n')
 meta = None
