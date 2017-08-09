@@ -203,18 +203,18 @@ for sam_i, sam in enumerate(samples):
                     curr_snps.append(var[csnps_index])
                     csnps_index += 1
 
-                # for each allele...
+                # for each allele
                 for allele in [0, 1]:
 
-                    # create the locus
+                    # create copy of the locus
                     copy = list(seq[sta:end])
-                    cut_i = 994
-                    cut_j = cut_i
+                    cut_i = 994               # original position of the cutsite
+                    cut_j = cut_i             # cutsite position after indels
                
                     ref_l = len(copy)         # length of reference sequence (for CIGAR purposes)
                     mat_l = 0                 # last match position (for CIGAR purposes)
-                    cigar = []                # list containing the cigar string information
-                    
+                    cigar = []                # list containing the CIGAR operations 
+                                        
                     for s_i, snp in enumerate(curr_snps):
                         geno = int(snp[3][ (sam_i * 2) + allele ])
                         pos = snp[0] - sta
@@ -254,12 +254,19 @@ for sam_i, sam in enumerate(samples):
                                 cigar.append('{:d}M'.format(mat_s - mat_l))
                                 cigar.append('{:d}I'.format(ind_l))
                                 mat_l = mat_s
-
+                                
+                    # fill the rest of the CIGAR
                     if mat_l != ref_l:
                         cigar.append('{:d}M'.format(ref_l - mat_l))
 
-                    # create CIGAR for forward and reverse locus
+                    # remove locus if they have mutations in the cut site
+                    discard = False                 # check if locus needs to be discarded 
+                    new = ''.join(copy)
+                    cutsite = new[cut_j:cut_j+8]
+                    if cutsite != renz[enz]:
+                        discard = True
 
+                    # check CIGAR operations at the cutsite and create CIGAR for forward and reverse locus
                     cig_f = []                      # cigar for forward locus
                     cig_r = []                      # cigar for reverse locus
                     cnt = 0
@@ -275,21 +282,26 @@ for sam_i, sam in enumerate(samples):
                             cig_r.append(cig)
                         # if after the split
                         elif cnt > cut_i:
-                            # turn match in cutsite into the two corresponding matches
+                            # check the integrity of the cutsite 
                             if split == False:
+                                if cnt < cut_i + 8:
+                                    # if the operation does not cover the whole cutsite
+                                    discard = True
+                                    continue
                                 if type != 'M':
-                                    raise Exception('cut_not_M')
-                                cig_f.append('{:d}M'.format((cnt - cut_i) - 2))
-                                cig_r.append('{:d}M'.format(size - (cnt - cut_i) + 6))
+                                    # if the operation is not a match
+                                    discard = True
+                                    continue
+                                # if cutsite is intact, split CIGAR
+                                cig_f.append('{:d}{}'.format(((cnt - cut_i) - 2), type))
+                                cig_r.append('{:d}{}'.format((size - (cnt - cut_i) + 6), type))
                                 split = True
                             # add the other matches into the forward cigar
                             elif split == True:
                                 cig_f.append(cig)
 
-                    # remove loci if they have mutations in the cut site
-                    new = ''.join(copy)
-                    cutsite = new[cut_j:cut_j+8]
-                    if cutsite != renz[enz]:
+                    # if cutsite is good generate output
+                    if discard == True:
                         continue
 
                     # split into forward and reverse locus
@@ -324,7 +336,7 @@ for sam_i, sam in enumerate(samples):
                         ref = 'ref_pos={}:{:d}'.format(k, (snp[0]+1))
                         col = None
 
-                        # check if snp belongs to positive or negative locus
+                        # check if SNP belongs to positive or negative locus
                         if snp[0] <= neg_loc_sta:
                             loc += 'n'
                             col = neg_loc_sta - snp[0]
