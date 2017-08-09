@@ -213,8 +213,8 @@ for sam_i, sam in enumerate(samples):
                
                     ref_l = len(copy)         # length of reference sequence (for CIGAR purposes)
                     mat_l = 0                 # last match position (for CIGAR purposes)
-                    cigar = []                # list containing the CIGAR operations 
-                                        
+                    cigar = []                # list containing the CIGAR operations
+
                     for s_i, snp in enumerate(curr_snps):
                         geno = int(snp[3][ (sam_i * 2) + allele ])
                         pos = snp[0] - sta
@@ -254,7 +254,7 @@ for sam_i, sam in enumerate(samples):
                                 cigar.append('{:d}M'.format(mat_s - mat_l))
                                 cigar.append('{:d}I'.format(ind_l))
                                 mat_l = mat_s
-                                
+
                     # fill the rest of the CIGAR
                     if mat_l != ref_l:
                         cigar.append('{:d}M'.format(ref_l - mat_l))
@@ -284,7 +284,7 @@ for sam_i, sam in enumerate(samples):
                         elif cnt > cut_i:
                             # check the integrity of the cutsite 
                             if split == False:
-                                if cnt < cut_i + 8:
+                                if cnt < (cut_i + 7):
                                     # if the operation does not cover the whole cutsite
                                     discard = True
                                     continue
