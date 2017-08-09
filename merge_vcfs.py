@@ -123,10 +123,10 @@ for i, k in enumerate(sorted(GENOME.keys())):
     print(elapsed(), '- Processing VCF:', k)
     sys.stdout.flush()
 
-    vcf_dir = opts.vcfd+k+'-simulated_snps.vcf'
+    vcf_dir = opts.vcfd+k+'-simulated_snps.vcf.gz'
     seq = GENOME[k]
     p_pos = 0
-    for line in open(vcf_dir, 'rt'):
+    for line in gzip.open(vcf_dir, 'rt'):
 
         # extract vcf header
         msp = []

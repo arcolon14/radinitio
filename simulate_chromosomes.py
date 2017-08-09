@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 import msprime
-import time, sys, optparse
+import time, sys, optparse, gzip
 import numpy as np
 #
 # set command line variables:
@@ -77,8 +77,8 @@ sims = msprime.simulate(
 #
 # output simulation as a VCF
 #
-out_vcf = opts.out+'/'+opts.chrom+'-simulated_snps.vcf'
-with open(out_vcf, 'w') as vcf_file:
+out_vcf = opts.out+'/'+opts.chrom+'-simulated_snps.vcf.gz'
+with gzip.open(out_vcf, 'wt') as vcf_file:
     sims.write_vcf( vcf_file, 2 )
 
 #
