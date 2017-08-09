@@ -71,8 +71,8 @@ done
 sem --wait
 
 # Write the popmap.
-n_pops=$(echo "$msp_args" | grep -oE -- '--n-pops(=| +)[^ ]+' | cut -d '=' -f 2)
-n_samples=$(echo "$msp_args" | grep -oE -- '--n-samples(=| +)[^ ]+' | cut -d '=' -f 2)
+n_pops=$(echo "$msp_args" | grep -oE -- '--n-pops(=| +)[^ ]+' | sed -r 's/ +/=/' | cut -d '=' -f 2)
+n_samples=$(echo "$msp_args" | grep -oE -- '--n-samples(=| +)[^ ]+' | sed -r 's/ +/=/' | cut -d '=' -f 2)
 if [[ ! "$n_samples" =~ , ]];then
     n_samples=$(yes "$n_samples" | head -n "$n_pops" | paste -s -d ',');
 elif [[ $(echo "$n_samples" | tr -c -d ',' | wc -c) -ne $((n_pops-1)) ]] ;then
