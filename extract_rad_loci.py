@@ -12,6 +12,10 @@ p.add_option('-o', '--outpath',    dest='outp',  help='output directory for rad 
 p.add_option('-r', '--rad-vcf',    dest='fvcf',  help='output directory for rad loci vcf')
 opts, args = p.parse_args()
 
+if not opts.geno or not opts.vcfd or not opts.outp or not opts.fvcf:
+    p.print_help()
+    sys.exit(1)
+
 enz = 'SbfI'
 renz = {}                                #dictionary that contains info for many different enzymes
 renz['SbfI']  = 'CCTGCAGG'               #it cuts CC|TGCAGG
