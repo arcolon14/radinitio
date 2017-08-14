@@ -1,6 +1,6 @@
-#! /usr/bin/env python3
+#!/usr/bin/env python3
 
-import sys, re, gzip, time, optparse, pickle
+import sys, re, gzip, time, optparse
 
 #
 # set command line variables:
@@ -32,11 +32,11 @@ renz['EcoRI'] =  'GAATTC'                #it cuts G|AATTC
 GENOME = {}     # will contain sequences for all chromosomes
                 # { groupI : ATCGCAGGACTTACG... }
 
-SNPS = {}       # will contain the SNPs of all chromosomes as (pos, A/T, genotypes) - from the simulated VCF
-                # { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
-
 CUTS = {}       # will contain the positions of all the cut sites in all chromosomes - from the finditer search of renz
                 # { groupI : [ pos1, pos2, pos3, ... ] }
+
+SNPS = {}       # will contain the SNPs of all chromosomes as (pos, A/T, genotypes) - from the simulated VCF
+                # { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
 
 # For all of them, the keys are the chromome IDs (ex: groupI, groupII, etc)
 
@@ -98,77 +98,83 @@ seq = None
 vout = gzip.open(opts.fvcf, 'wt')
 
 #
-# extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
-# structure of this dictionary:    { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
-#
-print(elapsed(), '- Loading the SNPs...')
-sys.stdout.flush()
-
-try:
-    SNPS = pickle.load(open('./snps.pickle', 'rb'))
-
-except FileNotFoundError:
-    curr_chrom = None
-    chrom_snps = None
-    for line in gzip.open(opts.vcfd, 'rt'):
-        if line[0] == '#':
-
-            # Extract samples and output header to vcf
-            if line[1:6] == 'CHROM':
-                fields = line.strip('\n').split()
-                header = []
-                for f in fields:
-                    header.append(f)
-                    if f[0:3] == 'msp':
-                        samples.append(f)
-                vout.write('\t'.join(header)+'\n')
-
-            # output master VCF header to filtered VCF (except contig IDs)
-            elif line[2:8] != 'contig':
-                vout.write( line )
-
-            continue
-
-        fields = line.strip('\n').split('\t')
-
-        # Look at the chromosome.
-        chrom = fields[0]
-        if chrom != curr_chrom:
-            if curr_chrom != None:
-                SNPS[curr_chrom] = chrom_snps
-            curr_chrom = chrom
-            chrom_snps = []
-            SNPS[curr_chrom] = chrom_snps
-
-        # Process the record.
-        genotypes = []
-        for i in range(9, len(fields)):
-            genotypes.append(fields[i][0])
-            genotypes.append(fields[i][2])
-
-        chrom_snps.append((
-            int(fields[1]) - 1,               # -1 because the positions in the master VCF are 1-based
-            fields[3],
-            fields[4],
-            ''.join(genotypes)
-            ))
-            # [ (pos1, A, T, gt1gt2gt3gt4), ... ]
-
-    pickle.dump(SNPS, open('./snps.pickle', 'wb')) # For debugging.
-
-#
 # find rad loci per chromosome - into CUTS dictionary
 # structure of this dictionary:   { groupI : [ pos1, pos2, pos3, ... ] }
 #
 print(elapsed(), '- Finding cutsites...')
 sys.stdout.flush()
-for k in sorted(SNPS.keys()):
+for k in sorted(GENOME.keys()):
 
     print(elapsed(), '- For chromosome', k)
     cuts = []
     for match in re.finditer(renz[enz], GENOME[k]):
         cuts.append(match.start())
     CUTS[k] = cuts
+
+#
+# extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
+# structure of this dictionary:    { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
+#
+print(elapsed(), '- Loading the SNPs...')
+sys.stdout.flush()
+
+curr_chrom = None
+chrom_snps = None
+chrom_cuts = None
+curr_cut_i = None
+for line in gzip.open(opts.vcfd, 'rt'):
+    if line[0] == '#':
+
+        # Extract samples and output header to vcf
+        if line[1:6] == 'CHROM':
+            fields = line.strip('\n').split()
+            header = []
+            for f in fields:
+                header.append(f)
+                if f[0:3] == 'msp':
+                    samples.append(f)
+            vout.write('\t'.join(header)+'\n')
+
+        # output master VCF header to filtered VCF (except contig IDs)
+        elif line[2:8] != 'contig':
+            vout.write( line )
+
+        continue
+
+    t = line.index('\t')
+
+    # Look at the chromosome.
+    if line[:t] != curr_chrom:
+        if curr_chrom != None:
+            SNPS[curr_chrom] = chrom_snps
+        curr_chrom = line[:t]
+        chrom_snps = []
+        SNPS[curr_chrom] = chrom_snps
+        chrom_cuts = CUTS[curr_chrom]
+        curr_cut_i = 0
+
+    pos = int(line[t+1:line.index('\t', t+1)]) - 1
+    while curr_cut_i != len(chrom_cuts) and pos > chrom_cuts[curr_cut_i] + 1002:
+        curr_cut_i += 1
+    if curr_cut_i == len(chrom_cuts):
+        continue
+
+    if pos < chrom_cuts[curr_cut_i] - 994:
+        continue
+
+    # Process the record.
+    fields = line.strip('\n').split('\t')
+    genotypes = []
+    for i in range(9, len(fields)):
+        genotypes.append(fields[i][0])
+        genotypes.append(fields[i][2])
+    chrom_snps.append((
+            pos,               # -1 because the positions in the master VCF are 1-based
+        fields[3],
+        fields[4],
+        ''.join(genotypes)
+        ))
+        # [ (pos1, A, T, gt1gt2gt3gt4), ... ]
 
 #
 # extract rad loci
