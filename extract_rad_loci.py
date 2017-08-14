@@ -199,8 +199,8 @@ for sam_i, sam in enumerate(samples):
 
         p_cut = 0                   # previous cut
         for i, cut in enumerate(cuts):
-            # only process if cut > 1000 and not overlapping with other cuts
-            if cut >= 1000 and (cut - p_cut) >= 1000:
+            # only process if there is enough sequence on both sides and not overlapping with other cuts
+            if cut > 994 and cut + 1002 < len(seq) and (cut - p_cut) >= 1000:
 
                 # identify locus boundaries
                 sta = ( cut - 994 )                 # start of the locus, start of reverse
