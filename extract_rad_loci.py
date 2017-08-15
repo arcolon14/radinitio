@@ -1,4 +1,4 @@
-#! /usr/bin/env python3
+#!/usr/bin/env python3
 
 import sys, re, gzip, time, optparse
 
@@ -32,11 +32,11 @@ renz['EcoRI'] =  'GAATTC'                #it cuts G|AATTC
 GENOME = {}     # will contain sequences for all chromosomes
                 # { groupI : ATCGCAGGACTTACG... }
 
-SNPS = {}       # will contain the SNPs of all chromosomes as (pos, A/T, genotypes) - from the simulated VCF
-                # { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
-
 CUTS = {}       # will contain the positions of all the cut sites in all chromosomes - from the finditer search of renz
                 # { groupI : [ pos1, pos2, pos3, ... ] }
+
+SNPS = {}       # will contain the SNPs of all chromosomes as (pos, A/T, genotypes) - from the simulated VCF
+                # { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
 
 # For all of them, the keys are the chromome IDs (ex: groupI, groupII, etc)
 
@@ -98,6 +98,20 @@ seq = None
 vout = gzip.open(opts.fvcf, 'wt')
 
 #
+# find rad loci per chromosome - into CUTS dictionary
+# structure of this dictionary:   { groupI : [ pos1, pos2, pos3, ... ] }
+#
+print(elapsed(), '- Finding cutsites...')
+sys.stdout.flush()
+for k in sorted(GENOME.keys()):
+
+    print(elapsed(), '- For chromosome', k)
+    cuts = []
+    for match in re.finditer(renz[enz], GENOME[k]):
+        cuts.append(match.start())
+    CUTS[k] = cuts
+
+#
 # extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
 # structure of this dictionary:    { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
 #
@@ -106,6 +120,8 @@ sys.stdout.flush()
 
 curr_chrom = None
 chrom_snps = None
+chrom_cuts = None
+curr_cut_i = None
 for line in gzip.open(opts.vcfd, 'rt'):
     if line[0] == '#':
 
@@ -125,45 +141,40 @@ for line in gzip.open(opts.vcfd, 'rt'):
 
         continue
 
-    fields = line.strip('\n').split('\t')
+    t = line.index('\t')
 
     # Look at the chromosome.
-    chrom = fields[0]
-    if chrom != curr_chrom:
+    if line[:t] != curr_chrom:
         if curr_chrom != None:
             SNPS[curr_chrom] = chrom_snps
-        curr_chrom = chrom
+        curr_chrom = line[:t]
         chrom_snps = []
+        SNPS[curr_chrom] = chrom_snps
+        chrom_cuts = CUTS[curr_chrom]
+        curr_cut_i = 0
+
+    pos = int(line[t+1:line.index('\t', t+1)]) - 1
+    while curr_cut_i != len(chrom_cuts) and pos > chrom_cuts[curr_cut_i] + 1002:
+        curr_cut_i += 1
+    if curr_cut_i == len(chrom_cuts):
+        continue
+
+    if pos < chrom_cuts[curr_cut_i] - 994:
+        continue
 
     # Process the record.
+    fields = line.strip('\n').split('\t')
     genotypes = []
     for i in range(9, len(fields)):
         genotypes.append(fields[i][0])
         genotypes.append(fields[i][2])
-
     chrom_snps.append((
-        int(fields[1]) - 1,               # -1 because the positions in the master VCF are 1-based
+            pos,               # -1 because the positions in the master VCF are 1-based
         fields[3],
         fields[4],
         ''.join(genotypes)
         ))
         # [ (pos1, A, T, gt1gt2gt3gt4), ... ]
-
-SNPS[chrom] = chrom_snps
-
-#
-# find rad loci per chromosome - into CUTS dictionary
-# structure of this dictionary:   { groupI : [ pos1, pos2, pos3, ... ] }
-#
-print(elapsed(), '- Finding cutsites...')
-sys.stdout.flush()
-for k in sorted(SNPS.keys()):
-
-    print(elapsed(), '- For chromosome', k)
-    cuts = []
-    for match in re.finditer(renz[enz], GENOME[k]):
-        cuts.append(match.start())
-    CUTS[k] = cuts
 
 #
 # extract rad loci
@@ -188,8 +199,8 @@ for sam_i, sam in enumerate(samples):
 
         p_cut = 0                   # previous cut
         for i, cut in enumerate(cuts):
-            # only process if cut > 1000 and not overlapping with other cuts
-            if cut >= 1000 and (cut - p_cut) >= 1000:
+            # only process if there is enough sequence on both sides and not overlapping with other cuts
+            if cut > 994 and cut + 1002 < len(seq) and (cut - p_cut) >= 1000:
 
                 # identify locus boundaries
                 sta = ( cut - 994 )                 # start of the locus, start of reverse
@@ -217,7 +228,7 @@ for sam_i, sam in enumerate(samples):
                     copy = list(seq[sta:end])
                     cut_i = 994               # original position of the cutsite
                     cut_j = cut_i             # cutsite position after indels
-               
+
                     ref_l = len(copy)         # length of reference sequence (for CIGAR purposes)
                     mat_l = 0                 # last match position (for CIGAR purposes)
                     cigar = []                # list containing the CIGAR operations
@@ -249,7 +260,7 @@ for sam_i, sam in enumerate(samples):
                                 cigar.append('{:d}M'.format(mat_s - mat_l))
                                 cigar.append('{:d}D'.format(ind_l))
                                 mat_l = mat_s + ind_l
-                                
+
                             elif len(alt) > 1:
                                 # insertion
                                 copy[pos] = alt
@@ -306,7 +317,7 @@ for sam_i, sam in enumerate(samples):
                             # add the other matches into the forward cigar
                             elif split == True:
                                 cig_f.append(cig)
-                    
+
                     if discard == True:
                         continue
 
@@ -367,7 +378,7 @@ for sam_i, sam in enumerate(samples):
                         vout.write('{}\t{:d}\t.\t{}\t{}\t.\tPASS\t{}\tGT\t{}\n'.format(loc, col, snp[1], snp[2], ref, genos[:-1]))
 
                 loc_num += 1
-                
+
             p_cut = cut
 
     out.close()
@@ -375,11 +386,3 @@ for sam_i, sam in enumerate(samples):
 vout.close()
 
 print(elapsed(), '- Total Time')
-sys.stdout.flush()
-
-print('Restriction Enzyme Used: '+enz+' ('+renz[enz]+')')
-print('Average Number of Loci Found Per Individual:', ((loc_num - 1) * 2), '\n')
-
-
-
-

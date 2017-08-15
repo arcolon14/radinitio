@@ -17,9 +17,13 @@ p.add_option('-i', '--init-error',  type='float', dest='ierr')
 p.add_option('-f', '--fin-error',   type='float', dest='ferr')
 opts, args = p.parse_args()
 
-if len(sys.argv) == 1:
-    p.print_help()
-    sys.exit(1)
+for required in ['loci', 'outp', 'cov', 'rlen', 'mean', 'stdv', 'ierr', 'ferr']:
+    if not opts.__dict__[required]:
+        p.print_help()
+        sys.exit(1)
+
+opts.loci = opts.loci.rstrip('/')
+opts.outp = opts.outp.rstrip('/')
 
 #
 # variables
@@ -151,37 +155,33 @@ print('Read Length: '+str(read_len)+'bp')
 print('Mean Insert Size: '+str(ins_mean)+'bp (sd = '+str(ins_stdv)+'bp)')
 print('Sequencing Error: from '+str(i_err * 100)+'% to '+str(f_err * 100)+'%')
 
-for sample in samples:
-    print(elapsed(), '- Loading sample :', sample)
-    sys.stdout.flush()
-	
-    # process input files
-    infile = opts.loci+sample+'.fa.gz'
-	
-    # process output files
-    outp1 = opts.outp+sample+'.1.fa.gz'
-    outp2 = opts.outp+sample+'.2.fa.gz'
-    out1 = gzip.open(outp1, 'wt')
-    out2 = gzip.open(outp2, 'wt')
-	
-    header = None
-    loci = []                    # [ (locus1, seq1), (locus2, seq2), ... ]
+for i, sample in enumerate(samples):
+
+    print(elapsed(), 'Sample {} of {}, \'{}\''.format(i+1, len(samples), sample))
+
+    # open output files
+    out1 = gzip.open('{}/{}.1.fa.gz'.format(opts.outp, sample), 'wt')
+    out2 = gzip.open('{}/{}.2.fa.gz'.format(opts.outp, sample), 'wt')
 
     # store loci into a list
-    for line in gzip.open(infile, 'rt'):
+    loci = []                    # [ (locus1, seq1), (locus2, seq2), ... ]
+    print(elapsed(), 'Loading loci...')
+    sys.stdout.flush()
+    header = None
+    for line in gzip.open('{}/{}.fa.gz'.format(opts.loci, sample), 'rt'):
         if line[0] == '>':
             header = line[:-1]
         elif line[0] != '>':
             loci.append( ( header, line[:-1] ) )
 
     # calculate the number of iterations necessary for desired coverage
-    itrs = int( (len(loci) / 2) * cov )
+    n_reads = int( (len(loci) / 2) * cov )
 
     # itereate randomly over our list of loci - number of iterations is representative of average coverage
-    print(elapsed(), '- Iterating over loci - sample :', sample)
+    print(elapsed(), 'Drawing {} read pairs...'.format(n_reads))
     sys.stdout.flush()
-	
-    for i in range(itrs):
+    for i in range(n_reads):
+
         # select random loci from the list
         locus = random.choice(loci)
 
@@ -193,7 +193,7 @@ for sample in samples:
         # format header components
         loc = locus[0].split(' ')
         cigar = loc[1][4:]
-        
+
         # convert CIGAR string to CIGAR list
         cig = []
         mat = []
@@ -208,7 +208,7 @@ for sample in samples:
         # produce read CIGARs
         cig1 = extract_cigar(cig, 0, read_len)
         cig2 = extract_cigar(cig, (insert_len - read_len), read_len)
-        
+
         # split into paired reads - forward read
         out1.write('{}:r{:d} cig={}/1\n'.format(loc[0], i, ''.join(cig1)))
         # read is defined from the start of the locus to the read length
@@ -222,5 +222,4 @@ for sample in samples:
     out1.close()
     out2.close()
 
-print(elapsed(), '- Total time')
-sys.stdout.flush()
+print(elapsed(), 'Done')
