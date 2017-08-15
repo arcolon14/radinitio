@@ -209,13 +209,16 @@ for i, sample in enumerate(samples):
         cig1 = extract_cigar(cig, 0, read_len)
         cig2 = extract_cigar(cig, (insert_len - read_len), read_len)
 
+        # produce read name
+        read_n = '{}:r{:d}:cig1={}:cig2={}'.format(loc[0], i, ''.join(cig1), ''.join(cig2))
+
         # split into paired reads - forward read
-        out1.write('{}:r{:d} cig={}/1\n'.format(loc[0], i, ''.join(cig1)))
+        out1.write('{}/1\n'.format(read_n))
         # read is defined from the start of the locus to the read length
         out1.write('{}\n'.format(seq_error(locus[1][:read_len])))
 
         # split into paired reads - reverse read
-        out2.write('{}:r{:d} cig={}/2\n'.format(loc[0], i, cig2))
+        out2.write('{}/2\n'.format(read_n))
         # read is defined from the end of the locus at the insert length, minus the read length
         out2.write('{}\n'.format(seq_error(locus[1][(insert_len - read_len):insert_len])))
 
