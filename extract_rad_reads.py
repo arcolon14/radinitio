@@ -149,7 +149,7 @@ print('Extracting RAD Reads Parameters...')
 print('Coverage: '+str(cov)+'X')
 print('Read Length: '+str(read_len)+'bp')
 print('Mean Insert Size: '+str(ins_mean)+'bp (sd = '+str(ins_stdv)+'bp)')
-print('Sequencing Error: from '+str(i_err * 100)+'% to '+str(f_err)+'%')
+print('Sequencing Error: from '+str(i_err * 100)+'% to '+str(f_err * 100)+'%')
 
 for sample in samples:
     print(elapsed(), '- Loading sample :', sample)
