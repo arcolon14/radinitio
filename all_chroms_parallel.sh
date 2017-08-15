@@ -7,7 +7,7 @@ merge_vcfs_scr=$(dirname $0)/merge_vcfs.py
 
 # Check python, sem & the genome index.
 python3 -c 'from msprime import check_numpy' || exit
-command -v sem >/dev/null || { sem; exit; }
+command -v parallel >/dev/null || { parallel --version; exit; }
 [[ -e $merge_vcfs_scr ]] || { ls $merge_vcfs_scr; exit; }
 
 # Check arguments.
@@ -59,20 +59,22 @@ fi
 mkdir -p $out_d/msp_vcfs || exit
 rm -f $out_d/msp_vcfs/*
 echo "Running simulations..."
-for chr in $(cut -f1,2 --output-delimiter=':' $fai | grep 'group' | sort -r -t':' -k2,2n) ;do
+{ { exec 3>&1 1>&4
+cut -f1,2 --output-delimiter=':' $fai | grep 'group' | sort -r -t':' -k2,2n | \
+while read chr ;do
     name=$(echo $chr | cut -d: -f1)
     len=$(echo $chr | cut -d: -f2)
     cmd="$msp_scr -c$name -l$len -o$out_d/msp_vcfs $msp_args"
     echo "$cmd"
-    sem -j$n_cpu "$cmd"
+    echo "$cmd" >&3
 done
-sem --wait
+} | parallel -j $n_cpu; } 4>&1
 
 # Write the popmap.
 n_pops=$(echo "$msp_args" | grep -oE -- '--n-pops(=| +)[^ ]+' | sed -r 's/ +/=/' | cut -d '=' -f 2)
 n_samples=$(echo "$msp_args" | grep -oE -- '--n-samples(=| +)[^ ]+' | sed -r 's/ +/=/' | cut -d '=' -f 2)
 if [[ ! "$n_samples" =~ , ]];then
-    n_samples=$(yes "$n_samples" | head -n "$n_pops" | paste -s -d ',');
+    n_samples=$(seq $n_pops | sed "c $n_samples" | paste -sd ',')
 elif [[ $(echo "$n_samples" | tr -c -d ',' | wc -c) -ne $((n_pops-1)) ]] ;then
     echo "Oops: n_pops='$n_pops', n_samples='$n_samples'"
     exit 1;
@@ -80,7 +82,7 @@ fi
 n_samples_tot=$(echo $n_samples | tr ',' '+' | bc)
 paste \
     <(seq -w 0 $((n_samples_tot-1)) | sed 's/^/msp_/') \
-    <(i=1; for n in $(echo $n_samples | tr ',' '\n') ;do yes "pop$i" | head -n "$n"; i=$((i+1)); done) \
+    <(i=1; for n in $(echo $n_samples | tr ',' '\n') ;do seq $n | sed "c pop$i"; i=$((i+1)); done) \
     > $out_d/popmap.tsv
 
 # Merge the VCFs.
