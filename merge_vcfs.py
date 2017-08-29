@@ -125,7 +125,7 @@ for i, k in enumerate(sorted(GENOME.keys())):
 
     vcf_dir = opts.vcfd+k+'-simulated_snps.vcf.gz'
     seq = GENOME[k]
-    p_pos = 0
+    prev_pos = 0
     for line in gzip.open(vcf_dir, 'rt'):
 
         # extract vcf header
@@ -148,27 +148,29 @@ for i, k in enumerate(sorted(GENOME.keys())):
                     out.write('\t'.join(iden)+'\n')
             continue
 
-        row = ( line.strip('\n') ).split('\t')
+        fields = line.strip('\n').split('\t')
+
+        pos = int(row[1]) - 1 # 0-based position of the SNP in the reference sequence
 
         # in case any simulated positions are larger than the reference chromosome...
-        if int(row[1]) <= len(seq):
+        if pos >= len(seq):
+            break
 
-            pos = (int(row[1]) - 1)                    # position of the SNP in the reference  sequence
-            row[0] = k                                 # chromosome ID
+        fields[0] = k # chromosome ID
 
-            # remove variants if they are overlapping with indel sizes
-            if pos > p_pos:
+        # remove variants if they are overlapping with indel sizes
+        if pos <= prev_pos:
+            continue
 
-                # determine the new sequences of the reference and alternative alleles
-                changes = change_nuc(seq, pos)
-                row[3] = changes[0]                        # reference allele
-                row[4] = changes[1]                        # alternative allele
+        # determine the new sequences of the reference and alternative alleles
+        fields[3], fields[4] = change_nuc(seq, pos)
 
-                # change the p_pos value
-                p_pos = pos + len(changes[0]) - 1
+        # If we are dealing with an indel, increase the p_pos value.
+        if len(fields[3]) > 1 or len(fields[4]) > 1:
+            prev_pos = pos + len(changes[0])
 
-                # write new VCF line
-                out.write('\t'.join(row)+'\n')
+        # write new VCF line
+        out.write('\t'.join(fields)+'\n')
 
 #
 # close and finish

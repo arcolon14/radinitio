@@ -96,6 +96,7 @@ GENOME[head] = ''.join(seq)
 seq = None
 
 vout = gzip.open(opts.fvcf, 'wt')
+fa_f = gzip.open(re.sub(r'\.vcf\b', '.fa', opts.fvcf), 'wt')
 
 #
 # find rad loci per chromosome - into CUTS dictionary
@@ -145,21 +146,24 @@ for line in gzip.open(opts.vcfd, 'rt'):
 
     # Look at the chromosome.
     if line[:t] != curr_chrom:
-        if curr_chrom != None:
-            SNPS[curr_chrom] = chrom_snps
         curr_chrom = line[:t]
         chrom_snps = []
+        assert curr_chrom not in SNPS
         SNPS[curr_chrom] = chrom_snps
         chrom_cuts = CUTS[curr_chrom]
         curr_cut_i = 0
 
+    # Parse the position.
     pos = int(line[t+1:line.index('\t', t+1)]) - 1
+
+    # Only process the SNP if it is within 1000bp of a cutsite.
     while curr_cut_i != len(chrom_cuts) and pos > chrom_cuts[curr_cut_i] + 1002:
         curr_cut_i += 1
     if curr_cut_i == len(chrom_cuts):
+        # All remaining records for this chromosome are past the last locus.
         continue
-
     if pos < chrom_cuts[curr_cut_i] - 994:
+        # The next locus is far after the record.
         continue
 
     # Process the record.
@@ -182,6 +186,7 @@ for line in gzip.open(opts.vcfd, 'rt'):
 print(elapsed(), '- Extracting RAD loci...')
 sys.stdout.flush()
 
+cut_i = 994
 for sam_i, sam in enumerate(samples):
     print(elapsed(), '- Extracting Sample:', sam_i)
     sys.stdout.flush()
@@ -221,12 +226,145 @@ for sam_i, sam in enumerate(samples):
                     curr_snps.append(var[csnps_index])
                     csnps_index += 1
 
-                # for each allele
+                #
+                # If this is the first sample, write to the RAD-seq FASTA & VCF files.
+                #
+                if sam_i == 0:
+
+                    # Write the FASTA file.
+                    fa_f.write('>t{:05d}n\n{}\n'.format(loc_num, seq[sta:sta+cut_i+6]))
+                    fa_f.write('>t{:05d}p\n{}\n'.format(loc_num, seq[sta+cut_i+2:end]))
+
+                    # Write the VCF file.
+                    # VCF format is:
+                    # CHROM  POS  ID  REF  ALT  QUAL  FILTER  INFO  FORMAT  sam_0  sam_1  sam_2  ...
+
+                    # Find variants that modify the cutsite, if any.
+                    cutsite_gts = None
+                    cutsite_variants = []
+                    for s in curr_snps:
+                        if s[0] >= cut and s[0] < cut + len(renz[enz]):
+                            cutsite_variants.append(s)
+                        elif s[0] < cut and s[0] + len(s[1]) > cut:
+                            # deletion upstream of the cutsite
+                            cutsite_variants.append(s)
+                    if cutsite_variants:
+                        cutsite_gts = ['0' for i in range(len(cutsite_variants[0][3]))]
+                        for v in cutsite_variants:
+                            for i, allele in enumerate(v[3]):
+                                if allele != '0':
+                                    assert allele == '1'
+                                    cutsite_gts[i] = '1'
+                        cutsite_gts = ''.join(cutsite_gts)
+
+                    # Negative-strand locus.
+                    if cutsite_gts:
+                        # Write a <DEL> variant.
+                        vout.write('t{loc:05d}n\t1\t.\t{ref}\t<DEL>\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
+                            loc = loc_num,
+                            ref = seq[cut + 5],
+                            chr = k,
+                            pos = cut + 5 + 1 # (This is actually the position of the locus.)
+                            ))
+                        for i, gt in enumerate(cutsite_gts):
+                            if i % 2 == 0:
+                                vout.write('\t{}|{}'.format(gt, cutsite_gts[i+1]))
+                        vout.write('\n')
+
+                    for snp in curr_snps[::-1]:
+                        if snp[0] >= cut or snp[0] + len(snp[1]) > cut:
+                            # This variant is in the positive locus or affects the cutsite; skip it.
+                            continue
+
+                        # Reverse complement ref & alt.
+                        pos = snp[0]
+                        ref = snp[1]
+                        alt = snp[2]
+                        if len(ref) > 1:
+                            # deletion
+                            assert len(alt) == 1
+                            pos += len(ref)
+                            ref = ref[1:] + seq[snp[0] + len(ref)]
+                        elif len(alt) > 1:
+                            # insertion
+                            pos += 1
+                            alt = alt[1:] + seq[snp[0] + 1]
+                        ref = rev_comp(ref)
+                        alt = rev_comp(alt)
+
+                        # Add the 'downstream of deletion' i.e. 'dropout' allele (if the cutsite varies).
+                        if cutsite_gts:
+                            alt += ',*'
+
+                        vout.write('t{loc:05d}n\t{col}\t.\t{ref}\t{alt}\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
+                            loc = loc_num,
+                            col = cut + 5 - pos + 1,
+                            ref = ref,
+                            alt = alt,
+                            chr = k,
+                            pos = pos + 1
+                            ))
+                        for i, gt in enumerate(snp[3]):
+                            if i % 2 == 0:
+                                if not cutsite_gts or cutsite_gts[i:i+2] == '00':
+                                    gt = '\t{}|{}'.format(gt,snp[3][i+1]) # N.B. len(snp[3]) should be even.
+                                elif cutsite_gts[i:i+2] == '01':
+                                    gt = '\t{}|2'.format(gt)
+                                elif cutsite_gts[i:i+2] == '10':
+                                    gt = '\t2|{}'.format(snp[3][i+1])
+                                else:
+                                    assert cutsite_gts[i:i+2] == '11'
+                                    gt = '\t2|2'
+                                vout.write(gt)
+                        vout.write('\n')
+
+                    # Positive-strand locus.
+                    # Same as for the negative-strand locus, except the offsets are simpler.
+                    if cutsite_gts:
+                        vout.write('t{loc:05d}p\t1\t.\t{ref}\t<DEL>\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
+                            loc = loc_num,
+                            ref = seq[cut + 2],
+                            chr = k,
+                            pos = cut + 2 + 1
+                            ))
+                        for i, gt in enumerate(cutsite_gts):
+                            if i % 2 == 0:
+                                vout.write('\t{}|{}'.format(gt, cutsite_gts[i+1]))
+                        vout.write('\n')
+
+                    for snp in curr_snps:
+                        if snp[0] < cut + len(renz[enz]):
+                            continue
+
+                        vout.write('t{loc:05d}p\t{col}\t.\t{ref}\t{alt}\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
+                            loc = loc_num,
+                            col = snp[0] - (cut + 2) + 1,
+                            ref = snp[1],
+                            alt = (snp[2] + ',*') if cutsite_gts else snp[2],
+                            chr = k,
+                            pos = snp[0] + 1
+                            ))
+                        for i, gt in enumerate(snp[3]):
+                            if i % 2 == 0:
+                                if not cutsite_gts or cutsite_gts[i:i+2] == '00':
+                                    gt = '\t{}|{}'.format(gt,snp[3][i+1]) # N.B. len(snp[3]) should be even.
+                                elif cutsite_gts[i:i+2] == '01':
+                                    gt = '\t{}|2'.format(gt)
+                                elif cutsite_gts[i:i+2] == '10':
+                                    gt = '\t2|{}'.format(snp[3][i+1])
+                                else:
+                                    assert cutsite_gts[i:i+2] == '11'
+                                    gt = '\t2|2'
+                                vout.write(gt)
+                        vout.write('\n')
+
+                #
+                # Write both alleles.
+                #
                 for allele in [0, 1]:
 
                     # create copy of the locus
                     copy = list(seq[sta:end])
-                    cut_i = 994               # original position of the cutsite
                     cut_j = cut_i             # cutsite position after indels
 
                     ref_l = len(copy)         # length of reference sequence (for CIGAR purposes)
@@ -332,50 +470,6 @@ for sam_i, sam in enumerate(samples):
                     # print RAD loci with changed SNPs - reverse locus
                     out.write('>t{:05d}n:{}:a{:d} cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_r[::-1]), k, ((cut + 7) - 1000), (cut + 7)))
                     out.write('{}\n'.format(r_locus))
-
-                #
-                # when processing the last sample, generate a RAD loci-only VCF
-                #
-
-                pos_loc_sta = end - 1000
-                neg_loc_sta = sta + 1000
-
-                if sam_i == ( len(samples) - 1):
-
-                    if loc_num == 1:
-                        print(elapsed(), '- Generating RAD-only VCF...')
-                        sys.stdout.flush()
-
-                    # select only Current SNPs
-                    for snp in curr_snps:
-
-                        loc = 't{:05d}'.format(loc_num)
-                        ref = 'ref_pos={}:{:d}'.format(k, (snp[0]+1))
-                        col = None
-
-                        # check if SNP belongs to positive or negative locus
-                        if snp[0] <= neg_loc_sta:
-                            loc += 'n'
-                            col = neg_loc_sta - snp[0]
-
-                        elif snp[0] >= pos_loc_sta:
-                            loc += 'p'
-                            col = snp[0] - pos_loc_sta
-
-                        # generate genotype line
-                        genotypes = []
-                        for geno_i, geno in enumerate(snp[3]):
-                            if geno_i % 2 == 0:
-                                genotypes.append(geno)
-                                genotypes.append('|')
-                            else:
-                                genotypes.append(geno)
-                                genotypes.append('\t')
-                        genos = ''.join(genotypes)
-
-                        # VCF header format is:
-                        #CHROM	POS	ID	REF	ALT	QUAL	FILTER	INFO	FORMAT	sam_0	sam_1	sam_2	...
-                        vout.write('{}\t{:d}\t.\t{}\t{}\t.\tPASS\t{}\tGT\t{}\n'.format(loc, col, snp[1], snp[2], ref, genos[:-1]))
 
                 loc_num += 1
 
