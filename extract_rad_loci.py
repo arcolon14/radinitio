@@ -202,11 +202,11 @@ for sam_i, sam in enumerate(samples):
         var = SNPS[k]               # contains the list of SNPs for that chromosome
         seq = GENOME[k]             # contains sequence for that chromosome
 
-        for cut_i, cut in enumerate(cuts):
+        for cuts_i, cut in enumerate(cuts):
             # only process if there is enough sequence on both sides and not overlapping with other cuts
             if cut <= 994 or cut + 1002 >= len(seq):
                 continue
-            elif (cut_i > 0 and cut - cuts[cut_i-1] < 1000) or (cut_i + 1 < len(cuts) and cuts[cut_i+1] - cut < 1000):
+            elif (cuts_i > 0 and cut - cuts[cuts_i-1] < 1000) or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cut < 1000):
                 continue
 
             # identify locus boundaries
@@ -234,8 +234,8 @@ for sam_i, sam in enumerate(samples):
             if sam_i == 0:
 
                 # Write the FASTA file.
-                fa_f.write('>t{:05d}n\n{}\n'.format(loc_num, rev_comp(seq[sta:sta+cut_i+6])))
-                fa_f.write('>t{:05d}p\n{}\n'.format(loc_num, seq[sta+cut_i+2:end]))
+                fa_f.write('>t{:05d}n\n{}\n'.format(loc_num, rev_comp(seq[sta:cut+6])))
+                fa_f.write('>t{:05d}p\n{}\n'.format(loc_num, seq[cut+2:end]))
 
                 # Write the VCF file.
                 # VCF format is:
