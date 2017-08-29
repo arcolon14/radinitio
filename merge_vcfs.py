@@ -167,7 +167,7 @@ for i, k in enumerate(sorted(GENOME.keys())):
 
         # If we are dealing with an indel, increase the prev_pos value.
         if len(fields[3]) > 1 or len(fields[4]) > 1:
-            prev_pos = pos + len(changes[0])
+            prev_pos = pos + len(fields[3])
 
         # write new VCF line
         out.write('\t'.join(fields)+'\n')
