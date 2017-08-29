@@ -150,7 +150,7 @@ for i, k in enumerate(sorted(GENOME.keys())):
 
         fields = line.strip('\n').split('\t')
 
-        pos = int(row[1]) - 1 # 0-based position of the SNP in the reference sequence
+        pos = int(fields[1]) - 1 # 0-based position of the SNP in the reference sequence
 
         # in case any simulated positions are larger than the reference chromosome...
         if pos >= len(seq):
@@ -165,7 +165,7 @@ for i, k in enumerate(sorted(GENOME.keys())):
         # determine the new sequences of the reference and alternative alleles
         fields[3], fields[4] = change_nuc(seq, pos)
 
-        # If we are dealing with an indel, increase the p_pos value.
+        # If we are dealing with an indel, increase the prev_pos value.
         if len(fields[3]) > 1 or len(fields[4]) > 1:
             prev_pos = pos + len(changes[0])
 
