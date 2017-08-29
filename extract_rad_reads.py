@@ -220,7 +220,7 @@ for i, sample in enumerate(samples):
         # split into paired reads - reverse read
         out2.write('{}/2\n'.format(read_n))
         # read is defined from the end of the locus at the insert length, minus the read length
-        out2.write('{}\n'.format(seq_error(locus[1][(insert_len - read_len):insert_len])))
+        out2.write('{}\n'.format(rev_comp(seq_error(locus[1][(insert_len - read_len):insert_len]))))
 
     out1.close()
     out2.close()
