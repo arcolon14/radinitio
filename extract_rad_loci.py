@@ -232,7 +232,7 @@ for sam_i, sam in enumerate(samples):
                 if sam_i == 0:
 
                     # Write the FASTA file.
-                    fa_f.write('>t{:05d}n\n{}\n'.format(loc_num, seq[sta:sta+cut_i+6]))
+                    fa_f.write('>t{:05d}n\n{}\n'.format(loc_num, rev_comp(seq[sta:sta+cut_i+6])))
                     fa_f.write('>t{:05d}p\n{}\n'.format(loc_num, seq[sta+cut_i+2:end]))
 
                     # Write the VCF file.
