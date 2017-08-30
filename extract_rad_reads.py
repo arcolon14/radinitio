@@ -207,7 +207,7 @@ for i, sample in enumerate(samples):
 
         # produce read CIGARs
         cig1 = extract_cigar(cig, 0, read_len)
-        cig2 = extract_cigar(cig, (insert_len - read_len), read_len)
+        cig2 = extract_cigar(cig, (insert_len - read_len), read_len)[::-1]
 
         # produce read name
         read_n = '{}:r{:d}:cig1={}:cig2={}'.format(loc[0], i, ''.join(cig1), ''.join(cig2))
