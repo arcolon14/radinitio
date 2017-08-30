@@ -210,7 +210,7 @@ for i, sample in enumerate(samples):
         cig2 = extract_cigar(cig, (insert_len - read_len), read_len)[::-1]
 
         # produce read name
-        read_n = '{}:r{:d}:cig1={}:cig2={}'.format(loc[0], i, ''.join(cig1), ''.join(cig2))
+        read_n = '{}:r{}:{}:cig1={}:cig2={}'.format(loc[0], i, insert_len, ''.join(cig1), ''.join(cig2))
 
         # split into paired reads - forward read
         out1.write('{}/1\n'.format(read_n))
