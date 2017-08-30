@@ -120,7 +120,7 @@ def extract_cigar(cig, start, read_len):
                 if ref_consumed <= start:
                     continue
                 else:
-                    size -= ref_consumed - start
+                    size = ref_consumed - start
 
             if ref_consumed > 0:
                 cig_n.append('{}H'.format(ref_consumed))
