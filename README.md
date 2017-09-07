@@ -4,15 +4,12 @@ ___
 ## Requirements:
 
 1.	Download the pipeline components: 
-
 a.	https://angelgr2@bitbucket.org/angelgr2/rad_sims 
 
 2.	Python 3.6.0 or greater
 
 3.	msprime ([Kelleher, et al. 2016](http://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1004842/ "Kelleher, et al. 2016"))
-
 a.	[installation guide](https://pypi.python.org/pypi/msprime/ "installation guide")
-
 b.	[user guide](https://msprime.readthedocs.io/en/stable// "user guide")
 ___
 
@@ -34,36 +31,37 @@ ___
 all_chroms_parallel.sh -o path -r genome -j int --indel-p=float -- msp_scr msp_args
 ```
 
-`-o` : path to write output files
+  `-o` : path to write output files
 
-`-r` : path to input gzipped reference genome fasta file. This directory must also contain a fasta index (.fai) of the reference genome. 
+  `-r` : path to input gzipped reference genome fasta file. This directory must also contain a fasta index (.fai) of the reference genome. 
 
-`-j` :  (integer) number of threads to use. It defines how many chromosome simulations are run in parallel. 
+  `-j` :  (integer) number of threads to use. It defines how many chromosome simulations are run in parallel. 
 
-`--indel-p` : (float) Indel probability. Defines the chance of processing any given mutation into an indel. In the case of an indel, variant is randomly selected to be an insertion or a deletion. An indel probability of 1% can be written as `0.01` or as `1e-2`. 
+  `--indel-p` : (float) Indel probability. Defines the chance of processing any given mutation into an indel. In the case of an indel, variant is randomly selected to be an insertion or a deletion. An indel probability of 1% can be written as `0.01` or as `1e-2`. 
 
 ##### Positional arguments: 
-`msp_scr` : path to msprime simulation script, `simulate_chromosomes.py`. The same directory must also contain `merge_vcfs.py`. 
+  
+  `msp_scr` : path to msprime simulation script, `simulate_chromosomes.py`. The same directory must also contain `merge_vcfs.py`. 
 
-`msp_arg` : list containing the msprime arguments. They are the following:
+  `msp_arg` : list containing the msprime arguments. They are the following:
 
-`--n-pops` : (int) number of populations to be simulated. 
+  `--n-pops` : (int) number of populations to be simulated. 
 
-`--n-samples` : list of integers containing the number of samples to be generated from each population. The numbers are provided separated by commas, without any spaces (Example: `10,14,13`). The values are assigned to the populations in the order they are provided. If the number of samples is the same for all populations, a single value can be provided. 
+  `--n-samples` : list of integers containing the number of samples to be generated from each population. The numbers are provided separated by commas, without any spaces (Example: `10,14,13`). The values are assigned to the populations in the order they are provided. If the number of samples is the same for all populations, a single value can be provided. 
 
-`--eff-sizes` : list of integers containing the effective sizes of each of the populations. The numbers are provided separated by commas, without any spaces (Example: `1000,2500,5000`). The values are assigned to the populations in the order they are provided. If the effective size is the same for all populations, a single value can be provided. A value of 1500 can also be written `1.5e3`. 
+  `--eff-sizes` : list of integers containing the effective sizes of each of the populations. The numbers are provided separated by commas, without any spaces (Example: `1000,2500,5000`). The values are assigned to the populations in the order they are provided. If the effective size is the same for all populations, a single value can be provided. A value of 1500 can also be written `1.5e3`. 
 
-`--recomb-r` : (float) recombination rate per base per generation. A value of `1e-8` is equivalent to `1cM/Mb`. This value is the same for all simulated populations. 
+  `--recomb-r` : (float) recombination rate per base per generation. A value of `1e-8` is equivalent to `1cM/Mb`. This value is the same for all simulated populations. 
 
-`--mut-r` : (float) mutation rate per base per generation. Expected values are around `7e-8`. This value is the same for all simulated populations.
+  `--mut-r` : (float) mutation rate per base per generation. Expected values are around `7e-8`. This value is the same for all simulated populations.
 
-`--mig-r` : (float) overall symmetric migration rate between all populations in a symmetric island model. The per-generation migration rate for each individual population is equal to `--mig-r / (4 * (--n-pops - 1))`. This value is the same for all simulated populations.
+  `--mig-r` : (float) overall symmetric migration rate between all populations in a symmetric island model. The per-generation migration rate for each individual population is equal to `--mig-r / (4 * (--n-pops - 1))`. This value is the same for all simulated populations.
 
 #### Example usage: 
 
- ```sh
- all_chroms_parallel.sh -o ./sims_out/ -r ./genome.fa.gz -j 4 --indel-p=1e-2 -- ./../scr/simulate_chromosomes.py \ "--n-pops=2 --n-samples=13,16 --eff-sizes=1.5e3,2.5e3 --recomb-r=2e-8 --mut-r=7e-8 --mig-r=4e-3"
- ```
+```sh
+all_chroms_parallel.sh -o ./sims_out/ -r ./genome.fa.gz -j 4 --indel-p=1e-2 -- ./../scr/simulate_chromosomes.py \ "--n-pops=2 --n-samples=13,16 --eff-sizes=1.5e3,2.5e3 --recomb-r=2e-8 --mut-r=7e-8 --mig-r=4e-3"
+```
 
 ### extract_rad_loci.py
 
@@ -78,7 +76,7 @@ For each sample, find and extract the RAD loci present in the reference genome a
 4.	Only loci with intact restriction enzyme cutsites will be generated, simulating the locus dropout observed in real RAD seq data. 
 
 5.	Each locus will contain a unique fasta header containing the locus ID, sample ID, allele ID, a unique locus CIGAR, and position in the reference genome. The locus CIGAR contains the information of how that specific locus aligns back to the true reference locus, assisting with the identification of indels. The fasta headers look like this: 
-`>t00014n:sample_id:a2 cig=254M1D745M ref=chrom_01:425418-426418`
+  `>t00014n:sample_id:a2 cig=254M1D745M ref=chrom_01:425418-426418`
 
 Additionally, `extract_rad_loci.py` will generate a fasta file (`rad.fa.gz`) containing sequences and IDs for all true RAD loci (all the loci present in the reference genome without any alternative variants) and a RAD VCF (`rad.vcf.gz`) containing just the variants present in the extracted RAD loci. 
 
@@ -88,14 +86,13 @@ Additionally, `extract_rad_loci.py` will generate a fasta file (`rad.fa.gz`) con
 extract_rad_loci.py -g genome -v vcf -o path -r out_vcf
 ```
 
+  `-g,--genome` : path to input gzipped reference genome fasta file. This should be the same file used in `merge_vcfs.py`. 
 
-`-g,--genome` : path to input gzipped reference genome fasta file. This should be the same file used in `merge_vcfs.py`. 
+  `-v,--master-vcf` : path to input gzipped genome-wide master VCF. This should be the output generated by `merge_vcfs.py`.
 
-`-v,--master-vcf` : path to input gzipped genome-wide master VCF. This should be the output generated by `merge_vcfs.py`.
+  `-o,--outpath` : path to output directory in which to write the loci fasta files. It should be a unique directory, in order to prevent confusion with output files of other pipeline components. 
 
-`-o,--outpath` : path to output directory in which to write the loci fasta files. It should be a unique directory, in order to prevent confusion with output files of other pipeline components. 
-
-`-r,--rad-vcf` : path to output gzipped RAD-filtered VCF and true RAD loci fasta files. 
+  `-r,--rad-vcf` : path to output gzipped RAD-filtered VCF and true RAD loci fasta files. 
 
 #### Example usage: 
 
@@ -115,9 +112,9 @@ For each sample, iterate and randomly select among the generated loci in order t
 
 4.	From the fasta header generated in `extract_rad_loci.py`, the locus CIGAR will be extracted and processed into CIGAR strings for forward and paired reads (`cig1` and `cig2` respectively). Additionally, each read pair will be assigned a read ID designated by *r* and a number (example `r123`). The read headers will look like this:
 
-`>t01389n:sample_id:a1:r1:cig1=150M850H:cig2=412H150M438H/1`
+  `>t01389n:sample_id:a1:r1:cig1=150M850H:cig2=412H150M438H/1`
 
-`>t01389n:sample_id:a1:r1:cig1=150M850H:cig2=412H150M438H/2`
+  `>t01389n:sample_id:a1:r1:cig1=150M850H:cig2=412H150M438H/2`
 
 Upon completion, this program will generate per-sample pair of gzipped fasta files named `sample_id.1.fa.gz` and `sample_id.2.fa.gz` for forward and paired reads, respectively. 
 
@@ -127,21 +124,21 @@ Upon completion, this program will generate per-sample pair of gzipped fasta fil
 extract_rad_reads.py -l path -o path -c int -r int -m int -d int -i float -f float
 ```
 
-`-l,--loci-dir` : input directory containing the per-sample loci fasta files. Generally, this should be the same directory as the output directory `-o` from `extract_rad_loci.py`.
+  `-l,--loci-dir` : input directory containing the per-sample loci fasta files. Generally, this should be the same directory as the output directory `-o` from `extract_rad_loci.py`.
 
-`-o,--outpath` : output directory to write the per-sample reads fasta files. It should be a unique directory, in order to prevent confusion with output files of other pipeline components.
+  `-o,--outpath` : output directory to write the per-sample reads fasta files. It should be a unique directory, in order to prevent confusion with output files of other pipeline components.
 
-`-c,--coverage` : (int) sequence coverage depth.
+  `-c,--coverage` : (int) sequence coverage depth.
 
-`-r,--read-len` : (int) read length in bp. 
+  `-r,--read-len` : (int) read length in bp. 
 
-`-m,--ins-mean` : (int) insert length mean in bp. Mean value for the insert length Gaussian distribution. 
+  `-m,--ins-mean` : (int) insert length mean in bp. Mean value for the insert length Gaussian distribution. 
 
-`-d,--ins-stdv` : (int) insert length standard deviation in bp. Standard deviation value for the insert length Gaussian distribution. 
+  `-d,--ins-stdv` : (int) insert length standard deviation in bp. Standard deviation value for the insert length Gaussian distribution. 
 
-`-i,--init-error` : (float) sequencing error frequency at the beginning of the read. 
+  `-i,--init-error` : (float) sequencing error frequency at the beginning of the read. 
 
-`-f,--fin-error` : (float) sequencing error frequency at the end of the read. `-f` is expected to be >= than `-i`. 
+  `-f,--fin-error` : (float) sequencing error frequency at the end of the read. `-f` is expected to be >= than `-i`. 
 
 #### Example usage: 
 ```sh
