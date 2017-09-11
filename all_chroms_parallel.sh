@@ -68,7 +68,7 @@ while read chr ;do
     echo "$cmd"
     echo "$cmd" >&3
 done
-} | parallel -j $n_cpu; } 4>&1
+} | parallel -j $n_cpu; } 4>&1 || exit
 
 # Write the popmap.
 n_pops=$(echo "$msp_args" | grep -oE -- '--n-pops(=| +)[^ ]+' | sed -r 's/ +/=/' | cut -d '=' -f 2)
