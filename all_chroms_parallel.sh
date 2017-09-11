@@ -24,7 +24,7 @@ long_opts='indel-prob:'
 eval "set -- $(getopt -o $short_opts --long $long_opts  -- "$@")"
 while true ; do
     case $1 in
-        -o) out_d=$2; shift 2 ;;
+        -o) out_d=${2/%\//}; shift 2 ;;
         -r) genome_fa=$2; shift 2 ;;
         -j) n_cpu=$2; shift 2 ;;
         --indel-prob) indel_p=$2; shift 2 ;;
