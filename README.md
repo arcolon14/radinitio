@@ -4,7 +4,7 @@ ___
 ## Requirements:
 
 1.	Download the pipeline components: 
-a.	https://angelgr2@bitbucket.org/angelgr2/rad_sims 
+a.	https://bitbucket.org/angelgr2/rad_sims 
 
 2.	Python 3.6.0 or greater
 
