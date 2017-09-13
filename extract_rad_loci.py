@@ -187,6 +187,7 @@ print(elapsed(), '- Extracting RAD loci...')
 sys.stdout.flush()
 
 cut_i = 994
+inexistent_cuts = dict([ (k, set()) for k in CUTS.keys() ])
 for sam_i, sam in enumerate(samples):
     print(elapsed(), '- Extracting Sample:', sam_i)
     sys.stdout.flush()
@@ -203,6 +204,9 @@ for sam_i, sam in enumerate(samples):
         seq = GENOME[k]             # contains sequence for that chromosome
 
         for cuts_i, cut in enumerate(cuts):
+            if cut in inexistent_cuts[k]:
+                continue
+
             # only process if there is enough sequence on both sides and not overlapping with other cuts
             if cut <= 994 or cut + 1002 >= len(seq):
                 continue
@@ -258,6 +262,11 @@ for sam_i, sam in enumerate(samples):
                                 assert allele == '1'
                                 cutsite_gts[i] = '1'
                     cutsite_gts = ''.join(cutsite_gts)
+                
+                if cutsite_gts == '1' * (len(samples) * 2):
+                    # The cutsite doesn't exist in any of our individuals.
+                    inexistent_cuts[k].add(cut)
+                    continue
 
                 # Negative-strand locus.
                 if cutsite_gts:
