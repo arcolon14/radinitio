@@ -3,44 +3,6 @@
 import random, gzip, time, sys, optparse, os
 import numpy as np
 
-#
-# set command line variables:
-#
-p = optparse.OptionParser()
-p.add_option('-l', '--loci-dir',   type='str',   dest='loci')
-p.add_option('-o', '--out-dir',    type='str',   dest='out_d')
-p.add_option('-c', '--coverage',   type='int',   dest='cov')
-p.add_option('-r', '--read-len',   type='int',   dest='rlen')
-p.add_option('-m', '--ins-mean',   type='int',   dest='mean', help='insert length mean')
-p.add_option('-d', '--ins-stdv',   type='int',   dest='stdev', help='insert length standard deviation')
-p.add_option('-i', '--init-error', type='float', dest='ierr', help='sequencing error rate at the beginning (5\') of reads')
-p.add_option('-f', '--fin-error',  type='float', dest='ferr', help='sequencing error rate at the end (3\') of reads')
-
-p.add_option('--outpath', type='str',   dest='outpath') # (For backwards compatibility.)
-
-opts, args = p.parse_args()
-if not p.out_d and p.outpath:
-    p.out_d = p.outpath
-del p.outpath
-for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev', 'ierr', 'ferr']:
-    if not opts.__dict__[required]:
-        p.print_help()
-        sys.exit(1)
-
-opts.loci = opts.loci.rstrip('/')
-opts.out_d = opts.out_d.rstrip('/')
-
-# read 'loci' directory and obtain the number of samples
-samples = []
-for f in os.listdir(opts.loci):
-    if f[:3] == 'msp':
-        i = f.find('.')
-        samples.append(f[:i])
-samples.sort()
-
-#
-# function to reverse complete sequence. It finds complement and inverts the order
-#
 def rev_comp(seq):
     rev = []
     for nt in seq:
@@ -56,46 +18,20 @@ def rev_comp(seq):
             rev.append('N')
     return ''.join(rev[::-1])
 
-#
-# function to generate sequencing error
-#
-big = 1e6
-i_thr = int(big * opts.ierr)
-f_thr = int(big * opts.ferr)
-step = int( (f_thr - i_thr)/(opts.rlen - 1))
-# create an array that has the error threshold used for ALL reads
-thr_array = np.empty((0, opts.rlen), dtype=np.int64)
-thr = i_thr
-for i in range(opts.rlen):
-    thr_array = np.append(thr_array, thr)
-    thr += step
-
-# introduce errors
-def seq_error(seq):
-    lseq = list(seq)
-    rdm = np.random.randint(big, size=opts.rlen)
-    for i in range(opts.rlen):
-        if rdm[i] < thr_array[i]:
-            lseq[i] = random.choice(['A','C','G','T'])
-    return ''.join(lseq)
-
-starttime = time.time()
-def elapsed():
-    return round(time.time()-starttime, 2)
-
 def split_cigar (cigar):
-    cig = []
+    splitcig = []
     prev = 0
-    for i, c in enumerate(loc_cigar):
+    for i, c in enumerate(cigar):
         if c in ('M', 'I', 'D'):
-            cig.append(cigar[prev:i+1])
+            splitcig.append(cigar[prev:i+1])
             prev=i+1
-    return cig
+    return splitcig
 
 #
-# function to extract read CIGAR from locus CIGAR
+# Extracts a read CIGAR from its locus CIGAR.
+# Input cigar should be like `['4M', '1D', '7M']`
 #
-def extract_cigar(cig, start, opts.rlen):
+def extract_cigar(cig, start, read_len):
     cig_n = []
     ref_consumed = 0
     read_consumed = 0
@@ -132,7 +68,7 @@ def extract_cigar(cig, start, opts.rlen):
 
         # Write the cigar operations within the reads.
         if type == 'M':
-            consume = min(size, opts.rlen - read_consumed)
+            consume = min(size, read_len - read_consumed)
             cig_n.append('{}M'.format(consume))
             read_consumed += consume
             ref_consumed += consume
@@ -140,78 +76,146 @@ def extract_cigar(cig, start, opts.rlen):
             cig_n.append(op)
             ref_consumed += size
         elif type == 'I':
-            consume = min(size, opts.rlen - read_consumed)
+            consume = min(size, read_len - read_consumed)
             cig_n.append('{}I'.format(consume))
             read_consumed += consume
 
         # Break after the read.
-        if read_consumed == opts.rlen:
+        if read_consumed == read_len:
             if ref_consumed < 1000:
                 cig_n.append('{}H'.format(1000 - ref_consumed))
             break
-        elif read_consumed > opts.rlen:
-            raise Exception('>opts.rlen')
+        else:
+            assert read_consumed < read_len
 
     return cig_n
 
-print('Extracting RAD Reads Parameters...')
-print('Coverage: {}X'.format(opts.cov))
-print('Read Length: {}bp'.format(opts.rlen))
-print('Mean Insert Size: {}bp (sd={}bp)'.format(opts.mean, opts.stdev))
-print('Sequencing Error: from {}% to {}%'.format(opts.ierr*100, opts.ferr*100))
+#
+# Function to add sequencing errors to a sequence.
+# `err_probs` should be a `(big_int, [int_thresholds])`
+#
+def seq_error(seq, err_probs):
+    assert len(err_probs[1]) == len(seq)
+    lseq = list(seq)
+    rdm = np.random.randint(err_probs[0], size=len(seq))
+    for i in range(len(seq)):
+        if rdm[i] < err_probs[1][i]:
+            lseq[i] = random.choice(['A','C','G','T'])
+    return ''.join(lseq)
 
-for i, sample in enumerate(samples):
+def simulate_read_pair(locus, read_len, ins_mean, ins_stdev, err_probs, reads1_f, reads2_f):
+    
+    # Cut the locus to a random insert length (from a normal distribution).
+    insert_len = 0
+    while insert_len < read_len or insert_len > len(locus[1]):
+        insert_len = int(np.random.normal(ins_mean, ins_stdev))
 
-    print(elapsed(), 'Sample {} of {}, \'{}\''.format(i+1, len(samples), sample))
+    # produce read name
+    loc_fields = locus[0].split(' ')
+    loc_id = loc_fields[0]
+    assert loc_fields[1][:4] == 'cig='
+    loc_cigar = split_cigar(loc_fields[1][4:])
+    cig1 = extract_cigar(loc_cigar, 0, read_len)
+    cig2 = extract_cigar(loc_cigar, (insert_len - read_len), read_len)[::-1]
+    read_n = '{}:r{}:{}:cig1={}:cig2={}'.format(loc_id, i, insert_len, ''.join(cig1), ''.join(cig2))
 
-    # open output files
-    out1 = gzip.open('{}/{}.1.fa.gz'.format(opts.out_d, sample), 'wt')
-    out2 = gzip.open('{}/{}.2.fa.gz'.format(opts.out_d, sample), 'wt')
+    # Forward read.
+    reads1_f.write('>{}/1\n'.format(read_n))
+    reads1_f.write(seq_error(locus[1][:read_len], err_probs))
+    reads1_f.write('\n')
 
-    # store loci into a list
-    loci = []                    # [ (locus1, seq1), (locus2, seq2), ... ]
-    print(elapsed(), 'Loading loci...')
-    sys.stdout.flush()
+    # Reverse read.
+    reads2_f.write('>{}/2\n'.format(read_n))
+    reads2_f.write(rev_comp(seq_error(locus[1][(insert_len - read_len):insert_len], err_probs)))
+    reads2_f.write('\n')
+
+def process_sample(sample):
+
+    print('Sample \'{}\'...'.format(sample))
+
+    # Open output files.
+    reads1_f = gzip.open('{}/{}.1.fa.gz'.format(opts.out_d, sample), 'wt')
+    reads2_f = gzip.open('{}/{}.2.fa.gz'.format(opts.out_d, sample), 'wt')
+
+    # Read in the loci.
+    loci = [] # [ (header, seq) ]
     header = None
     for line in gzip.open('{}/{}.fa.gz'.format(opts.loci, sample), 'rt'):
         if line[0] == '>':
             header = line[1:-1]
-        elif line[0] != '>':
+        else:
             loci.append( ( header, line[:-1] ) )
 
     # calculate the number of iterations necessary for desired coverage
     n_reads = int( (len(loci) / 2) * opts.cov )
 
     # itereate randomly over our list of loci - number of iterations is representative of average coverage
-    print(elapsed(), 'Drawing {} read pairs...'.format(n_reads))
-    sys.stdout.flush()
     for i in range(n_reads):
 
         # select random loci from the list
         locus = random.choice(loci)
-        loc_fields = locus[0].lstrip('>').split(' ')
-        assert loc_fields[1][:4] == 'cig='
-        loc_id = loc_fields[0]
-        loc_cigar = split_cigar(loc_fields[1][4:])
+        simulate_read_pair(locus, opts.rlen, opts.mean, opts.stdev, err_probs, reads1_f, reads2_f)
 
-        # cut it to a random insert length (from a normal distribution)
-        insert_len = 0
-        while insert_len < opts.rlen or insert_len > len(locus[1]):
-            insert_len = int(np.random.normal(opts.mean, opts.stdev))
+#
+# Main.
+#
+if __name__ == '__main__':
 
-        # produce read name
-        cig1 = extract_cigar(loc_cigar, 0, opts.rlen)
-        cig2 = extract_cigar(loc_cigar, (insert_len - opts.rlen), opts.rlen)[::-1]
-        read_n = '{}:r{}:{}:cig1={}:cig2={}'.format(loc_id, i, insert_len, ''.join(cig1), ''.join(cig2))
+    # Parse command line options.
+    p = optparse.OptionParser()
+    p.add_option('-l', '--loci-dir',   type='str',   dest='loci')
+    p.add_option('-o', '--out-dir',    type='str',   dest='out_d')
+    p.add_option('-c', '--coverage',   type='int',   dest='cov')
+    p.add_option('-r', '--read-len',   type='int',   dest='rlen')
+    p.add_option('-m', '--ins-mean',   type='int',   dest='mean', help='insert length mean')
+    p.add_option('-d', '--ins-stdv',   type='int',   dest='stdev', help='insert length standard deviation')
+    p.add_option('-i', '--init-error', type='float', dest='ierr', help='sequencing error rate at the beginning (5\') of reads')
+    p.add_option('-f', '--fin-error',  type='float', dest='ferr', help='sequencing error rate at the end (3\') of reads')
 
-        # Forward read.
-        out1.write('>{}/1\n'.format(read_n))
-        out1.write(seq_error(locus[1][:opts.rlen]))
-        out1.write('\n')
+    p.add_option('--outpath', type='str', dest='out_d') # (For backwards compatibility.)
 
-        # Reverse read.
-        out2.write('>{}/2\n'.format(read_n))
-        out2.write(rev_comp(seq_error(locus[1][(insert_len - opts.rlen):insert_len])))
-        out2.write('\n')
+    opts, args = p.parse_args()
+    for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev', 'ierr', 'ferr']:
+        if not opts.__dict__[required]:
+            p.print_help()
+            sys.exit(1)
 
-print(elapsed(), 'Done')
+    opts.loci = opts.loci.rstrip('/')
+    opts.out_d = opts.out_d.rstrip('/')
+
+    # Report parameters
+    print(' '.join(sys.argv),
+        ' ',
+        'Extracting RAD Reads with parameters:',
+        '  Coverage: {}X'.format(opts.cov),
+        '  Read Length: {}bp'.format(opts.rlen),
+        '  Insert Size: mean={}bp, sd={}bp'.format(opts.mean, opts.stdev),
+        '  Sequencing Error: from {}% to {}%'.format(opts.ierr*100, opts.ferr*100),
+        sep='\n')
+
+    # Find samples.
+    samples = []
+    for f in os.listdir(opts.loci):
+        if f[:3] == 'msp':
+            i = f.find('.')
+            samples.append(f[:i])
+    samples.sort()
+    print('\nFound {} samples.'.format(len(samples)))
+    assert len(samples) > 0
+
+    # Create the array of sequencing error thresholds.
+    big_int = 1e9
+    err_probs = (
+        big_int,
+        np.array([
+            int( (opts.ierr + (opts.ferr - opts.ierr) / (opts.rlen - 1) * i) * big_int) for i in range(opts.rlen)
+            ], dtype=np.int64)
+        )
+
+    # Process all samples.
+    print('\nSimulating reads...')
+    for sample in samples:
+        process_sample(sample, opts)
+
+    print('Done.')
+
