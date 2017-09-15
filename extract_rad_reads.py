@@ -1,6 +1,6 @@
 #! /usr/bin/env python3
 
-import random, gzip, time, sys, optparse, os
+import random, gzip, time, sys, optparse, os, multiprocessing
 import numpy as np
 
 def rev_comp(seq):
@@ -129,9 +129,13 @@ def simulate_read_pair(locus, read_len, ins_mean, ins_stdev, err_probs, reads1_f
     reads2_f.write(rev_comp(seq_error(locus[1][(insert_len - read_len):insert_len], err_probs)))
     reads2_f.write('\n')
 
-def process_sample(sample):
+def process_sample(*args):
+    if len(args) == 1:
+        args = args[0]
+    sample, opts = args
 
     print('Sample \'{}\'...'.format(sample))
+    sys.stdout.flush()
 
     # Open output files.
     reads1_f = gzip.open('{}/{}.1.fa.gz'.format(opts.out_d, sample), 'wt')
@@ -171,6 +175,7 @@ if __name__ == '__main__':
     p.add_option('-d', '--ins-stdv',   type='int',   dest='stdev', help='insert length standard deviation')
     p.add_option('-i', '--init-error', type='float', dest='ierr', help='sequencing error rate at the beginning (5\') of reads')
     p.add_option('-f', '--fin-error',  type='float', dest='ferr', help='sequencing error rate at the end (3\') of reads')
+    p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', default=1)
 
     p.add_option('--outpath', type='str', dest='out_d') # (For backwards compatibility.)
 
@@ -214,8 +219,10 @@ if __name__ == '__main__':
 
     # Process all samples.
     print('\nSimulating reads...')
-    for sample in samples:
-        process_sample(sample, opts)
+    multiprocessing.Pool(opts.nthreads).map(
+        process_sample,
+        [(sample, opts) for sample in samples]
+        )
 
     print('Done.')
 
