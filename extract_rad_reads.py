@@ -182,6 +182,7 @@ if __name__ == '__main__':
     opts, args = p.parse_args()
     for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev', 'ierr', 'ferr']:
         if not opts.__dict__[required]:
+            print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
             p.print_help()
             sys.exit(1)
 
@@ -221,7 +222,8 @@ if __name__ == '__main__':
     print('\nSimulating reads...')
     multiprocessing.Pool(opts.nthreads).map(
         process_sample,
-        [(sample, opts) for sample in samples]
+        [(sample, opts) for sample in samples],
+        chunksize=1
         )
 
     print('Done.')
