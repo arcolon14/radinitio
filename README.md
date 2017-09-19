@@ -121,7 +121,7 @@ Upon completion, this program will generate per-sample pair of gzipped fasta fil
 #### Program options:
 
 ```sh
-extract_rad_reads.py -l path -o path -c int -r int -m int -d int -i float -f float
+extract_rad_reads.py -l path -o path -c int -r int -m int -d int -i float -f float [-t int]
 ```
 
   `-l,--loci-dir` : input directory containing the per-sample loci fasta files. Generally, this should be the same directory as the output directory `-o` from `extract_rad_loci.py`.
@@ -136,21 +136,17 @@ extract_rad_reads.py -l path -o path -c int -r int -m int -d int -i float -f flo
 
   `-d,--ins-stdv` : (int) insert length standard deviation in bp. Standard deviation value for the insert length Gaussian distribution. 
 
-  `-i,--init-error` : (float) sequencing error frequency at the beginning of the read. 
+  `-i,--init-error` : (float) sequencing error frequency at the beginning (5') of the read. 
 
-  `-f,--fin-error` : (float) sequencing error frequency at the end of the read. `-f` is expected to be >= than `-i`. 
+  `-f,--fin-error` : (float) sequencing error frequency at the end (3') of the read. `-f` is expected to be >= than `-i`. 
 
+  `-t,--n-threads` : (int) number of threads to execute in parallel (default `1`).
+  
 #### Example usage: 
 ```sh
-extract_rad_reads.py -l ./sims_out/loci/ -o ./sims_out/reads/ -c 30 -r 150 -m 400 -d 50 -i 1e-3 -f 1e-2
+extract_rad_reads.py -l ./sims_out/loci/ -o ./sims_out/reads/ -c 30 -r 150 -m 400 -d 50 -i 1e-3 -f 1e-2 -t 4
 ```
 ___
 ## Authors
 * Angel G. Rivera-Colon
 * Nicolas Rochette
-
-
-
-
-
-
