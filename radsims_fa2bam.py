@@ -56,7 +56,7 @@ def rev_comp(seq):
             rev.append('N')
     return ''.join(rev)
 
-def process_reads_file(reads_fa_f, loc_positions, ordered_chrs, chr_sizes):
+def process_reads_file(reads_fa_path, loc_positions, ordered_chrs, chr_sizes):
 
     sample_name = re.search('^\w+', os.path.basename(reads_fa_path)).group(0)
 
@@ -65,7 +65,7 @@ def process_reads_file(reads_fa_f, loc_positions, ordered_chrs, chr_sizes):
 
     # Print the records.
     name = None
-    for l in reads_fa_f:
+    for l in gzip.open(reads_fa_path, 'rt'):
         if l[0] == '>':
             name = l[1:-1]
             assert name[-2:] in ('/1', '/2')
@@ -83,8 +83,14 @@ def process_reads_file(reads_fa_f, loc_positions, ordered_chrs, chr_sizes):
         cigar = re.findall('\d+[A-Z]', cigar)
 
         # Get the global/SAM position and CIGAR.
-        reverse = (read1 and loc_id[-1] == 'n') or (not read1 and loc_id[-1] == 'p')
-        aln = cigar_local_to_global(cigar, loc_positions[loc_id], reverse)
+        loc_pos = loc_positions[loc_id]
+        if loc_pos[0] == loc_id:
+            # SAM targets are the RAD loci.
+            reverse = not read1
+        else:
+            # SAM targets are actual chromosomes.
+            reverse = (not read1 and loc_id[-1] == 'p') or (read1 and loc_id[-1] == 'n')
+        aln = cigar_local_to_global(cigar, loc_pos, reverse)
 
         # Get the SAM flag.
         flag = 0x1 + 0x2 + (0x40 if read1 else 0x80)
@@ -103,29 +109,39 @@ def process_reads_file(reads_fa_f, loc_positions, ordered_chrs, chr_sizes):
 
 if __name__ == '__main__':
 
+    # Parse options.
     p = optparse.OptionParser(
-        usage='Usage: {} --fai PATH --loci-fa PATH --reads-fa PATH | samtools view -b > BAM_PATH'
+        usage='Usage:\n  {} --loci-fa PATH --reads-fa PATH [--fai PATH] | samtools view -b > BAM_PATH'
         .format(os.path.basename(sys.argv[0])))
-    p.add_option('--fai', type='str', dest='genome_fai_path')
     p.add_option('--loci-fa', type='str', dest='loci_fa_path')
     p.add_option('--reads-fa', type='str', dest='reads_fa_path')
+    p.add_option('--fai', type='str', dest='genome_fai_path')
 
     opts, args = p.parse_args()
-    for required in 'genome_fai_path loci_fa_path reads_fa_path'.split():
+    for required in 'loci_fa_path reads_fa_path'.split():
         if not opts.__dict__[required]:
             print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
             p.print_help()
             sys.exit(1)
 
-    ordered_chrs = []
-    chr_sizes = {}
-    for l in open(opts.genome_fai_path):
-        fields = l.split()
-        assert len(fields) == 5
-        ordered_chrs.append(fields[0])
-        chr_sizes[fields[0]] = int(fields[1])
-
     loc_positions = get_loc_positions(gzip.open(opts.loci_fa_path, 'rt'))
 
-    reads_fa_path = './reads/msp_00.1.fa.gz'
-    process_reads_file(gzip.open(opts.reads_fa_path, 'rt'), loc_positions, ordered_chrs, chr_sizes)
+    ordered_chrs = []
+    chr_sizes = {}
+    if opts.genome_fai_path:
+        # Get the list of chromosomes (if --fai was given).
+        for l in open(opts.genome_fai_path):
+            fields = l.split()
+            assert len(fields) == 5
+            ordered_chrs.append(fields[0])
+            chr_sizes[fields[0]] = int(fields[1])
+    else:
+        # Every RAD locus is its own chromosome.
+        ordered_chrs = sorted(loc_positions.keys())
+        for loc_id, pos in loc_positions.items():
+            chr_sizes[loc_id] = pos[2] - pos[1] + 1
+        for loc_id in loc_positions:
+            loc_positions[loc_id] = (loc_id, 1, chr_sizes[loc_id])
+
+    # Process the reads.
+    process_reads_file(opts.reads_fa_path, loc_positions, ordered_chrs, chr_sizes)
