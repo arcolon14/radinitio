@@ -214,8 +214,13 @@ for sam_i, sam in enumerate(samples):
                 continue
 
             # identify locus boundaries
-            sta = ( cut - 994 )                 # start of the locus, start of reverse
-            end = ( cut + 1002 )                # end of the locus, end of forward
+            renz_len = 8
+            renz_remainder = 6
+
+            end_rev = cut + renz_remainder # (past the) end of reverse
+            sta = end_rev - 1000 # start of the locus, start of reverse
+            sta_fw = cut + renz_len - renz_remainder
+            end = sta_fw  + 1000 # (past the) end of the locus, end of forward
 
             # skip loci if the reference contains Ns
             if 'N' in seq[sta:end]:
@@ -238,8 +243,8 @@ for sam_i, sam in enumerate(samples):
             if sam_i == 0:
 
                 # Write the FASTA file.
-                fa_f.write('>t{:05d}n\n{}\n'.format(loc_num, rev_comp(seq[sta:cut+6])))
-                fa_f.write('>t{:05d}p\n{}\n'.format(loc_num, seq[cut+2:end]))
+                fa_f.write('>t{:05d}n ref_pos={}:{}-{}\n{}\n'.format(loc_num, k, sta+1, end_rev, rev_comp(seq[sta:cut+6])))
+                fa_f.write('>t{:05d}p ref_pos={}:{}-{}\n{}\n'.format(loc_num, k, sta_fw+1, end, seq[cut+2:end]))
 
                 # Write the VCF file.
                 # VCF format is:
@@ -475,11 +480,11 @@ for sam_i, sam in enumerate(samples):
                 r_locus = rev_comp(new[:(cut_j+6)])
 
                 # print RAD loci with changed SNPs - forward locus
-                out.write('>t{:05d}p:{}:a{:d} cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_f), k, (cut + 3), (cut + 1003)))
+                out.write('>t{:05d}p:{}:a{:d} cig={}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_f)))
                 out.write('{}\n'.format(f_locus))
 
                 # print RAD loci with changed SNPs - reverse locus
-                out.write('>t{:05d}n:{}:a{:d} cig={} ref={}:{:d}-{:d}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_r[::-1]), k, ((cut + 7) - 1000), (cut + 7)))
+                out.write('>t{:05d}n:{}:a{:d} cig={}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_r[::-1])))
                 out.write('{}\n'.format(r_locus))
 
             loc_num += 1
