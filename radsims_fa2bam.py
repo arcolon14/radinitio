@@ -111,7 +111,7 @@ if __name__ == '__main__':
 
     # Parse options.
     p = optparse.OptionParser(
-        usage='Usage:\n  {} --loci-fa PATH --reads-fa PATH [--fai PATH] | samtools view -b > BAM_PATH'
+        usage='\n  {} --loci-fa PATH --reads-fa PATH [--fai PATH] | samtools view -b > BAM_PATH'
         .format(os.path.basename(sys.argv[0])))
     p.add_option('--loci-fa', type='str', dest='loci_fa_path')
     p.add_option('--reads-fa', type='str', dest='reads_fa_path')
