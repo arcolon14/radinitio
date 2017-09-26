@@ -97,6 +97,7 @@ def process_reads_file(reads_fa_path, loc_positions, ordered_chrs, chr_sizes):
         if reverse:
             flag += 0x10
 
+        name = name[:-2]
         print('{name}\t{flag}\t{chr}\t{pos}\t255\t{cig}\t*\t0\t0\t{seq}\t*\tRG:Z:{sample}'.format(
             name=name,
             flag=flag,
