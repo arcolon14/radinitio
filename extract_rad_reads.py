@@ -103,8 +103,8 @@ def seq_error(seq, err_probs):
             lseq[i] = random.choice(['A','C','G','T'])
     return ''.join(lseq)
 
-def simulate_read_pair(locus, read_len, ins_mean, ins_stdev, err_probs, reads1_f, reads2_f):
-    
+def simulate_read_pair(locus, read_len, ins_mean, ins_stdev, err_probs, reads1_f, reads2_f, i):
+
     # Cut the locus to a random insert length (from a normal distribution).
     insert_len = 0
     while insert_len < read_len or insert_len > len(locus[1]):
@@ -158,7 +158,7 @@ def process_sample(*args):
 
         # select random loci from the list
         locus = random.choice(loci)
-        simulate_read_pair(locus, opts.rlen, opts.mean, opts.stdev, err_probs, reads1_f, reads2_f)
+        simulate_read_pair(locus, opts.rlen, opts.mean, opts.stdev, err_probs, reads1_f, reads2_f, i)
 
 #
 # Main.
