@@ -132,7 +132,7 @@ def simulate_read_pair(locus, read_len, ins_mean, ins_stdev, err_probs, reads1_f
 def process_sample(*args):
     if len(args) == 1:
         args = args[0]
-    sample, opts = args
+    sample, opts, err_probs = args
 
     print('Sample \'{}\'...'.format(sample))
     sys.stdout.flush()
@@ -163,7 +163,7 @@ def process_sample(*args):
 #
 # Main.
 #
-if __name__ == '__main__':
+def main():
 
     # Parse command line options.
     p = optparse.OptionParser()
@@ -222,9 +222,11 @@ if __name__ == '__main__':
     print('\nSimulating reads...')
     multiprocessing.Pool(opts.nthreads).map(
         process_sample,
-        [(sample, opts) for sample in samples],
+        [(sample, opts, err_probs) for sample in samples],
         chunksize=1
         )
 
     print('Done.')
 
+if __name__ == '__main__':
+    main()
