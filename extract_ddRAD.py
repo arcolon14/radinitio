@@ -222,7 +222,7 @@ def main():
     p.add_option('-o', '--out-dir',    type='str',   dest='out_d')
     p.add_option('-c', '--coverage',   type='int',   dest='cov')
     p.add_option('-r', '--read-len',   type='int',   dest='rlen')
-    p.add_option('-e', '--enz',       type='str',   dest='enz',      help='restriction enzyme')
+    p.add_option('-e', '--enz',        type='str',   dest='enz',      help='restriction enzyme')
     p.add_option('-m', '--ins-min',    type='int',   dest='ins_min',  help='minimum insert length')
     p.add_option('-x', '--ins-max',    type='int',   dest='ins_max',  help='maximum insert length')
     p.add_option('-i', '--init-error', type='float', dest='ierr',     help='sequencing error rate at the beginning (5\') of reads')
@@ -240,6 +240,11 @@ def main():
 
     opts.loci = opts.loci.rstrip('/')
     opts.out_d = opts.out_d.rstrip('/')
+	
+    if opts.ins_min <= opts.rlen:
+        print('ERROR: Minimum insert length (-m) is smaller than read length (-r)!\n')
+        p.print_help()
+        sys.exit(1)
 	
     # Report parameters
     print(' '.join(sys.argv),
