@@ -112,9 +112,9 @@ def seq_error(seq, err_probs):
 
 #	
 # Perform actual read processing
-# add error, read length, etc
+# add error, read length, PCR duplicates, etc
 #
-def simulate_read_pair(locus, read_len, err_probs, reads1_f, reads2_f, i):
+def simulate_read_pair(locus, read_len, err_probs, pcr_dup, reads1_f, reads2_f, i):
 
     # produce read name
     insert_len = locus[2]
@@ -125,16 +125,38 @@ def simulate_read_pair(locus, read_len, err_probs, reads1_f, reads2_f, i):
     cig1 = extract_cigar(loc_cigar, 0, read_len)
     cig2 = extract_cigar(loc_cigar, (insert_len - read_len), read_len)[::-1]
     read_n = '{}:r{}:{}:cig1={}:cig2={}'.format(loc_id, i, insert_len, ''.join(cig1), ''.join(cig2))
+    read_1 = seq_error(locus[1][:read_len], err_probs)
+    read_2 = rev_comp(seq_error(locus[1][(insert_len - read_len):insert_len], err_probs))
 
     # Forward read.
     reads1_f.write('>{}/1\n'.format(read_n))
-    reads1_f.write(seq_error(locus[1][:read_len], err_probs))
+    reads1_f.write(read_1)
     reads1_f.write('\n')
 
     # Reverse read.
     reads2_f.write('>{}/2\n'.format(read_n))
-    reads2_f.write(rev_comp(seq_error(locus[1][(insert_len - read_len):insert_len], err_probs)))
+    reads2_f.write(read_2)
     reads2_f.write('\n')
+	
+	# Add PCR duplicates. 
+    duplicate = np.random.choice(['yes', 'no'], p = [pcr_dup, 1-pcr_dup])
+    if duplicate == 'yes':
+
+        # Determine number of copies.
+        copies = 0
+        while copies == 0:
+            copies = np.random.poisson(lam=1)
+		
+        for c in range(copies):
+            # Forward read duplicate.
+            reads1_f.write('>{}:PCRdup/1\n'.format(read_n))
+            reads1_f.write(read_1)
+            reads1_f.write('\n')
+
+            # Reverse read duplicate.
+            reads2_f.write('>{}:PCRdup/2\n'.format(read_n))
+            reads2_f.write(read_2)
+            reads2_f.write('\n')
 	
 #
 # restriction enzyme list
@@ -209,7 +231,7 @@ def process_sample(*args):
 
         # select random loci from the list
         locus = random.choice(dd_loci)
-        simulate_read_pair(locus, opts.rlen, err_probs, reads1_f, reads2_f, i)
+        simulate_read_pair(locus, opts.rlen, err_probs, opts.pcr_d, reads1_f, reads2_f, i)
 
 #
 # Main.
@@ -227,12 +249,13 @@ def main():
     p.add_option('-x', '--ins-max',    type='int',   dest='ins_max',  help='maximum insert length')
     p.add_option('-i', '--init-error', type='float', dest='ierr',     help='sequencing error rate at the beginning (5\') of reads')
     p.add_option('-f', '--fin-error',  type='float', dest='ferr',     help='sequencing error rate at the end (3\') of reads')
+    p.add_option('-p', '--pcr-dup-p',  type='float', dest='pcr_d',    help='PCR duplicate frequency')
     p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', default=1)
 
     p.add_option('--outpath', type='str', dest='out_d') # (For backwards compatibility.)
 
     opts, args = p.parse_args()
-    for required in ['loci', 'out_d', 'cov', 'rlen', 'enz', 'ins_min', 'ins_max', 'ierr', 'ferr']:
+    for required in ['loci', 'out_d', 'cov', 'rlen', 'enz', 'ins_min', 'ins_max', 'ierr', 'ferr', 'pcr_d']:
         if not opts.__dict__[required]:
             print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
             p.print_help()
@@ -255,6 +278,7 @@ def main():
 		'  Restriction Enzyme: {}'.format(opts.enz),
         '  Insert Size: min={}bp, max={}bp'.format(opts.ins_min, opts.ins_max),
         '  Sequencing Error: from {}% to {}%'.format(opts.ierr*100, opts.ferr*100),
+        '  PCR Duplicate Frequency: {}%'.format(opts.pcr_d*100),
         sep='\n')
 
     # Find samples.
