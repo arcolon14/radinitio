@@ -244,7 +244,7 @@ for sam_i, sam in enumerate(samples):
 
                 # Write the FASTA file.
                 fa_f.write('>t{:05d}n ref_pos={}:{}-{}\n{}\n'.format(loc_num, k, sta+1, end_rev, rev_comp(seq[sta:cut+6])))
-                fa_f.write('>t{:05d}p ref_pos={}:{}-{}\n{}\n'.format(loc_num, k, sta_fw+1, end, seq[cut+[renz[enz][1]:end]))
+                fa_f.write('>t{:05d}p ref_pos={}:{}-{}\n{}\n'.format(loc_num, k, sta_fw+1, end, seq[cut+renz[enz][1]:end]))
 
                 # Write the VCF file.
                 # VCF format is:
