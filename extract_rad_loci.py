@@ -10,6 +10,7 @@ p.add_option('-g', '--genome',     dest='geno',  help='reference genome (gzipped
 p.add_option('-v', '--master-vcf', dest='vcfd',  help='master vcf with snps for all chromosomes')
 p.add_option('-o', '--outpath',    dest='outp',  help='output directory for rad loci fasta files')
 p.add_option('-r', '--rad-vcf',    dest='fvcf',  help='output path for rad loci vcf')
+p.add_option('-e', '--enz',        dest='enz',   help='restriction enzyme (sbfI, pstI, ecoRI, etc.)')
 opts, args = p.parse_args()
 
 if not opts.geno or not opts.vcfd or not opts.outp or not opts.fvcf:
@@ -19,11 +20,18 @@ if not opts.geno or not opts.vcfd or not opts.outp or not opts.fvcf:
 if opts.outp[-1] != '/':
     opts.outp += '/'
 
-enz = 'SbfI'
+# Print usae information
+print(' '.join(sys.argv))
+
+enz = opts.enz
 renz = {}                                # dictionary that contains info for many different enzymes
-renz['SbfI']  = ['CCTGCAGG', 2, 6]       # it cuts CC|TGCAGG
-renz['PstI']  = [ 'CTGCAG' , 5, 1]       # it cuts CTGCA|G
-renz['EcoRI'] = [ 'GAATTC' , 1, 5]       # it cuts G|AATTC
+                                         # { enz1 : [sequence, for_cut, rev_cut], ... }
+                                         
+renz['sbfI']  = ['CCTGCAGG', 2, 6]       # it cuts CC|TGCAGG
+renz['pstI']  = [ 'CTGCAG' , 5, 1]       # it cuts CTGCA|G
+renz['ecoRI'] = [ 'GAATTC' , 1, 5]       # it cuts G|AATTC
+
+print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz, renz[enz][0]))
 
 #
 # global variables and contents
@@ -63,7 +71,7 @@ def rev_comp(seq):
 
 starttime = time.time()
 def elapsed():
-    return round(time.time()-starttime, 2)
+    return '{:.2f}'.format(time.time()-starttime)
 
 #
 # load the genome into GENOME dictionary
