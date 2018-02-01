@@ -2,6 +2,7 @@
 
 ### TO DO LIST:
 #   Clean Variable Names
+#   In non-SbfI enzymes, no output is made.
 
 import sys, re, gzip, time, optparse
 
