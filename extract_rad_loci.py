@@ -28,7 +28,7 @@ renz = {}                                # dictionary that contains info for man
                                          # { enz1 : [sequence, for_cut, rev_cut], ... }
                                          
 renz['sbfI']  = ['CCTGCAGG', 2, 6]       # it cuts CC|TGCAGG
-renz['pstI']  = [ 'CTGCAG' , 5, 1]       # it cuts CTGCA|G
+renz['pstI']  = [ 'CTGCAG' , 1, 5]       # it cuts CTGCA|G
 renz['ecoRI'] = [ 'GAATTC' , 1, 5]       # it cuts G|AATTC
 
 print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz, renz[enz][0]))
