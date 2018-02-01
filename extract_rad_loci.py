@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 
+### TO DO LIST:
+#   Clean Variable Names
+
 import sys, re, gzip, time, optparse
 
 #
@@ -251,8 +254,7 @@ for sam_i, sam in enumerate(samples):
             if sam_i == 0:
 
                 # Write the FASTA file.
-                ### TO DO: fix hardcoded indexes in these two lines. Clean variable names. ###
-                fa_f.write('>t{:05d}n ref_pos={}:{}-{}\n{}\n'.format(loc_num, k, sta+1, end_rev, rev_comp(seq[sta:cut+6])))
+                fa_f.write('>t{:05d}n ref_pos={}:{}-{}\n{}\n'.format(loc_num, k, sta+1, end_rev, rev_comp(seq[sta:cut+renz[enz][2]])))
                 fa_f.write('>t{:05d}p ref_pos={}:{}-{}\n{}\n'.format(loc_num, k, sta_fw+1, end, seq[cut+renz[enz][1]:end]))
 
                 # Write the VCF file.
