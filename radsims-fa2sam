@@ -13,11 +13,15 @@ def get_loc_positions(loci_fa_f):
         loc_positions[id] = (m.group(1), int(m.group(2)), int(m.group(3)))
     return loc_positions
 
-def print_sam_header(ordered_chrs, chr_sizes, sample_name):
+def get_sample_name(reads_fa_path):
+    return re.search(r'^\w+', os.path.basename(reads_fa_path)).group(0)
+
+def print_sam_header(ordered_chrs, chr_sizes, sample_names):
     print('@HD\tVN:1.5')
     for chr in ordered_chrs:
         print('@SQ\tSN:{}\tLN:{}'.format(chr, chr_sizes[chr]))
-    print('@RG\tID:{s}\tSM:{s}'.format(s=sample_name))
+    for sample in sample_names:
+        print('@RG\tID:{s}\tSM:{s}'.format(s=sample))
 
 def cigar_local_to_global(cigar, loc_pos, reverse):
     assert isinstance(cigar, list)
@@ -57,15 +61,11 @@ def rev_comp(seq):
     return ''.join(rev)
 
 def process_reads_file(reads_fa_path, loc_positions, ordered_chrs, chr_sizes):
-
-    sample_name = re.search(r'^\w+', os.path.basename(reads_fa_path)).group(0)
-
-    # Print the header.
-    print_sam_header(ordered_chrs, chr_sizes, sample_name)
+    sample_name = get_sample_name(reads_fa_path)
 
     # Print the records.
     name = None
-    for l in gzip.open(reads_fa_path, 'rt'):
+    for l in (gzip.open(reads_fa_path, 'rt') if re.search(r'\.gz$', reads_fa_path) else open(reads_fa_path)):
         if l[0] == '>':
             name = l[1:-1]
             assert name[-2:] in ('/1', '/2')
@@ -108,29 +108,32 @@ def process_reads_file(reads_fa_path, loc_positions, ordered_chrs, chr_sizes):
             sample=sample_name
             ))
 
-if __name__ == '__main__':
-
+def main():
     # Parse options.
     p = optparse.OptionParser(
-        usage='\n  {} --loci-fa PATH --reads-fa PATH [--fai PATH] | samtools view -b > BAM_PATH'
+        usage='\n  {} --ref-loci-fa PATH [--fai PATH] READS_FA [...] | samtools view -b > BAM_PATH'
         .format(os.path.basename(sys.argv[0])))
-    p.add_option('--loci-fa', type='str', dest='loci_fa_path')
-    p.add_option('--reads-fa', type='str', dest='reads_fa_path')
+    p.add_option('--ref-loci-fa', type='str', dest='loci_fa_path')
     p.add_option('--fai', type='str', dest='genome_fai_path')
 
+    if len(sys.argv) == 1:
+        sys.argv.append('-h')
     opts, args = p.parse_args()
-    for required in 'loci_fa_path reads_fa_path'.split():
+    for required in 'loci_fa_path'.split():
         if not opts.__dict__[required]:
             print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
             p.print_help()
             sys.exit(1)
 
-    loc_positions = get_loc_positions(gzip.open(opts.loci_fa_path, 'rt'))
+    print('Reading reference loci...', file=sys.stderr)
+    loc_positions = get_loc_positions(
+        gzip.open(opts.loci_fa_path, 'rt') if re.search(r'\.gz$', opts.loci_fa_path) else open(opts.loci_fa_path))
 
     ordered_chrs = []
     chr_sizes = {}
     if opts.genome_fai_path:
         # Get the list of chromosomes (if --fai was given).
+        print('Reading chromosome order & lengths from the FAI...', file=sys.stderr)
         for l in open(opts.genome_fai_path):
             fields = l.split()
             assert len(fields) == 5
@@ -144,5 +147,15 @@ if __name__ == '__main__':
         for loc_id in loc_positions:
             loc_positions[loc_id] = (loc_id, 1, chr_sizes[loc_id])
 
+    sample_names = [get_sample_name(reads_fa) for reads_fa in args] 
+
+    # Print the header.
+    print_sam_header(ordered_chrs, chr_sizes, sample_names)
+
     # Process the reads.
-    process_reads_file(opts.reads_fa_path, loc_positions, ordered_chrs, chr_sizes)
+    for reads_fa in args:
+        print('Processing reads file \'{}\'...'.format(reads_fa), file=sys.stderr)
+        process_reads_file(reads_fa, loc_positions, ordered_chrs, chr_sizes)
+
+if __name__ == '__main__':
+    main()
