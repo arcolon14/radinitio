@@ -65,48 +65,50 @@ def process_reads_file(reads_fa_path, loc_positions, ordered_chrs, chr_sizes):
 
     # Print the records.
     name = None
-    for l in (gzip.open(reads_fa_path, 'rt') if re.search(r'\.gz$', reads_fa_path) else open(reads_fa_path)):
-        if l[0] == '>':
-            name = l[1:-1]
-            assert name[-2:] in ('/1', '/2')
-            continue
+    with (gzip.open(reads_fa_path, 'rt') if re.search(r'\.gz$', reads_fa_path) else open(reads_fa_path)
+            ) as fa_f:
+        for l in fa_f:
+            if l[0] == '>':
+                name = l[1:-1]
+                assert name[-2:] in ('/1', '/2')
+                continue
 
-        assert l[0] in 'ACGT'
+            assert l[0] in 'ACGT'
 
-        # Parse the reads's header.
-        loc_id = name[:name.index(':')]
-        read1 = name[-1] == '1'
-        if read1:
-            cigar = re.search(r'cig1=(\w+)', name).group(1)
-        else:
-            cigar = re.search(r'cig2=(\w+)', name).group(1)
-        cigar = re.findall(r'\d+[A-Z]', cigar)
+            # Parse the reads's header.
+            loc_id = name[:name.index(':')]
+            read1 = name[-1] == '1'
+            if read1:
+                cigar = re.search(r'cig1=(\w+)', name).group(1)
+            else:
+                cigar = re.search(r'cig2=(\w+)', name).group(1)
+            cigar = re.findall(r'\d+[A-Z]', cigar)
 
-        # Get the global/SAM position and CIGAR.
-        loc_pos = loc_positions[loc_id]
-        if loc_pos[0] == loc_id:
-            # SAM targets are the RAD loci.
-            reverse = not read1
-        else:
-            # SAM targets are actual chromosomes.
-            reverse = (not read1 and loc_id[-1] == 'p') or (read1 and loc_id[-1] == 'n')
-        aln = cigar_local_to_global(cigar, loc_pos, reverse)
+            # Get the global/SAM position and CIGAR.
+            loc_pos = loc_positions[loc_id]
+            if loc_pos[0] == loc_id:
+                # SAM targets are the RAD loci.
+                reverse = not read1
+            else:
+                # SAM targets are actual chromosomes.
+                reverse = (not read1 and loc_id[-1] == 'p') or (read1 and loc_id[-1] == 'n')
+            aln = cigar_local_to_global(cigar, loc_pos, reverse)
 
-        # Get the SAM flag.
-        flag = 0x1 + 0x2 + (0x40 if read1 else 0x80)
-        if reverse:
-            flag += 0x10
+            # Get the SAM flag.
+            flag = 0x1 + 0x2 + (0x40 if read1 else 0x80)
+            if reverse:
+                flag += 0x10
 
-        name = name[:-2]
-        print('{name}\t{flag}\t{chr}\t{pos}\t255\t{cig}\t*\t0\t0\t{seq}\t*\tRG:Z:{sample}'.format(
-            name=name,
-            flag=flag,
-            chr=aln[0],
-            pos=aln[1],
-            cig=''.join(aln[2]),
-            seq=rev_comp(l[:-1]) if reverse else l[:-1],
-            sample=sample_name
-            ))
+            name = name[:-2]
+            print('{name}\t{flag}\t{chr}\t{pos}\t255\t{cig}\t*\t0\t0\t{seq}\t*\tRG:Z:{sample}'.format(
+                name=name,
+                flag=flag,
+                chr=aln[0],
+                pos=aln[1],
+                cig=''.join(aln[2]),
+                seq=rev_comp(l[:-1]) if reverse else l[:-1],
+                sample=sample_name
+                ))
 
 def main():
     # Parse options.
@@ -126,8 +128,9 @@ def main():
             sys.exit(1)
 
     print('Reading reference loci...', file=sys.stderr)
-    loc_positions = get_loc_positions(
-        gzip.open(opts.loci_fa_path, 'rt') if re.search(r'\.gz$', opts.loci_fa_path) else open(opts.loci_fa_path))
+    with (gzip.open(opts.loci_fa_path, 'rt') if re.search(r'\.gz$', opts.loci_fa_path) else open(opts.loci_fa_path)
+            ) as ref_loci_fa_f:
+        loc_positions = get_loc_positions(ref_loci_fa_f)
 
     ordered_chrs = []
     chr_sizes = {}
