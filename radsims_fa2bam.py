@@ -58,7 +58,7 @@ def rev_comp(seq):
 
 def process_reads_file(reads_fa_path, loc_positions, ordered_chrs, chr_sizes):
 
-    sample_name = re.search('^\w+', os.path.basename(reads_fa_path)).group(0)
+    sample_name = re.search(r'^\w+', os.path.basename(reads_fa_path)).group(0)
 
     # Print the header.
     print_sam_header(ordered_chrs, chr_sizes, sample_name)
@@ -77,10 +77,10 @@ def process_reads_file(reads_fa_path, loc_positions, ordered_chrs, chr_sizes):
         loc_id = name[:name.index(':')]
         read1 = name[-1] == '1'
         if read1:
-            cigar = re.search('cig1=(\w+)', name).group(1)
+            cigar = re.search(r'cig1=(\w+)', name).group(1)
         else:
-            cigar = re.search('cig2=(\w+)', name).group(1)
-        cigar = re.findall('\d+[A-Z]', cigar)
+            cigar = re.search(r'cig2=(\w+)', name).group(1)
+        cigar = re.findall(r'\d+[A-Z]', cigar)
 
         # Get the global/SAM position and CIGAR.
         loc_pos = loc_positions[loc_id]
