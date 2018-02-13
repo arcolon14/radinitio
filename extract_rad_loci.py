@@ -220,10 +220,10 @@ for sam_i, sam in enumerate(samples):
                 continue
 
             # only process if there is enough sequence on both sides and not overlapping with other cuts
-            if cut <= (1000 - renz[enz][2]) or cut + (1000 + renz[enz][1]) >= len(seq):
+            if cut + renz[enz][2] <= 1000 or cut + renz[enz][1] + 1000 >= len(seq):
                 continue
-            elif (cuts_i > 0 and cut - cuts[cuts_i-1] < 1000) \
-                    or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cut < 1000):
+            elif (cuts_i > 0 and cut - cuts[cuts_i-1] < 2 * 1000 - (renz[enz][2] - renz[enz][1])) \
+                    or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cut < 2 * 1000 - (renz[enz][2] - renz[enz][1])):
                 continue
 
             # identify locus boundaries
