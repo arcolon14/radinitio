@@ -30,7 +30,7 @@ print(' '.join(sys.argv))
 enz = opts.enz
 renz = {}                                # dictionary that contains info for many different enzymes
                                          # { enz1 : [sequence, for_cut, rev_cut], ... }
-                                         
+
 renz['sbfI']  = ['CCTGCAGG', 2, 6]       # it cuts CC|TGCAGG
 renz['pstI']  = [ 'CTGCAG' , 1, 5]       # it cuts CTGCA|G
 renz['ecoRI'] = [ 'GAATTC' , 1, 5]       # it cuts G|AATTC
@@ -222,7 +222,8 @@ for sam_i, sam in enumerate(samples):
             # only process if there is enough sequence on both sides and not overlapping with other cuts
             if cut <= (1000 - renz[enz][2]) or cut + (1000 + renz[enz][1]) >= len(seq):
                 continue
-            elif (cuts_i > 0 and cut - cuts[cuts_i-1] < 1000) or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cut < 1000):
+            elif (cuts_i > 0 and cut - cuts[cuts_i-1] < 1000) \
+                    or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cut < 1000):
                 continue
 
             # identify locus boundaries
@@ -279,7 +280,7 @@ for sam_i, sam in enumerate(samples):
                                 assert allele == '1'
                                 cutsite_gts[i] = '1'
                     cutsite_gts = ''.join(cutsite_gts)
-                
+
                 if cutsite_gts == '1' * (len(samples) * 2):
                     # The cutsite doesn't exist in any of our individuals.
                     inexistent_cuts[k].add(cut)
@@ -454,7 +455,7 @@ for sam_i, sam in enumerate(samples):
                 cig_r = []                      # cigar for reverse locus
                 cnt = 0
                 split = False                   # check if cigar has been split
-                discard = False                 # check if locus needs to be discarded 
+                discard = False                 # check if locus needs to be discarded
                 for cig in cigar:
                     size = int(cig[:-1])
                     type = cig[-1]
@@ -466,7 +467,7 @@ for sam_i, sam in enumerate(samples):
                         cig_r.append(cig)
                     # if after the split (cutsite)
                     elif cnt > cut_i:
-                        # check the integrity of the cutsite 
+                        # check the integrity of the cutsite
                         if split == False:
                             if cnt < (cut_i + 1 + 7):
                                 # if the operation does not cover the whole cutsite
