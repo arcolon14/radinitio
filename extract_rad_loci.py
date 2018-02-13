@@ -93,7 +93,7 @@ for line in gzip.open(opts.geno, 'rt'):
             if head != None:
                 GENOME[head] = ''.join(seq)
 
-            regex = re.match('>(\S+)', line)
+            regex = re.match(r'>(\S+)', line)
             #this creates a key for the dict using just the group number and not the whole fasta header
             head = regex.group(1)
             seq = []
