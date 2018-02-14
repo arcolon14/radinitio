@@ -260,40 +260,37 @@ for sam_i, sam in enumerate(samples):
             #             >>>         TGCAGG ACGT ... ACGT
             #         ACGT ... ACGT CCTGCA            <<<
 
-            cutsite_first = cut                              #1
-            cutsite_last = cutsite_first + len(enz.cutsite)  #2
+            cutsite_first = cut                                 #1
+            cutsite_last = cutsite_first + len(enz.cutsite) -1  #2
 
-            forward_first = cutsite_first + cut_offset1      #3
-            forward_last = forward_first + 1000              #4
+            forward_first = cutsite_first + cut_offset1         #3
+            forward_last = forward_first + 1000 - 1             #4
 
-            reverse_last = cutsite_first + cut_offset2       #5
-            reverse_first = reverse_last - 1000              #6
-
-            overall_first = reverse_first
-            overall_last = forward_last
+            reverse_last = cutsite_first + cut_offset2 - 1      #5
+            reverse_first = reverse_last - 1000                 #6
 
             len_cutsite = len(enz.cutsite)
             cut_overlap = cut_offset2 - cut_offset1
 
             # only process if there is enough sequence on both sides and not overlapping with other cuts
-            if reverse_last <= 1000 or forward_last >= len(seq):
+            if reverse_last + 1 <= 1000 or forward_last + 1 >= len(seq):
                 continue
             elif (cuts_i > 0 and cutsite_first - cuts[cuts_i-1] < 2 * 1000 - cut_overlap) \
                     or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cutsite_first < 2 * 1000 - cut_overlap):
                 continue
 
             # skip loci if the reference contains Ns
-            if 'N' in seq[ overall_first : overall_last ]:
+            if 'N' in seq[ reverse_first : forward_last + 1 ]:
                 continue
 
             # remove SNPs from previous loci from list
-            while len(curr_snps) > 0 and curr_snps[0][0] < overall_first:
+            while len(curr_snps) > 0 and curr_snps[0][0] < reverse_first:
                 curr_snps = curr_snps[1:]
 
             # go over new snps
-            while csnps_index < len(variants) and variants[csnps_index][0] < overall_first:
+            while csnps_index < len(variants) and variants[csnps_index][0] < reverse_first:
                 csnps_index += 1
-            while csnps_index < len(variants) and variants[csnps_index][0] < overall_last:
+            while csnps_index < len(variants) and variants[csnps_index][0] < forward_last + 1:
                 curr_snps.append(variants[csnps_index])
                 csnps_index += 1
 
@@ -306,17 +303,17 @@ for sam_i, sam in enumerate(samples):
                 fa_f.write('>t{:05d}n ref_pos={}:{}-{}\n{}\n'.format(
                     loc_num,
                     k,
-                    reverse_first+1,
-                    reverse_last+1,
-                    rev_comp(seq[ reverse_first : reverse_last ])
+                    reverse_first + 1,
+                    reverse_last,
+                    rev_comp(seq[ reverse_first : reverse_last + 1 ])
                     ))
 
                 fa_f.write('>t{:05d}p ref_pos={}:{}-{}\n{}\n'.format(
                     loc_num,
                     k,
-                    forward_first+1,
-                    forward_last+1,
-                    seq[ forward_first : forward_last ]
+                    forward_first + 1,
+                    forward_last,
+                    seq[ forward_first : forward_last + 1 ]
                     ))
 
                 # Write the VCF file.
@@ -327,7 +324,7 @@ for sam_i, sam in enumerate(samples):
                 cutsite_gts = None
                 cutsite_variants = []
                 for snp in curr_snps:
-                    if snp[0] >= cutsite_first and snp[0] < cutsite_last:
+                    if snp[0] >= cutsite_first and snp[0] < cutsite_last + 1:
                         cutsite_variants.append(snp)
                     elif snp[0] < cutsite_first and snp[0] + len(snp[1]) > cutsite_first:
                         # deletion upstream of the cutsite
@@ -351,9 +348,9 @@ for sam_i, sam in enumerate(samples):
                     # Write a <DEL> variant.
                     vout.write('t{loc:05d}n\t1\t.\t{ref}\t<DEL>\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
                         loc = loc_num,
-                        ref = seq[reverse_last - 1],
+                        ref = seq[reverse_last],
                         chr = k,
-                        pos = reverse_last # (This is actually the position of the locus.)
+                        pos = reverse_last + 1    # (This is actually the position of the locus.)
                         ))
                     for i, gt in enumerate(cutsite_gts):
                         if i % 2 == 0:
@@ -387,7 +384,7 @@ for sam_i, sam in enumerate(samples):
 
                     vout.write('t{loc:05d}n\t{col}\t.\t{ref}\t{alt}\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
                         loc = loc_num,
-                        col = reverse_last - 1 - pos + 1,
+                        col = reverse_last - pos + 1,
                         ref = ref,
                         alt = alt,
                         chr = k,
@@ -422,7 +419,7 @@ for sam_i, sam in enumerate(samples):
                     vout.write('\n')
 
                 for snp in curr_snps:
-                    if snp[0] < cutsite_last:
+                    if snp[0] < cutsite_last + 1:
                         continue
 
                     vout.write('t{loc:05d}p\t{col}\t.\t{ref}\t{alt}\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
@@ -453,7 +450,7 @@ for sam_i, sam in enumerate(samples):
             for allele in [0, 1]:
 
                 # create copy of the locus
-                copy = list(seq[ overall_first : overall_last ])
+                copy = list(seq[ reverse_first : forward_last + 1 ])
                 cut_shift = 0             # cutsite position shift after indels
 
                 ref_l = len(copy)         # length of reference sequence (for CIGAR purposes)
@@ -462,7 +459,7 @@ for sam_i, sam in enumerate(samples):
 
                 for s_i, snp in enumerate(curr_snps):
                     geno = int(snp[3][ (sam_i * 2) + allele ])
-                    pos = snp[0] - overall_first
+                    pos = snp[0] - reverse_first
                     ref = snp[1]
                     alt = snp[2]
                     if geno == 1:
