@@ -126,7 +126,7 @@ for line in gzip.open(opts.geno, 'rt'):
             seq = []
 
         elif row[1] == 's':
-            # stop once you reach the scaffolds, the last sequences in the genome file 
+            # stop once you reach the scaffolds, the last sequences in the genome file
             break
 
     elif row[0] != '>':
@@ -246,32 +246,32 @@ for sam_i, sam in enumerate(samples):
         for cuts_i, cut in enumerate(cuts):
             if cut in inexistent_cuts[k]:
                 continue
-            
+
             #
             # Define locus boundary variables
             #
 
             # This is how the variables go
-            
+
             #         6             1 3  5 2             4
             # ...ACGT ACGT ... ACGT CCTGCAGG ACGT ... ACGT ACGT...
-            # 
+            #
             # Results in
             #             >>>         TGCAGG ACGT ... ACGT
             #         ACGT ... ACGT CCTGCA            <<<
-                
+
             cutsite_first = cut                              #1
             cutsite_last = cutsite_first + len(enz.cutsite)  #2
-            
+
             forward_first = cutsite_first + cut_offset1      #3
             forward_last = forward_first + 1000              #4
-            
+
             reverse_last = cutsite_first + cut_offset2       #5
             reverse_first = reverse_last - 1000              #6
 
             overall_first = reverse_first
             overall_last = forward_last
-            
+
             len_cutsite = len(enz.cutsite)
             cut_overlap = cut_offset2 - cut_offset1
 
@@ -361,7 +361,7 @@ for sam_i, sam in enumerate(samples):
                     vout.write('\n')
 
                 for snp in curr_snps[::-1]:
-                    if snp[0] >= cutsite_first or snp[0] + len(snp[1]) > cutsite_first:
+                    if snp[0] >= cutsite_first or snp[0] + len(snp[1]) - 1 >= cutsite_first:
                         # This variant is in the positive locus or affects the cutsite; skip it.
                         continue
 
@@ -387,7 +387,7 @@ for sam_i, sam in enumerate(samples):
 
                     vout.write('t{loc:05d}n\t{col}\t.\t{ref}\t{alt}\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
                         loc = loc_num,
-                        col = reverse_last - 1 - pos + (cut_offset1 - 1),
+                        col = reverse_last - 1 - pos + 1,
                         ref = ref,
                         alt = alt,
                         chr = k,
