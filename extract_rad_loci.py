@@ -454,7 +454,7 @@ for sam_i, sam in enumerate(samples):
 
                 # create copy of the locus
                 copy = list(seq[ overall_first : overall_last ])
-                cut_j = cut_i             # cutsite position after indels
+                cut_shift = 0             # cutsite position shift after indels
 
                 ref_l = len(copy)         # length of reference sequence (for CIGAR purposes)
                 mat_l = 0                 # last match position (for CIGAR purposes)
@@ -476,7 +476,7 @@ for sam_i, sam in enumerate(samples):
                         elif len(ref) > 1:
                             # deletion
                             if pos < cut_i:
-                                cut_j -= (len(ref) - 1)
+                                cut_shift -= len(ref) - 1
                             for r in range(len(ref) - 1):
                                 d_i = pos + r + 1
                                 if d_i < ref_l:
@@ -492,7 +492,7 @@ for sam_i, sam in enumerate(samples):
                             # insertion
                             copy[pos] = alt
                             if pos < cut_i:
-                                cut_j += (len(alt) - 1)
+                                cut_shift += len(alt) - 1
 
                             # For CIGAR
                             ind_l = len(alt) - 1
@@ -506,7 +506,7 @@ for sam_i, sam in enumerate(samples):
 
                 # remove allele if it has mutations in the cut site
                 new = ''.join(copy)
-                seq_cutsite = new[ cut_j : (cut_j + len_cutsite) ]
+                seq_cutsite = new[ cut_i + cut_shift : cut_i + cut_shift + len_cutsite ]
                 if seq_cutsite != enz.cutsite:
                     continue
 
@@ -555,8 +555,8 @@ for sam_i, sam in enumerate(samples):
                     continue
 
                 # split into forward and reverse locus
-                f_locus = new[ (cut_j + cut_offset1) : ]
-                r_locus = rev_comp(new[ : (cut_j + cut_offset2) ])
+                f_locus = new[ cut_i + cut_shift + cut_offset1 : ]
+                r_locus = rev_comp(new[ : cut_i + cut_shift + cut_offset2 ])
 
                 # print RAD loci with changed SNPs - forward locus
                 out.write('>t{:05d}p:{}:a{:d} cig={}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_f)))
