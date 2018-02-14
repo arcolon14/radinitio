@@ -54,8 +54,13 @@ known_enzymes = dict([ (e.name, e) for e in known_enzymes ])
     # enz.remainder = enzyme_remainder
 enz = known_enzymes[opts.enz]
 
+cut_offset1 = (len(enz.cutsite) - len(enz.remainder))
+cut_offset2 = len(enz.remainder)
 
-print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz.name, enz.cutsite))
+pattern = '{}|{}'.format(
+    enz.cutsite[:cut_offset1],
+    enz.cutsite[cut_offset1:])
+print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz.name, pattern))
 
 
 #
@@ -65,7 +70,7 @@ print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz.name, e
 GENOME = {}     # will contain sequences for all chromosomes
                 # { groupI : ATCGCAGGACTTACG... }
 
-CUTS = {}       # will contain the positions of all the cut sites in all chromosomes - from the finditer search of renz
+CUTS = {}       # will contain the positions of all the cut sites in all chromosomes - from the finditer search of enz.cutsite
                 # { groupI : [ pos1, pos2, pos3, ... ] }
 
 SNPS = {}       # will contain the SNPs of all chromosomes as (pos, A/T, genotypes) - from the simulated VCF
@@ -110,7 +115,8 @@ head = None
 for line in gzip.open(opts.geno, 'rt'):
     row = line.strip('\n')
     if row[0] == '>':
-        if row[1] not in ('M', 's'):        #this removes both MT dna and scaffolds
+        # this removes both MT dna and scaffolds
+        if row[1] not in ('M', 's'):
             if head != None:
                 GENOME[head] = ''.join(seq)
 
@@ -120,7 +126,8 @@ for line in gzip.open(opts.geno, 'rt'):
             seq = []
 
         elif row[1] == 's':
-            break                           #stop once you reach the scaffolds, the last sequences in the genome file
+            # stop once you reach the scaffolds, the last sequences in the genome file 
+            break
 
     elif row[0] != '>':
         seq.append(row)
@@ -141,7 +148,7 @@ for k in sorted(GENOME.keys()):
 
     print(elapsed(), '- For chromosome', k)
     cuts = []
-    for match in re.finditer(renz[enz][0], GENOME[k]):
+    for match in re.finditer(enz.cutsite, GENOME[k]):
         cuts.append(match.start())
     CUTS[k] = cuts
 
@@ -190,12 +197,12 @@ for line in gzip.open(opts.vcfd, 'rt'):
     pos = int(line[t+1:line.index('\t', t+1)]) - 1
 
     # Only process the SNP if it is within 1000bp of a cutsite.
-    while curr_cut_i != len(chrom_cuts) and pos > chrom_cuts[curr_cut_i] + (1000 + renz[enz][1]):
+    while curr_cut_i != len(chrom_cuts) and pos > chrom_cuts[curr_cut_i] + (1000 + cut_offset1):
         curr_cut_i += 1
     if curr_cut_i == len(chrom_cuts):
         # All remaining records for this chromosome are past the last locus.
         continue
-    if pos < chrom_cuts[curr_cut_i] - (1000 - renz[enz][2]):
+    if pos < chrom_cuts[curr_cut_i] - (1000 - cut_offset2):
         # The next locus is far after the record.
         continue
 
@@ -206,7 +213,7 @@ for line in gzip.open(opts.vcfd, 'rt'):
         genotypes.append(fields[i][0])
         genotypes.append(fields[i][2])
     chrom_snps.append((
-            pos,               # -1 because the positions in the master VCF are 1-based
+            pos,
         fields[3],
         fields[4],
         ''.join(genotypes)
@@ -219,7 +226,7 @@ for line in gzip.open(opts.vcfd, 'rt'):
 print(elapsed(), '- Extracting RAD loci...')
 sys.stdout.flush()
 
-cut_i = 1000 - renz[enz][2]
+cut_i = 1000 - cut_offset2
 inexistent_cuts = dict([ (k, set()) for k in CUTS.keys() ])
 for sam_i, sam in enumerate(samples):
     print(elapsed(), '- Extracting Sample:', sam_i)
@@ -233,42 +240,61 @@ for sam_i, sam in enumerate(samples):
         curr_snps = []              # list of current snps (in loci)
         csnps_index = 0             # index of the current SNP in the list
         cuts = CUTS[k]              # contains the list of cut sites for that chromosome
-        var = SNPS[k]               # contains the list of SNPs for that chromosome
+        variants = SNPS[k]          # contains the list of SNPs for that chromosome
         seq = GENOME[k]             # contains sequence for that chromosome
 
         for cuts_i, cut in enumerate(cuts):
             if cut in inexistent_cuts[k]:
                 continue
+            
+            #
+            # Define locus boundary variables
+            #
+
+            # This is how the variables go
+            
+            #         6             1 3  5 2             4
+            # ...ACGT ACGT ... ACGT CCTGCAGG ACGT ... ACGT ACGT...
+            # 
+            # Results in
+            #             >>>         TGCAGG ACGT ... ACGT
+            #         ACGT ... ACGT CCTGCA            <<<
+                
+            cutsite_first = cut                              #1
+            cutsite_last = cutsite_first + len(enz.cutsite)  #2
+            
+            forward_first = cutsite_first + cut_offset1      #3
+            forward_last = forward_first + 1000              #4
+            
+            reverse_last = cutsite_first + cut_offset2       #5
+            reverse_first = reverse_last - 1000              #6
+
+            overall_first = reverse_first
+            overall_last = forward_last
+            
+            len_cutsite = len(enz.cutsite)
+            cut_overlap = cut_offset2 - cut_offset1
 
             # only process if there is enough sequence on both sides and not overlapping with other cuts
-            if cut + renz[enz][2] <= 1000 or cut + renz[enz][1] + 1000 >= len(seq):
+            if reverse_last <= 1000 or forward_last >= len(seq):
                 continue
-            elif (cuts_i > 0 and cut - cuts[cuts_i-1] < 2 * 1000 - (renz[enz][2] - renz[enz][1])) \
-                    or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cut < 2 * 1000 - (renz[enz][2] - renz[enz][1])):
+            elif (cuts_i > 0 and cutsite_first - cuts[cuts_i-1] < 2 * 1000 - cut_overlap) \
+                    or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cutsite_first < 2 * 1000 - cut_overlap):
                 continue
-
-            # identify locus boundaries
-            renz_len = len(renz[enz][0])
-            renz_remainder = renz[enz][2]
-
-            end_rev = cut + renz_remainder # (past the) end of reverse
-            sta = end_rev - 1000 # start of the locus, start of reverse
-            sta_fw = cut + renz_len - renz_remainder
-            end = sta_fw  + 1000 # (past the) end of the locus, end of forward
 
             # skip loci if the reference contains Ns
-            if 'N' in seq[sta:end]:
+            if 'N' in seq[ overall_first : overall_last ]:
                 continue
 
             # remove SNPs from previous loci from list
-            while len(curr_snps) > 0 and curr_snps[0][0] < sta:
+            while len(curr_snps) > 0 and curr_snps[0][0] < overall_first:
                 curr_snps = curr_snps[1:]
 
             # go over new snps
-            while csnps_index < len(var) and var[csnps_index][0] < sta:
+            while csnps_index < len(variants) and variants[csnps_index][0] < overall_first:
                 csnps_index += 1
-            while csnps_index < len(var) and var[csnps_index][0] < end:
-                curr_snps.append(var[csnps_index])
+            while csnps_index < len(variants) and variants[csnps_index][0] < overall_last:
+                curr_snps.append(variants[csnps_index])
                 csnps_index += 1
 
             #
@@ -277,8 +303,21 @@ for sam_i, sam in enumerate(samples):
             if sam_i == 0:
 
                 # Write the FASTA file.
-                fa_f.write('>t{:05d}n ref_pos={}:{}-{}\n{}\n'.format(loc_num, k, sta+1, end_rev, rev_comp(seq[sta:cut+renz[enz][2]])))
-                fa_f.write('>t{:05d}p ref_pos={}:{}-{}\n{}\n'.format(loc_num, k, sta_fw+1, end, seq[cut+renz[enz][1]:end]))
+                fa_f.write('>t{:05d}n ref_pos={}:{}-{}\n{}\n'.format(
+                    loc_num,
+                    k,
+                    reverse_first+1,
+                    reverse_last,
+                    rev_comp(seq[ reverse_first : reverse_last ])
+                    ))
+
+                fa_f.write('>t{:05d}p ref_pos={}:{}-{}\n{}\n'.format(
+                    loc_num,
+                    k,
+                    forward_first+1,
+                    forward_last,
+                    seq[ forward_first : forward_last ]
+                    ))
 
                 # Write the VCF file.
                 # VCF format is:
@@ -287,12 +326,12 @@ for sam_i, sam in enumerate(samples):
                 # Find variants that modify the cutsite, if any.
                 cutsite_gts = None
                 cutsite_variants = []
-                for s in curr_snps:
-                    if s[0] >= cut and s[0] < cut + len(renz[enz][0]):
-                        cutsite_variants.append(s)
-                    elif s[0] < cut and s[0] + len(s[1]) > cut:
+                for snp in curr_snps:
+                    if snp[0] >= cutsite_first and snp[0] < cutsite_last:
+                        cutsite_variants.append(snp)
+                    elif snp[0] < cutsite_first and snp[0] + len(snp[1]) > cutsite_first:
                         # deletion upstream of the cutsite
-                        cutsite_variants.append(s)
+                        cutsite_variants.append(snp)
                 if cutsite_variants:
                     cutsite_gts = ['0' for i in range(len(cutsite_variants[0][3]))]
                     for v in cutsite_variants:
@@ -304,7 +343,7 @@ for sam_i, sam in enumerate(samples):
 
                 if cutsite_gts == '1' * (len(samples) * 2):
                     # The cutsite doesn't exist in any of our individuals.
-                    inexistent_cuts[k].add(cut)
+                    inexistent_cuts[k].add(cutsite_first)
                     continue
 
                 # Negative-strand locus.
@@ -312,9 +351,9 @@ for sam_i, sam in enumerate(samples):
                     # Write a <DEL> variant.
                     vout.write('t{loc:05d}n\t1\t.\t{ref}\t<DEL>\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
                         loc = loc_num,
-                        ref = seq[cut + 5],
+                        ref = seq[reverse_last - 1],
                         chr = k,
-                        pos = cut + 5 + 1 # (This is actually the position of the locus.)
+                        pos = reverse_last # (This is actually the position of the locus.)
                         ))
                     for i, gt in enumerate(cutsite_gts):
                         if i % 2 == 0:
@@ -322,7 +361,7 @@ for sam_i, sam in enumerate(samples):
                     vout.write('\n')
 
                 for snp in curr_snps[::-1]:
-                    if snp[0] >= cut or snp[0] + len(snp[1]) > cut:
+                    if snp[0] >= cutsite_first or snp[0] + len(snp[1]) > cutsite_first:
                         # This variant is in the positive locus or affects the cutsite; skip it.
                         continue
 
@@ -348,7 +387,7 @@ for sam_i, sam in enumerate(samples):
 
                     vout.write('t{loc:05d}n\t{col}\t.\t{ref}\t{alt}\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
                         loc = loc_num,
-                        col = cut + (renz[enz][2] - 1) - pos + (renz[enz][1] - 1),
+                        col = reverse_last - 1 - pos + (cut_offset1 - 1),
                         ref = ref,
                         alt = alt,
                         chr = k,
@@ -373,9 +412,9 @@ for sam_i, sam in enumerate(samples):
                 if cutsite_gts:
                     vout.write('t{loc:05d}p\t1\t.\t{ref}\t<DEL>\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
                         loc = loc_num,
-                        ref = seq[cut + 2],
+                        ref = seq[forward_first],
                         chr = k,
-                        pos = cut + 2 + 1
+                        pos = forward_first + 1
                         ))
                     for i, gt in enumerate(cutsite_gts):
                         if i % 2 == 0:
@@ -383,12 +422,12 @@ for sam_i, sam in enumerate(samples):
                     vout.write('\n')
 
                 for snp in curr_snps:
-                    if snp[0] < cut + len(renz[enz][0]):
+                    if snp[0] < cutsite_last:
                         continue
 
                     vout.write('t{loc:05d}p\t{col}\t.\t{ref}\t{alt}\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
                         loc = loc_num,
-                        col = snp[0] - (cut + renz[enz][1]) + 1,
+                        col = snp[0] - forward_first + 1,
                         ref = snp[1],
                         alt = (snp[2] + ',*') if cutsite_gts else snp[2],
                         chr = k,
@@ -414,7 +453,7 @@ for sam_i, sam in enumerate(samples):
             for allele in [0, 1]:
 
                 # create copy of the locus
-                copy = list(seq[sta:end])
+                copy = list(seq[ overall_first : overall_last ])
                 cut_j = cut_i             # cutsite position after indels
 
                 ref_l = len(copy)         # length of reference sequence (for CIGAR purposes)
@@ -423,7 +462,7 @@ for sam_i, sam in enumerate(samples):
 
                 for s_i, snp in enumerate(curr_snps):
                     geno = int(snp[3][ (sam_i * 2) + allele ])
-                    pos = snp[0] - sta
+                    pos = snp[0] - overall_first
                     ref = snp[1]
                     alt = snp[2]
                     if geno == 1:
@@ -467,8 +506,8 @@ for sam_i, sam in enumerate(samples):
 
                 # remove allele if it has mutations in the cut site
                 new = ''.join(copy)
-                cutsite = new[cut_j:cut_j+8]
-                if cutsite != renz[enz][0]:
+                seq_cutsite = new[ cut_j : (cut_j + len_cutsite) ]
+                if seq_cutsite != enz.cutsite:
                     continue
 
                 # check CIGAR operations at the cutsite and create CIGAR for forward and reverse locus
@@ -494,13 +533,19 @@ for sam_i, sam in enumerate(samples):
                                 # if the operation does not cover the whole cutsite
                                 discard = True
                                 break
+
                             if cig_operation != 'M':
                                 # if the operation is not a match
                                 discard = True
                                 break
+
                             # if cutsite is intact, split CIGAR
-                            cig_f.append('{:d}{}'.format(((cnt - cut_i) - renz[enz][1]), cig_operation))
-                            cig_r.append('{:d}{}'.format((size - (cnt - cut_i) + renz[enz][2]), cig_operation))
+                            cig_f.append('{:d}{}'.format(
+                                ((cnt - cut_i) - cut_offset1),
+                                cig_operation))
+                            cig_r.append('{:d}{}'.format(
+                                (size - (cnt - cut_i) + cut_offset2),
+                                cig_operation))
                             split = True
                         # add the other matches into the forward cigar
                         elif split == True:
@@ -510,8 +555,8 @@ for sam_i, sam in enumerate(samples):
                     continue
 
                 # split into forward and reverse locus
-                f_locus = new[(cut_j+renz[enz][1]):]
-                r_locus = rev_comp(new[:(cut_j+renz[enz][2])])
+                f_locus = new[ (cut_j + cut_offset1) : ]
+                r_locus = rev_comp(new[ : (cut_j + cut_offset2) ])
 
                 # print RAD loci with changed SNPs - forward locus
                 out.write('>t{:05d}p:{}:a{:d} cig={}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_f)))
