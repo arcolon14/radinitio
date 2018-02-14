@@ -27,15 +27,36 @@ if opts.outp[-1] != '/':
 # Print usae information
 print(' '.join(sys.argv))
 
-enz = opts.enz
-renz = {}                                # dictionary that contains info for many different enzymes
-                                         # { enz1 : [sequence, for_cut, rev_cut], ... }
+#
+# set the restriction enzyme class and related variables
+#
+class REnz:
+    def __init__(self, enzyme_name, enzyme_cutsite, enzyme_remainder):
+        self.name = enzyme_name
+        self.cutsite = enzyme_cutsite
+        self.remainder = enzyme_remainder
 
-renz['sbfI']  = ['CCTGCAGG', 2, 6]       # it cuts CC|TGCAGG
-renz['pstI']  = [ 'CTGCAG' , 1, 5]       # it cuts CTGCA|G
-renz['ecoRI'] = [ 'GAATTC' , 1, 5]       # it cuts G|AATTC
+# Contains sequences and remainders for all known enzymes
+    # [ (enzyme_name, enzyme_cutsite, enzyme_remainder), ... ]
+known_enzymes = [
+    REnz('sbfI',  'CCTGCAGG', 'TGCAGG'),
+    REnz('pstI',  'CTGCAG',   'TGCAG'),
+    REnz('ecoRI', 'GAATTC',   'AATTC'),
+    REnz('bamHI', 'GGATCC' ,  'GATCC')]
 
-print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz, renz[enz][0]))
+# Convert to dictionary
+    # { enzyme_name : [enzyme_cutsite, enzyme_remainder], ... }
+known_enzymes = dict([ (e.name, e) for e in known_enzymes ])
+
+# Set restriction enzyme variables
+    # enz.name = enzyme_name
+    # enz.cutsite = enzyme_cutsite
+    # enz.remainder = enzyme_remainder
+enz = known_enzymes[opts.enz]
+
+
+print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz.name, enz.cutsite))
+
 
 #
 # global variables and contents
@@ -458,9 +479,9 @@ for sam_i, sam in enumerate(samples):
                 discard = False                 # check if locus needs to be discarded
                 for cig in cigar:
                     size = int(cig[:-1])
-                    type = cig[-1]
+                    cig_operation = cig[-1]
                     # do not count size of indels
-                    if type != 'I':
+                    if cig_operation != 'I':
                         cnt += size
                     # if before the split (cutsite)
                     if cnt <= cut_i:
@@ -473,13 +494,13 @@ for sam_i, sam in enumerate(samples):
                                 # if the operation does not cover the whole cutsite
                                 discard = True
                                 break
-                            if type != 'M':
+                            if cig_operation != 'M':
                                 # if the operation is not a match
                                 discard = True
                                 break
                             # if cutsite is intact, split CIGAR
-                            cig_f.append('{:d}{}'.format(((cnt - cut_i) - renz[enz][1]), type))
-                            cig_r.append('{:d}{}'.format((size - (cnt - cut_i) + renz[enz][2]), type))
+                            cig_f.append('{:d}{}'.format(((cnt - cut_i) - renz[enz][1]), cig_operation))
+                            cig_r.append('{:d}{}'.format((size - (cnt - cut_i) + renz[enz][2]), cig_operation))
                             split = True
                         # add the other matches into the forward cigar
                         elif split == True:
