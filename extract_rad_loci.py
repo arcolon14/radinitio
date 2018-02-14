@@ -307,7 +307,7 @@ for sam_i, sam in enumerate(samples):
                     loc_num,
                     k,
                     reverse_first+1,
-                    reverse_last,
+                    reverse_last+1,
                     rev_comp(seq[ reverse_first : reverse_last ])
                     ))
 
@@ -315,7 +315,7 @@ for sam_i, sam in enumerate(samples):
                     loc_num,
                     k,
                     forward_first+1,
-                    forward_last,
+                    forward_last+1,
                     seq[ forward_first : forward_last ]
                     ))
 
