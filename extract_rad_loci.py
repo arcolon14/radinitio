@@ -32,6 +32,9 @@ class REnz:
         self.cutsite = enzyme_cutsite
         self.remainder = enzyme_remainder
 
+    def olap_len(self):
+        return 2 * len(self.remainder) - len(self.cutsite)
+
 # Contains sequences and remainders for all known enzymes
     # [ (enzyme_name, enzyme_cutsite, enzyme_remainder), ... ]
 known_enzymes = [
@@ -255,8 +258,8 @@ for sam_i, sam in enumerate(samples):
             # only process if there is enough sequence on both sides and not overlapping with other cuts
             if reverse_last + 1 <= 1000 or forward_last + 1 >= len(seq):
                 continue
-            elif (cuts_i > 0 and cutsite_first - cuts[cuts_i-1] < 2 * 1000 - ( len(enz.remainder) - (len(enz.cutsite) - len(enz.remainder)) )) \
-                    or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cutsite_first < 2 * 1000 - ( len(enz.remainder) - (len(enz.cutsite) - len(enz.remainder)) )):
+            elif (cuts_i > 0 and cutsite_first - cuts[cuts_i-1] < 2 * 1000 - enz.olap_len() ) \
+                    or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cutsite_first < 2 * 1000 - enz.olap_len() ):
                 continue
 
             # skip loci if the reference contains Ns
