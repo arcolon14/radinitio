@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
 
-### TO DO LIST:
-#   Clean Variable Names
-#   In non-SbfI enzymes, no output is made.
-
 import sys, re, gzip, time, optparse
 
 #
@@ -14,10 +10,10 @@ p.add_option('-g', '--genome',     dest='geno',  help='reference genome (gzipped
 p.add_option('-v', '--master-vcf', dest='vcfd',  help='master vcf with snps for all chromosomes')
 p.add_option('-o', '--outpath',    dest='outp',  help='output directory for rad loci fasta files')
 p.add_option('-r', '--rad-vcf',    dest='fvcf',  help='output path for rad loci vcf')
-p.add_option('-e', '--enz',        dest='enz',   help='restriction enzyme (sbfI, pstI, ecoRI, etc.)')
+p.add_option('-e', '--enz',        dest='enz',   help='restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)')
 opts, args = p.parse_args()
 
-if not opts.geno or not opts.vcfd or not opts.outp or not opts.fvcf:
+if not opts.geno or not opts.vcfd or not opts.outp or not opts.fvcf or not opts.enz:
     p.print_help()
     sys.exit(1)
 
@@ -54,12 +50,9 @@ known_enzymes = dict([ (e.name, e) for e in known_enzymes ])
     # enz.remainder = enzyme_remainder
 enz = known_enzymes[opts.enz]
 
-cut_offset1 = (len(enz.cutsite) - len(enz.remainder))
-cut_offset2 = len(enz.remainder)
-
 pattern = '{}|{}'.format(
-    enz.cutsite[:cut_offset1],
-    enz.cutsite[cut_offset1:])
+    enz.cutsite[ : (len(enz.cutsite) - len(enz.remainder)) ],
+    enz.cutsite[ (len(enz.cutsite) - len(enz.remainder)) : ])
 print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz.name, pattern))
 
 
@@ -197,12 +190,12 @@ for line in gzip.open(opts.vcfd, 'rt'):
     pos = int(line[t+1:line.index('\t', t+1)]) - 1
 
     # Only process the SNP if it is within 1000bp of a cutsite.
-    while curr_cut_i != len(chrom_cuts) and pos > chrom_cuts[curr_cut_i] + (1000 + cut_offset1):
+    while curr_cut_i != len(chrom_cuts) and pos > chrom_cuts[curr_cut_i] + (1000 + (len(enz.cutsite) - len(enz.remainder)) ):
         curr_cut_i += 1
     if curr_cut_i == len(chrom_cuts):
         # All remaining records for this chromosome are past the last locus.
         continue
-    if pos < chrom_cuts[curr_cut_i] - (1000 - cut_offset2):
+    if pos < chrom_cuts[curr_cut_i] - (1000 - len(enz.remainder) ):
         # The next locus is far after the record.
         continue
 
@@ -226,7 +219,7 @@ for line in gzip.open(opts.vcfd, 'rt'):
 print(elapsed(), '- Extracting RAD loci...')
 sys.stdout.flush()
 
-cut_i = 1000 - cut_offset2
+cut_i = 1000 - len(enz.remainder)
 inexistent_cuts = dict([ (k, set()) for k in CUTS.keys() ])
 for sam_i, sam in enumerate(samples):
     print(elapsed(), '- Extracting Sample:', sam_i)
@@ -250,33 +243,20 @@ for sam_i, sam in enumerate(samples):
             #
             # Define locus boundary variables
             #
+            cutsite_first = cut
+            cutsite_last = cutsite_first + len(enz.cutsite) - 1
 
-            # This is how the variables go
+            forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
+            forward_last = forward_first + 1000 - 1
 
-            #         6             1 3  5 2             4
-            # ...ACGT ACGT ... ACGT CCTGCAGG ACGT ... ACGT ACGT...
-            #
-            # Results in
-            #             >>>         TGCAGG ACGT ... ACGT
-            #         ACGT ... ACGT CCTGCA            <<<
-
-            cutsite_first = cut                                 #1
-            cutsite_last = cutsite_first + len(enz.cutsite) -1  #2
-
-            forward_first = cutsite_first + cut_offset1         #3
-            forward_last = forward_first + 1000 - 1             #4
-
-            reverse_last = cutsite_first + cut_offset2 - 1      #5
-            reverse_first = reverse_last - 1000                 #6
-
-            len_cutsite = len(enz.cutsite)
-            cut_overlap = cut_offset2 - cut_offset1
+            reverse_last = cutsite_first + len(enz.remainder) - 1
+            reverse_first = reverse_last - 1000 + 1
 
             # only process if there is enough sequence on both sides and not overlapping with other cuts
             if reverse_last + 1 <= 1000 or forward_last + 1 >= len(seq):
                 continue
-            elif (cuts_i > 0 and cutsite_first - cuts[cuts_i-1] < 2 * 1000 - cut_overlap) \
-                    or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cutsite_first < 2 * 1000 - cut_overlap):
+            elif (cuts_i > 0 and cutsite_first - cuts[cuts_i-1] < 2 * 1000 - ( len(enz.remainder) - (len(enz.cutsite) - len(enz.remainder)) )) \
+                    or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cutsite_first < 2 * 1000 - ( len(enz.remainder) - (len(enz.cutsite) - len(enz.remainder)) )):
                 continue
 
             # skip loci if the reference contains Ns
@@ -304,7 +284,7 @@ for sam_i, sam in enumerate(samples):
                     loc_num,
                     k,
                     reverse_first + 1,
-                    reverse_last,
+                    reverse_last + 1,
                     rev_comp(seq[ reverse_first : reverse_last + 1 ])
                     ))
 
@@ -312,7 +292,7 @@ for sam_i, sam in enumerate(samples):
                     loc_num,
                     k,
                     forward_first + 1,
-                    forward_last,
+                    forward_last + 1,
                     seq[ forward_first : forward_last + 1 ]
                     ))
 
@@ -503,7 +483,7 @@ for sam_i, sam in enumerate(samples):
 
                 # remove allele if it has mutations in the cut site
                 new = ''.join(copy)
-                seq_cutsite = new[ cut_i + cut_shift : cut_i + cut_shift + len_cutsite ]
+                seq_cutsite = new[ cut_i + cut_shift : cut_i + cut_shift + len(enz.cutsite) ]
                 if seq_cutsite != enz.cutsite:
                     continue
 
@@ -538,10 +518,10 @@ for sam_i, sam in enumerate(samples):
 
                             # if cutsite is intact, split CIGAR
                             cig_f.append('{:d}{}'.format(
-                                ((cnt - cut_i) - cut_offset1),
+                                ((cnt - cut_i) - (len(enz.cutsite) - len(enz.remainder)) ),
                                 cig_operation))
                             cig_r.append('{:d}{}'.format(
-                                (size - (cnt - cut_i) + cut_offset2),
+                                (size - (cnt - cut_i) + len(enz.remainder) ),
                                 cig_operation))
                             split = True
                         # add the other matches into the forward cigar
@@ -552,8 +532,8 @@ for sam_i, sam in enumerate(samples):
                     continue
 
                 # split into forward and reverse locus
-                f_locus = new[ cut_i + cut_shift + cut_offset1 : ]
-                r_locus = rev_comp(new[ : cut_i + cut_shift + cut_offset2 ])
+                f_locus = new[ cut_i + cut_shift + (len(enz.cutsite) - len(enz.remainder)) : ]
+                r_locus = rev_comp(new[ : cut_i + cut_shift + len(enz.remainder) ])
 
                 # print RAD loci with changed SNPs - forward locus
                 out.write('>t{:05d}p:{}:a{:d} cig={}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_f)))
