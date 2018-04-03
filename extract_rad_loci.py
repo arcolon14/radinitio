@@ -225,13 +225,21 @@ for sam_i, sam in enumerate(samples):
     outpath = opts.outp+sam+'.fa.gz'
     out = gzip.open(outpath, 'wt')
 
-    loc_num = 0                     # loci number (ID) continuous across all chromosomes
+    loc_num = 0                     # Loci number (ID) continuous across all chromosomes
     for k in sorted(CUTS.keys()):
-        curr_snps = []              # list of current snps (in loci)
-        csnps_index = 0             # index of the current SNP in the list
-        cuts = CUTS[k]              # contains the list of cut sites for that chromosome
-        variants = SNPS[k]          # contains the list of SNPs for that chromosome
-        seq = GENOME[k]             # contains sequence for that chromosome
+        curr_snps = []              # List of current snps (in loci)
+        csnps_index = 0             # Index of the current SNP in the list
+        cuts = CUTS[k]              # Contains the list of cut sites for that chromosome
+        seq = GENOME[k]             # Contains sequence for that chromosome
+        variants = None             # Will contain the list of variants for that chromosome
+
+        # Check if the chromosome has variants
+        if k not in SNPS.keys():
+        	# If chromosome has no variants...
+        	variants = []
+        else:
+            # If it has variants, asign them
+        	variants = SNPS[k]      
 
         for cuts_i, cut in enumerate(cuts):
             if cut in inexistent_cuts[k]:
