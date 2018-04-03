@@ -134,13 +134,13 @@ fa_f = gzip.open(re.sub(r'\.vcf\b', '.fa', opts.fvcf), 'wt')
 #
 print(elapsed(), '- Finding cutsites...')
 sys.stdout.flush()
-for k in sorted(GENOME.keys()):
+for chr in sorted(GENOME.keys()):
 
-    print(elapsed(), '- For chromosome', k)
+    print(elapsed(), '- For chromosome', chr)
     cuts = []
-    for match in re.finditer(enz.cutsite, GENOME[k]):
+    for match in re.finditer(enz.cutsite, GENOME[chr]):
         cuts.append(match.start())
-    CUTS[k] = cuts
+    CUTS[chr] = cuts
 
 #
 # extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
@@ -217,7 +217,7 @@ print(elapsed(), '- Extracting RAD loci...')
 sys.stdout.flush()
 
 cut_i = 1000 - len(enz.remainder)
-inexistent_cuts = dict([ (k, set()) for k in CUTS.keys() ])
+inexistent_cuts = { chr : set() for chr in CUTS.keys() }
 for sam_i, sam in enumerate(samples):
     print(elapsed(), '- Extracting Sample:', sam_i)
     sys.stdout.flush()
@@ -225,24 +225,24 @@ for sam_i, sam in enumerate(samples):
     outpath = opts.outp+sam+'.fa.gz'
     out = gzip.open(outpath, 'wt')
 
-    loc_num = 0                     # Loci number (ID) continuous across all chromosomes
-    for k in sorted(CUTS.keys()):
-        curr_snps = []              # List of current snps (in loci)
-        csnps_index = 0             # Index of the current SNP in the list
-        cuts = CUTS[k]              # Contains the list of cut sites for that chromosome
-        seq = GENOME[k]             # Contains sequence for that chromosome
-        variants = None             # Will contain the list of variants for that chromosome
+    loc_num = 0                       # Loci number (ID) continuous across all chromosomes
+    for chrom in sorted(CUTS.keys()):
+        curr_snps = []                # List of current snps (in loci)
+        csnps_index = 0               # Index of the current SNP in the list
+        cuts = CUTS[chrom]            # Contains the list of cut sites for that chromosome
+        seq = GENOME[chrom]           # Contains sequence for that chromosome
+        variants = None               # Will contain the list of variants for that chromosome
 
         # Check if the chromosome has variants
-        if k not in SNPS.keys():
+        if chrom not in SNPS.keys():
         	# If chromosome has no variants...
         	variants = []
         else:
             # If it has variants, asign them
-        	variants = SNPS[k]      
+        	variants = SNPS[chrom]      
 
         for cuts_i, cut in enumerate(cuts):
-            if cut in inexistent_cuts[k]:
+            if cut in inexistent_cuts[chrom]:
                 continue
 
             #
@@ -287,7 +287,7 @@ for sam_i, sam in enumerate(samples):
                 # Write the FASTA file.
                 fa_f.write('>t{:05d}n ref_pos={}:{}-{}\n{}\n'.format(
                     loc_num,
-                    k,
+                    chrom,
                     reverse_first + 1,
                     reverse_last + 1,
                     rev_comp(seq[ reverse_first : reverse_last + 1 ])
@@ -295,7 +295,7 @@ for sam_i, sam in enumerate(samples):
 
                 fa_f.write('>t{:05d}p ref_pos={}:{}-{}\n{}\n'.format(
                     loc_num,
-                    k,
+                    chrom,
                     forward_first + 1,
                     forward_last + 1,
                     seq[ forward_first : forward_last + 1 ]
@@ -325,7 +325,7 @@ for sam_i, sam in enumerate(samples):
 
                 if cutsite_gts == '1' * (len(samples) * 2):
                     # The cutsite doesn't exist in any of our individuals.
-                    inexistent_cuts[k].add(cutsite_first)
+                    inexistent_cuts[chrom].add(cutsite_first)
                     continue
 
                 # Negative-strand locus.
@@ -334,7 +334,7 @@ for sam_i, sam in enumerate(samples):
                     vout.write('t{loc:05d}n\t1\t.\t{ref}\t<DEL>\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
                         loc = loc_num,
                         ref = seq[reverse_last],
-                        chr = k,
+                        chr = chrom,
                         pos = reverse_last + 1    # (This is actually the position of the locus.)
                         ))
                     for i, gt in enumerate(cutsite_gts):
@@ -372,7 +372,7 @@ for sam_i, sam in enumerate(samples):
                         col = reverse_last - pos + 1,
                         ref = ref,
                         alt = alt,
-                        chr = k,
+                        chr = chrom,
                         pos = pos + 1
                         ))
                     for i, gt in enumerate(snp[3]):
@@ -395,7 +395,7 @@ for sam_i, sam in enumerate(samples):
                     vout.write('t{loc:05d}p\t1\t.\t{ref}\t<DEL>\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
                         loc = loc_num,
                         ref = seq[forward_first],
-                        chr = k,
+                        chr = chrom,
                         pos = forward_first + 1
                         ))
                     for i, gt in enumerate(cutsite_gts):
@@ -412,7 +412,7 @@ for sam_i, sam in enumerate(samples):
                         col = snp[0] - forward_first + 1,
                         ref = snp[1],
                         alt = (snp[2] + ',*') if cutsite_gts else snp[2],
-                        chr = k,
+                        chr = chrom,
                         pos = snp[0] + 1
                         ))
                     for i, gt in enumerate(snp[3]):
