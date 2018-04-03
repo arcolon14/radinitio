@@ -58,25 +58,6 @@ pattern = '{}|{}'.format(
     enz.cutsite[ (len(enz.cutsite) - len(enz.remainder)) : ])
 print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz.name, pattern))
 
-
-#
-# global variables and contents
-#
-
-GENOME = {}     # will contain sequences for all chromosomes
-                # { groupI : ATCGCAGGACTTACG... }
-
-CUTS = {}       # will contain the positions of all the cut sites in all chromosomes - from the finditer search of enz.cutsite
-                # { groupI : [ pos1, pos2, pos3, ... ] }
-
-SNPS = {}       # will contain the SNPs of all chromosomes as (pos, A/T, genotypes) - from the simulated VCF
-                # { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
-
-# For all of them, the keys are the chromome IDs (ex: groupI, groupII, etc)
-
-samples = []    # will contain all the samples, as provided by the VCF
-                # [ sam1, sam2, sam3, ... ]
-
 #
 # function to reverse complete sequence. It finds complement and inverts the order
 #
@@ -101,11 +82,14 @@ def elapsed():
 
 #
 # load the genome into GENOME dictionary
+# will contain sequences for all chromosomes/scaffolds
 # structure of this dictionary:     { groupI : ATCGCAGGACTTACG... }
+# For all of sunsequent dictionaries, the keys are the chromome IDs (ex: groupI, groupII, etc) coming from GENOME
 #
 print(elapsed(), '- Loading the genome...')
 sys.stdout.flush()
 
+GENOME = {}
 seq = []
 head = None
 for line in gzip.open(opts.geno, 'rt'):
@@ -130,25 +114,42 @@ fa_f = gzip.open(re.sub(r'\.vcf\b', '.fa', opts.fvcf), 'wt')
 
 #
 # find rad loci per chromosome - into CUTS dictionary
-# structure of this dictionary:   { groupI : [ pos1, pos2, pos3, ... ] }
+# will contain the positions of all the cut sites in all chromosomes - from the finditer search of enz.cutsite
+# { groupI : [ pos1, pos2, pos3, ... ] }
 #
 print(elapsed(), '- Finding cutsites...')
 sys.stdout.flush()
-for chr in sorted(GENOME.keys()):
+# Populate the dictionary using the chromosome keys form GENOME
+CUTS = { chrom : [] for chrom in GENOME.keys() }
 
-    print(elapsed(), '- For chromosome', chr)
-    cuts = []
-    for match in re.finditer(enz.cutsite, GENOME[chr]):
-        cuts.append(match.start())
-    CUTS[chr] = cuts
+for chrom in sorted(GENOME.keys()):
+    print(elapsed(), '- For chromosome', chrom)
+    for match in re.finditer(enz.cutsite, GENOME[chrom]):
+        CUTS[chrom].append(match.start())
+
+
+# Test code
+	    print('\n### Origininal Cuts')
+        print(chrom, cut, sep='\t')
+# End Test Code
+for chrom in sorted(CUTS.keys()):
+	for cut in CUTS[chrom]:
+
+
+
+
 
 #
 # extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
-# structure of this dictionary:    { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
+# will contain the SNPs of all chromosomes as (pos, A/T, genotypes) - from the simulated VCF
+# { groupI : [(pos1, A, T, gt1gt2gt3gt4), ... ]}
 #
 print(elapsed(), '- Loading the SNPs...')
 sys.stdout.flush()
 
+# Populate the dictionary using the chromosome keys form GENOME
+SNPS = { chrom : [] for chrom in GENOME.keys() }
+samples = []    # will contain all the samples, as provided by the VCF; [ sam1, sam2, sam3, ... ]
 curr_chrom = None
 chrom_snps = None
 chrom_cuts = None
@@ -178,7 +179,6 @@ for line in gzip.open(opts.vcfd, 'rt'):
     if line[:t] != curr_chrom:
         curr_chrom = line[:t]
         chrom_snps = []
-        assert curr_chrom not in SNPS
         SNPS[curr_chrom] = chrom_snps
         chrom_cuts = CUTS[curr_chrom]
         curr_cut_i = 0
