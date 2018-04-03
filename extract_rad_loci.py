@@ -128,15 +128,39 @@ for chrom in sorted(GENOME.keys()):
         CUTS[chrom].append(match.start())
 
 
-# Test code
-	    print('\n### Origininal Cuts')
-        print(chrom, cut, sep='\t')
-# End Test Code
+# Filter Cutsites. Removal of:
+#	Less than 1000bp into chromose or within last 1000bp
+#	Overlapping Loci
+
+# New Filtered Cuts dictionary:
+filt_CUTS = { chrom : [] for chrom in CUTS.keys() }
 for chrom in sorted(CUTS.keys()):
-	for cut in CUTS[chrom]:
+    prev_cut = 0
+    len_chrom = len(GENOME[chrom])
+    for cuts_i, cut in enumerate(CUTS[chrom]):
 
+        #
+        # Define locus boundary variables
+        #
+        cutsite_first = cut
+        cutsite_last = cutsite_first + len(enz.cutsite) - 1
 
+        forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
+        forward_last = forward_first + 1000 - 1
 
+        reverse_last = cutsite_first + len(enz.remainder) - 1
+        reverse_first = reverse_last - 1000 + 1
+
+        # only process if there is enough sequence on both sides and not overlapping with other cuts
+        if reverse_last + 1 <= 1000 or forward_last + 1 >= len_chrom:
+            continue
+        elif (cuts_i > 0 and cutsite_first - CUTS[chrom][cuts_i-1] < 2 * 1000 - enz.olap_len() ) \
+                or (cuts_i + 1 < len(CUTS[chrom]) and CUTS[chrom][cuts_i+1] - cutsite_first < 2 * 1000 - enz.olap_len() ):
+            continue
+
+        filt_CUTS[chrom].append(cut)
+        prev_cut = cut
+        
 
 
 #
@@ -231,20 +255,12 @@ for sam_i, sam in enumerate(samples):
         csnps_index = 0               # Index of the current SNP in the list
         cuts = CUTS[chrom]            # Contains the list of cut sites for that chromosome
         seq = GENOME[chrom]           # Contains sequence for that chromosome
-        variants = None               # Will contain the list of variants for that chromosome
-
-        # Check if the chromosome has variants
-        if chrom not in SNPS.keys():
-        	# If chromosome has no variants...
-        	variants = []
-        else:
-            # If it has variants, asign them
-        	variants = SNPS[chrom]      
+        variants = SNPS[chrom]        # Contains the list of variants for that chromosome
 
         for cuts_i, cut in enumerate(cuts):
             if cut in inexistent_cuts[chrom]:
                 continue
-
+                
             #
             # Define locus boundary variables
             #
