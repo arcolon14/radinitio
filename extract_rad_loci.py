@@ -113,19 +113,19 @@ vout = gzip.open(opts.fvcf, 'wt')
 fa_f = gzip.open(re.sub(r'\.vcf\b', '.fa', opts.fvcf), 'wt')
 
 #
-# find rad loci per chromosome - into CUTS dictionary
+# find rad loci per chromosome - into RAW_CUTS dictionary
 # will contain the positions of all the cut sites in all chromosomes - from the finditer search of enz.cutsite
 # { groupI : [ pos1, pos2, pos3, ... ] }
 #
 print(elapsed(), '- Finding cutsites...')
 sys.stdout.flush()
 # Populate the dictionary using the chromosome keys form GENOME
-CUTS = { chrom : [] for chrom in GENOME.keys() }
+RAW_CUTS = { chrom : [] for chrom in GENOME.keys() }
 
 for chrom in sorted(GENOME.keys()):
     print(elapsed(), '- For chromosome', chrom)
     for match in re.finditer(enz.cutsite, GENOME[chrom]):
-        CUTS[chrom].append(match.start())
+        RAW_CUTS[chrom].append(match.start())
 
 
 # Filter Cutsites. Removal of:
@@ -133,15 +133,11 @@ for chrom in sorted(GENOME.keys()):
 #	Overlapping Loci
 
 # New Filtered Cuts dictionary:
-filt_CUTS = { chrom : [] for chrom in CUTS.keys() }
-for chrom in sorted(CUTS.keys()):
-    prev_cut = 0
-    len_chrom = len(GENOME[chrom])
-    for cuts_i, cut in enumerate(CUTS[chrom]):
+CUTS = { chrom : [] for chrom in RAW_CUTS.keys() }
+for chrom in sorted(RAW_CUTS.keys()):
 
-        #
+    for cuts_i, cut in enumerate(RAW_CUTS[chrom]):
         # Define locus boundary variables
-        #
         cutsite_first = cut
         cutsite_last = cutsite_first + len(enz.cutsite) - 1
 
@@ -152,16 +148,17 @@ for chrom in sorted(CUTS.keys()):
         reverse_first = reverse_last - 1000 + 1
 
         # only process if there is enough sequence on both sides and not overlapping with other cuts
-        if reverse_last + 1 <= 1000 or forward_last + 1 >= len_chrom:
+        if reverse_last + 1 <= 1000 or forward_last + 1 >= len(GENOME[chrom]):
             continue
-        elif (cuts_i > 0 and cutsite_first - CUTS[chrom][cuts_i-1] < 2 * 1000 - enz.olap_len() ) \
-                or (cuts_i + 1 < len(CUTS[chrom]) and CUTS[chrom][cuts_i+1] - cutsite_first < 2 * 1000 - enz.olap_len() ):
+        elif (cuts_i > 0 and cutsite_first - RAW_CUTS[chrom][cuts_i-1] < 2 * 1000 - enz.olap_len() ) \
+                or (cuts_i + 1 < len(RAW_CUTS[chrom]) and RAW_CUTS[chrom][cuts_i+1] - cutsite_first < 2 * 1000 - enz.olap_len() ):
             continue
 
-        filt_CUTS[chrom].append(cut)
-        prev_cut = cut
-        
+        # Add the "good" cuts to the filtered dictionary
+        CUTS[chrom].append(cut)
 
+    # Clear RAW_CUTS
+    RAW_CUTS[chrom] = []
 
 #
 # extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
@@ -265,20 +262,11 @@ for sam_i, sam in enumerate(samples):
             # Define locus boundary variables
             #
             cutsite_first = cut
-            cutsite_last = cutsite_first + len(enz.cutsite) - 1
-
+            cutsite_last  = cutsite_first + len(enz.cutsite) - 1
             forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
-            forward_last = forward_first + 1000 - 1
-
-            reverse_last = cutsite_first + len(enz.remainder) - 1
+            forward_last  = forward_first + 1000 - 1
+            reverse_last  = cutsite_first + len(enz.remainder) - 1
             reverse_first = reverse_last - 1000 + 1
-
-            # only process if there is enough sequence on both sides and not overlapping with other cuts
-            if reverse_last + 1 <= 1000 or forward_last + 1 >= len(seq):
-                continue
-            elif (cuts_i > 0 and cutsite_first - cuts[cuts_i-1] < 2 * 1000 - enz.olap_len() ) \
-                    or (cuts_i + 1 < len(cuts) and cuts[cuts_i+1] - cutsite_first < 2 * 1000 - enz.olap_len() ):
-                continue
 
             # skip loci if the reference contains Ns
             if 'N' in seq[ reverse_first : forward_last + 1 ]:
