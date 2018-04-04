@@ -9,11 +9,11 @@ p = optparse.OptionParser()
 p.add_option('-g', '--genome',     dest='geno',  help='reference genome (gzipped fasta file)')
 p.add_option('-v', '--master-vcf', dest='vcfd',  help='master vcf with snps for all chromosomes')
 p.add_option('-o', '--outpath',    dest='outp',  help='output directory for rad loci fasta files')
-p.add_option('-r', '--rad-vcf',    dest='fvcf',  help='output path for rad loci vcf')
+p.add_option('-r', '--refernce',   dest='ref',   help='basename for RAD reference files (fasta, vcf, distributions)')
 p.add_option('-e', '--enz',        dest='enz',   help='restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)')
 opts, args = p.parse_args()
 
-if not opts.geno or not opts.vcfd or not opts.outp or not opts.fvcf or not opts.enz:
+if not opts.geno or not opts.vcfd or not opts.outp or not opts.ref or not opts.enz:
     p.print_help()
     sys.exit(1)
 
@@ -109,8 +109,9 @@ for line in gzip.open(opts.geno, 'rt'):
 GENOME[head] = ''.join(seq)
 seq = None
 
-vout = gzip.open(opts.fvcf, 'wt')
-fa_f = gzip.open(re.sub(r'\.vcf\b', '.fa', opts.fvcf), 'wt')
+vout = gzip.open((opts.ref+'.vcf.gz'), 'wt')
+fa_f = gzip.open((opts.ref+'.fa.gz'), 'wt')
+dist = gzip.open((opts.ref+'.dist.gz'), 'wt')
 
 #
 # find rad loci per chromosome - into RAW_CUTS dictionary
@@ -127,39 +128,6 @@ for chrom in sorted(GENOME.keys()):
     for match in re.finditer(enz.cutsite, GENOME[chrom]):
         RAW_CUTS[chrom].append(match.start())
 
-
-# Filter Cutsites. Removal of:
-#	Less than 1000bp into chromose or within last 1000bp
-#	Overlapping Loci
-
-# New Filtered Cuts dictionary:
-CUTS = { chrom : [] for chrom in RAW_CUTS.keys() }
-for chrom in sorted(RAW_CUTS.keys()):
-
-    for cuts_i, cut in enumerate(RAW_CUTS[chrom]):
-        # Define locus boundary variables
-        cutsite_first = cut
-        cutsite_last = cutsite_first + len(enz.cutsite) - 1
-
-        forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
-        forward_last = forward_first + 1000 - 1
-
-        reverse_last = cutsite_first + len(enz.remainder) - 1
-        reverse_first = reverse_last - 1000 + 1
-
-        # only process if there is enough sequence on both sides and not overlapping with other cuts
-        if reverse_last + 1 <= 1000 or forward_last + 1 >= len(GENOME[chrom]):
-            continue
-        elif (cuts_i > 0 and cutsite_first - RAW_CUTS[chrom][cuts_i-1] < 2 * 1000 - enz.olap_len() ) \
-                or (cuts_i + 1 < len(RAW_CUTS[chrom]) and RAW_CUTS[chrom][cuts_i+1] - cutsite_first < 2 * 1000 - enz.olap_len() ):
-            continue
-
-        # Add the "good" cuts to the filtered dictionary
-        CUTS[chrom].append(cut)
-
-    # Clear RAW_CUTS
-    RAW_CUTS[chrom] = []
-
 #
 # extract SNPs from VCF into a list of SNPs per chromosome in SNPS dictionary
 # will contain the SNPs of all chromosomes as (pos, A/T, genotypes) - from the simulated VCF
@@ -175,6 +143,7 @@ curr_chrom = None
 chrom_snps = None
 chrom_cuts = None
 curr_cut_i = None
+inexistent_cuts = { chr : set() for chr in RAW_CUTS.keys() }
 for line in gzip.open(opts.vcfd, 'rt'):
     if line[0] == '#':
 
@@ -182,6 +151,7 @@ for line in gzip.open(opts.vcfd, 'rt'):
         if line[1:6] == 'CHROM':
             fields = line.strip('\n').split()
             header = []
+
             for f in fields:
                 header.append(f)
                 if f[0:3] == 'msp':
@@ -201,7 +171,7 @@ for line in gzip.open(opts.vcfd, 'rt'):
         curr_chrom = line[:t]
         chrom_snps = []
         SNPS[curr_chrom] = chrom_snps
-        chrom_cuts = CUTS[curr_chrom]
+        chrom_cuts = RAW_CUTS[curr_chrom]
         curr_cut_i = 0
 
     # Parse the position.
@@ -231,6 +201,65 @@ for line in gzip.open(opts.vcfd, 'rt'):
         ))
         # [ (pos1, A, T, gt1gt2gt3gt4), ... ]
 
+    # Define cutsite boundary
+    cutsite_first = chrom_cuts[curr_cut_i]
+    cutsite_last  = cutsite_first + len(enz.cutsite) - 1
+
+    # Find variants that modify the cutsite, if any.   
+    if pos >= cutsite_first and pos < cutsite_last + 1:        
+        if ''.join(genotypes) == '1' * (len(samples) * 2):
+            # The cutsite doesn't exist in any of our individuals.
+            inexistent_cuts[chrom].add(cutsite_first)
+
+#
+# Filter Cutsites. Removal of:
+#	Less than 1000bp into chromose or within last 1000bp
+#	Overlapping Loci
+#	Cutsites with fixed mutations
+
+# New Filtered Cuts dictionary:
+print(elapsed(), '- Filtering cutsites and generating distribution...')
+sys.stdout.flush()
+dist.write('#chrom\tcut_pos_start\tcut_pos_end\tcutsite_status\n')
+CUTS = { chrom : [] for chrom in RAW_CUTS.keys() }
+for chrom in sorted(RAW_CUTS.keys()):
+
+    for cuts_i, cut in enumerate(RAW_CUTS[chrom]):
+        status = 'Good'
+        
+        # Define locus boundary variables
+        cutsite_first = cut
+        cutsite_last = cutsite_first + len(enz.cutsite) - 1
+        forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
+        forward_last = forward_first + 1000 - 1
+        reverse_last = cutsite_first + len(enz.remainder) - 1
+        reverse_first = reverse_last - 1000 + 1
+
+        # Remove with close to sequence boundary 
+        if reverse_last + 1 <= 1000 or forward_last + 1 >= len(GENOME[chrom]):
+            status = 'Close_to_boundary'
+        # remove if overlapping with other cutsites
+        elif (cuts_i > 0 and cutsite_first - RAW_CUTS[chrom][cuts_i-1] < 2 * 1000 - enz.olap_len() ) \
+                or (cuts_i + 1 < len(RAW_CUTS[chrom]) and RAW_CUTS[chrom][cuts_i+1] - cutsite_first < 2 * 1000 - enz.olap_len() ):
+            status = 'Overlapping'
+        # Remove cutsite if they have fixed variant
+        elif cut in inexistent_cuts[chrom]:
+            status = 'Fixed_variant'
+
+        # Print cutsite info to distributions file
+        dist.write('{}\t{}\t{}\t{}\n'.format(
+            chrom,
+            cutsite_first,
+            cutsite_last,
+            status))
+            
+        # Add the "good" cuts to the filtered dictionary
+        if status == 'Good':
+            CUTS[chrom].append(cut)
+
+    # Clear RAW_CUTS
+    RAW_CUTS[chrom] = []
+
 #
 # extract rad loci
 #
@@ -238,7 +267,6 @@ print(elapsed(), '- Extracting RAD loci...')
 sys.stdout.flush()
 
 cut_i = 1000 - len(enz.remainder)
-inexistent_cuts = { chr : set() for chr in CUTS.keys() }
 for sam_i, sam in enumerate(samples):
     print(elapsed(), '- Extracting Sample:', sam_i)
     sys.stdout.flush()
@@ -255,8 +283,6 @@ for sam_i, sam in enumerate(samples):
         variants = SNPS[chrom]        # Contains the list of variants for that chromosome
 
         for cuts_i, cut in enumerate(cuts):
-            if cut in inexistent_cuts[chrom]:
-                continue
                 
             #
             # Define locus boundary variables
@@ -326,11 +352,6 @@ for sam_i, sam in enumerate(samples):
                                 assert allele == '1'
                                 cutsite_gts[i] = '1'
                     cutsite_gts = ''.join(cutsite_gts)
-
-                if cutsite_gts == '1' * (len(samples) * 2):
-                    # The cutsite doesn't exist in any of our individuals.
-                    inexistent_cuts[chrom].add(cutsite_first)
-                    continue
 
                 # Negative-strand locus.
                 if cutsite_gts:
