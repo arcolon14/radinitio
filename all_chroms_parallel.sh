@@ -60,7 +60,7 @@ mkdir -p $out_d/msp_vcfs || exit
 rm -f $out_d/msp_vcfs/*
 echo "Running simulations..."
 { { exec 3>&1 1>&4
-cut -f1,2 --output-delimiter=':' $fai | grep 'group' | sort -r -t':' -k2,2n | \
+cut -f1,2 --output-delimiter=':' $fai | sort -r -t':' -k2,2n | \
 while read chr ;do
     name=$(echo $chr | cut -d: -f1)
     len=$(echo $chr | cut -d: -f2)
