@@ -71,29 +71,27 @@ def change_nuc(seq, pos):
 print(elapsed(), '- Loading the genome...')
 sys.stdout.flush()
 
+
 GENOME = {}
 seq = []
 head = None
 for line in gzip.open(opts.geno, 'rt'):
     row = line.strip('\n')
     if row[0] == '>':
-        if row[1] not in ('M', 's'):        #this removes both MT dna and scaffolds
-            if head != None:
+        if head != None:
+            if len(''.join(seq)) >= 5000:
+                # Don't add sequences if they're smaller than 5Kb
                 GENOME[head] = ''.join(seq)
-
-            regex = re.match('>(\S+)', row)
-            #this creates a key for the dict using just the group number and not the whole fasta header
-            head = regex.group(1)
-            seq = []
-
-        elif row[1] == 's':
-            break    	#stop once you reach the scaffolds, the last sequences in the genome file
-
+        regex = re.match(r'>(\S+)', line)
+        #this creates a key for the dict using just the group number and not the whole fasta header
+        head = regex.group(1)
+        seq = []
     elif row[0] != '>':
-        seq.append(row)
+        seq.append(row.upper())
+if len(''.join(seq)) >= 5000:
+    GENOME[head] = ''.join(seq)
+del seq
 
-GENOME[head] = ''.join(seq)
-seq = None
 
 #
 # open output file
