@@ -96,14 +96,17 @@ for line in gzip.open(opts.geno, 'rt'):
     row = line.strip('\n')
     if row[0] == '>':
         if head != None:
-            GENOME[head] = ''.join(seq)
+            if len(''.join(seq)) >= 5000:   
+                # Don't add sequences if they're smaller than 5Kb
+                GENOME[head] = ''.join(seq)
         regex = re.match(r'>(\S+)', line)
         #this creates a key for the dict using just the group number and not the whole fasta header
         head = regex.group(1)
         seq = []
     elif row[0] != '>':
         seq.append(row.upper())
-GENOME[head] = ''.join(seq)
+if len(''.join(seq)) >= 5000:
+    GENOME[head] = ''.join(seq)
 del seq
 CHROMS = sorted(GENOME.keys())
 
