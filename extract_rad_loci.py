@@ -238,12 +238,12 @@ for chrom in CHROMS:
             status = 'rm_chrom_end'
         elif i > 0 and cutsite_first - raw_cuts[i-1] < 2 * 1000 - enz.olap_len():
             # too close to another cutsite
-            status = 'rm_fixed_absence'
+            status = 'rm_too_close'
         elif i < len(raw_cuts) - 1 and raw_cuts[i+1] - cutsite_first < 2 * 1000 - enz.olap_len():
             # too close to another cutsite
             status = 'rm_too_close'
         elif cut in inexistent_cuts[chrom]:
-            # this cutside does not actually exist
+            # this cutsite does not actually exist
             status = 'rm_fixed_absence'
         else:
             CUTS[chrom].append(cut)
