@@ -58,6 +58,7 @@ pattern = '{}|{}'.format(
     enz.cutsite[ (len(enz.cutsite) - len(enz.remainder)) : ])
 print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz.name, pattern))
 
+
 #
 # function to reverse complete sequence. It finds complement and inverts the order
 #
@@ -81,33 +82,45 @@ def elapsed():
     return '{:.2f}'.format(time.time()-starttime)
 
 #
+# function to generate genome dictionary
+# structure of this dictionary:     { chromosome_id : ATCGCAGGACTTACG... }
+#
+def genome_dict(genome_path):
+    genome_d = {}
+    seq = []
+    head = None
+    for line in gzip.open(genome_path, 'rt'):
+        row = line.strip('\n')
+        if row[0] == '>':
+            if head != None:
+                if len(''.join(seq)) >= 5000:   
+                    # Don't add sequences if they're smaller than 5Kb
+                    genome_d[head] = ''.join(seq)
+            regex = re.match(r'>(\S+)', line)
+            #this creates a key for the dict using just the group number and not the whole fasta header
+            head = regex.group(1)
+            seq = []
+        elif row[0] != '>':
+            seq.append(row.upper())
+    if len(''.join(seq)) >= 5000:
+        genome_d[head] = ''.join(seq)
+    del seq
+    return genome_d
+
+
+#
 # load the genome into GENOME dictionary
 # will contain sequences for all chromosomes/scaffolds
-# structure of this dictionary:     { groupI : ATCGCAGGACTTACG... }
-# For all of sunsequent dictionaries, the keys are the chromome IDs (ex: groupI, groupII, etc) coming from GENOME
+# structure of this dictionary:     { chromosome_id : ATCGCAGGACTTACG... }
 #
 print(elapsed(), '- Loading the genome...')
 sys.stdout.flush()
 
-GENOME = {}
-seq = []
-head = None
-for line in gzip.open(opts.geno, 'rt'):
-    row = line.strip('\n')
-    if row[0] == '>':
-        if head != None:
-            if len(''.join(seq)) >= 5000:   
-                # Don't add sequences if they're smaller than 5Kb
-                GENOME[head] = ''.join(seq)
-        regex = re.match(r'>(\S+)', line)
-        #this creates a key for the dict using just the group number and not the whole fasta header
-        head = regex.group(1)
-        seq = []
-    elif row[0] != '>':
-        seq.append(row.upper())
-if len(''.join(seq)) >= 5000:
-    GENOME[head] = ''.join(seq)
-del seq
+# genome dictionary
+GENOME = genome_dict(opts.geno)
+
+# chromosome list
+# For all of subsequent dictionaries, the keys are the chromome IDs (ex: groupI, groupII, etc) coming from CHROMS
 CHROMS = sorted(GENOME.keys())
 
 vout = gzip.open((opts.ref+'.vcf.gz'), 'wt')
@@ -137,7 +150,7 @@ for chrom in CHROMS:
 print(elapsed(), '- Loading the SNPs...')
 sys.stdout.flush()
 
-# Populate the dictionary using the chromosome keys form GENOME
+# Populate the dictionary using the chromosome keys form CHROMS
 SNPS = { chrom : [] for chrom in CHROMS }
 samples = []    # will contain all the samples, as provided by the VCF; [ sam1, sam2, sam3, ... ]
 curr_chrom = None
@@ -219,7 +232,7 @@ for line in gzip.open(opts.vcfd, 'rt'):
 
 # New Filtered Cuts dictionary:
 print(elapsed(), '- Filtering cutsites and generating distribution...', flush=True)
-dist.write('#chrom\tcut_pos_start\tcut_pos_end\tcutsite_status\n')
+dist.write('#chrom_id\tcut_pos_start\tcut_pos_end\tcutsite_status\n')
 CUTS = { chrom : [] for chrom in CHROMS }
 for chrom in CHROMS:
     chrom_len = len(GENOME[chrom])
