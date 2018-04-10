@@ -58,6 +58,16 @@ pattern = '{}|{}'.format(
     enz.cutsite[ (len(enz.cutsite) - len(enz.remainder)) : ])
 print('\nExtracting loci using restriction enzyme:\n {} ({})'.format(enz.name, pattern))
 
+#
+# Set the Variant class and related variables
+#
+class Variant:
+    def __init__(self, position_bp, reference_allele, alternative_allele, genotypes):
+        self.pos  = position_bp
+        self.ref  = reference_allele
+        self.alt  = alternative_allele
+        self.geno = genotypes
+        # Structure: (50125, A, T, 1101100010)
 
 #
 # function to reverse complete sequence. It finds complement and inverts the order
@@ -134,7 +144,7 @@ dist = gzip.open((opts.ref+'.dist.gz'), 'wt')
 #
 print(elapsed(), '- Finding cutsites...')
 sys.stdout.flush()
-# Populate the dictionary using the chromosome keys form GENOME
+# Populate the dictionary using the chromosome keys form CHROM
 RAW_CUTS = { chrom : [] for chrom in CHROMS }
 
 for chrom in CHROMS:
