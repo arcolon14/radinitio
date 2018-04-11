@@ -485,14 +485,14 @@ argparser = argparse.ArgumentParser(
 argparser.add_argument('--sims', required=True, help='simulations directory', metavar='SIMS_DIR')
 argparser.add_argument('--vcf', required=True, help='inferred snps', metavar='SNPS')
 argparser.add_argument('--contigs-bam', help='aligments to the reference', metavar='ALNS')
-argparser.add_argument('--haps-vcf', help='inferred haplotypes', default=argparse.SUPPRESS)
+argparser.add_argument('--haps-vcf', help='inferred haplotypes')
 argparser.add_argument('--out-path', default='./colstats_sims.tsv', help='(default: "./colstats_sims.tsv")')
 argparser.add_argument('--sims-fa-name', default='loci.fa.gz')
 argparser.add_argument('--sims-vcf-name', default='loci.simple.vcf.gz')
 
 def main(args):
-    args.sims_fa = '{}/{}'.format(args.sims_dir.rstrip('/'), args.sims_fa_name)
-    args.sims_vcf = '{}/{}'.format(args.sims_dir.rstrip('/'), args.sims_vcf_name)
+    args.sims_fa = '{}/{}'.format(args.sims.rstrip('/'), args.sims_fa_name)
+    args.sims_vcf = '{}/{}'.format(args.sims.rstrip('/'), args.sims_vcf_name)
     assert os.path.exists(args.sims_fa)
     assert os.path.exists(args.sims_vcf)
     assert os.path.exists(args.vcf)
