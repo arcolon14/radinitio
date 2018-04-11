@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-import sys, os, gzip, re, math, subprocess, pickle, bisect, inspect
+import sys, os, gzip, re, math, argparse, subprocess, pickle, bisect, inspect
 
 def rev_compl(seq):
     out = []
@@ -479,60 +479,62 @@ def compare(snps_stats_f, true_snps, inferred_snps):
                 gt_err_homcalls = n_wrong_homs / n_called_gts if n_called_gts else float('nan'),
                 gt_err_hetcalls = n_wrong_hets / n_called_gts if n_called_gts else float('nan')))
 
+argparser = argparse.ArgumentParser(
+    usage='\n{} --sims SIMS_DIR --vcf SNPS [--contigs-bam BAM]'.format(os.path.basename(__file__)),
+    description='Computes SNP and genotype precision and recall.')
+argparser.add_argument('--sims', required=True, help='simulations directory', metavar='SIMS_DIR')
+argparser.add_argument('--vcf', required=True, help='inferred snps', metavar='SNPS')
+argparser.add_argument('--contigs-bam', help='aligments to the reference', metavar='ALNS')
+argparser.add_argument('--haps-vcf', help='inferred haplotypes', default=argparse.SUPPRESS)
+argparser.add_argument('--out-path', default='./colstats_sims.tsv', help='(default: "./colstats_sims.tsv")')
+argparser.add_argument('--sims-fa-name', default='loci.fa.gz')
+argparser.add_argument('--sims-vcf-name', default='loci.simple.vcf.gz')
+
 def main(args):
-    o_stats_path = './colstats_sims.tsv'
-    usage = ('Usage:\n'
-        ' {} loci.fa.gz loci.simple.vcf.gz inferred_snps.vcf[.gz] [contigs.fa.bam]\n'
-        '\n'
-        'Outputs to STDOUT and \'{}\'.\n'
-        ).format(os.path.basename(__file__), o_stats_path)
-    if not (4 <= len(args) <= 5):
-        print(usage, end='', file=sys.stderr)
-        sys.exit(1)
-    print(' '.join(args))
-    true_fa_path = args[1]
-    true_vcf_path = args[2]
-    inferred_vcf_path = args[3]
-    alignments_bam_path = args[4] if len(args) == 5 else None
+    args.sims_fa = '{}/{}'.format(args.sims_dir.rstrip('/'), args.sims_fa_name)
+    args.sims_vcf = '{}/{}'.format(args.sims_dir.rstrip('/'), args.sims_vcf_name)
+    assert os.path.exists(args.sims_fa)
+    assert os.path.exists(args.sims_vcf)
+    assert os.path.exists(args.vcf)
+    if args.contigs_bam is not None:
+        assert os.path.exists(args.contigs_bam)
+    if args.haps_vcf is not None:
+        assert os.path.exists(args.contigs_bam)
 
     # Load true SNPs.
     print('Loading true SNPs...', flush=True)
-    if os.path.exists(true_vcf_path + '.pkl'):
+    if os.path.exists(args.sims_vcf + '.pkl'):
         print('(from pickle file)', flush=True)
-        true_snps = pickle.load(open(true_vcf_path + '.pkl', 'rb'))
+        true_snps = pickle.load(open(args.sims_vcf + '.pkl', 'rb'))
     else:
-        assert os.path.exists(true_vcf_path)
-        true_snps = load_true_snps(gzip.open(true_vcf_path, 'rt'))
-        pickle.dump(true_snps, open(true_vcf_path + '.pkl', 'wb'))
+        true_snps = load_true_snps(gzip.open(args.sims_vcf, 'rt'))
+        pickle.dump(true_snps, open(args.sims_vcf + '.pkl', 'wb'))
 
     # Load inferred SNPs.
     print('Loading inferred SNPs...', flush=True)
-    if os.path.exists(inferred_vcf_path + '.pkl'):
+    if os.path.exists(args.vcf + '.pkl'):
         print('(from pickle file)', flush=True)
-        ifr_snps = pickle.load(open(inferred_vcf_path + '.pkl', 'rb'))
+        ifr_snps = pickle.load(open(args.vcf + '.pkl', 'rb'))
     else:
         # Read true loci positions.
         print('(loading true contig positions...)', flush=True)
-        assert os.path.exists(true_fa_path)
-        true_loci = TrueLoc.load_true_loci(gzip.open(true_fa_path, 'rt'))
+        true_loci = TrueLoc.load_true_loci(gzip.open(args.sims_fa, 'rt'))
         tloc_col_guesser = TLocGuesser(true_loci)
         # Read denovo alignments
         print('(loading denovo contig alignments...)', flush=True)
-        if alignments_bam_path is not None:
-            assert os.path.exists(alignments_bam_path)
-            denovo_alignments = load_alignments(alignments_bam_path)
+        if args.contigs_bam is not None:
+            denovo_alignments = load_alignments(args.contigs_bam)
         # Read the VCF.
         print('(parsing the VCF...)', flush=True)
-        assert os.path.exists(inferred_vcf_path)
-        if re.search(r'\.gz$', inferred_vcf_path):
-            inferred_vcf_f = gzip.open(inferred_vcf_path, 'rt')
+        if re.search(r'\.gz$', args.vcf):
+            inferred_vcf_f = gzip.open(args.vcf, 'rt')
         else:
-            inferred_vcf_f = open(inferred_vcf_path)
+            inferred_vcf_f = open(args.vcf)
         ifr_snps = load_inferred_snps(
             inferred_vcf_f,
             tloc_col_guesser,
-            denovo_alignments if alignments_bam_path is not None else None)
-        pickle.dump(ifr_snps, open(inferred_vcf_path + '.pkl', 'wb'))
+            denovo_alignments if args.contigs_bam is not None else None)
+        pickle.dump(ifr_snps, open(args.vcf + '.pkl', 'wb'))
     ifr_stats = ifr_snps.pop(None)
     print('The inferred SNPs VCF contained:\n'
         '  {ok:6d} SNPs mapped to true loci\n'
@@ -569,10 +571,10 @@ def main(args):
 
     # Compare the snps.
     print('Comparing true & inferred SNPs...', flush=True)
-    compare(open(o_stats_path, 'w'), true_snps, ifr_snps)
+    compare(open(args.out_path, 'w'), true_snps, ifr_snps)
 
     print('Done.')
 
 if __name__ == '__main__':
     sys.tracebacklimit = 1
-    main(sys.argv)
+    main(argparser.parse_args())
