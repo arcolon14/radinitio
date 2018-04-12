@@ -29,25 +29,28 @@ def cigar_ref_length(cigar):
     return l
 
 def splice_column(col, cig):
+    rem = col
     spl_col = 0
     for n, op in cig:
         if op in 'MX=':
-            if col < n:
-                spl_col += col
+            if rem < n:
+                spl_col += rem
                 return spl_col
-            col -= n
+            rem -= n
             spl_col += n
         elif op in 'IS':
-            if col < n:
+            if rem < n:
                 return None
-            col -= n
+            rem -= n
         elif op in 'DN':
             spl_col += n
         elif op in 'HP':
             pass
         else:
             raise Exception('Unknown cigar operation \'{}\''.format(op))
-    raise Exception('Consumed all the cigar before reaching requested query column')
+    raise Exception(
+        'Consumed all the cigar (\'{}\') before reaching requested query column {}'
+        .format(cig, col + 1))
 
 def lnl_pair_to_gq(log10lik_best, log10lik_second):
     likratio = 2.0 * (log10lik_best - log10lik_second) * math.log(10)
@@ -364,13 +367,16 @@ def load_inferred_snps(vcf_f, tloc_col_guesser, denovo_loci_alignments=None):
                 snps[None]['unmapped_ctg'] += 1
                 continue
             chrom, pos, strand, cigar = denovo_loci_alignments[ctg]
-            spliced_ctg_col = splice_column(ctg_col, cigar)
+            try:
+                spliced_ctg_col = splice_column(ctg_col, cigar)
+            except:
+                print('Error: At VCF record:', line.rstrip('\n'), sep='\n', file=sys.stderr)
+                raise
             if spliced_ctg_col is None:
                 # This part of the contig is not aligned.
                 snps[None]['unmapped_col'] += 1
                 continue
             pos += spliced_ctg_col if strand == '+' else -int(spliced_ctg_col)
-
         # True locus & column.
         tloc, col = tloc_col_guesser.guess(chrom, pos)
         if tloc is None:
@@ -384,7 +390,6 @@ def load_inferred_snps(vcf_f, tloc_col_guesser, denovo_loci_alignments=None):
         if strand != tloc.strand:
             snp.rev_compl()
         snps[ (tloc.name, col) ] = snp
-
     return snps
 
 def true_snp_filter(snp):
@@ -399,11 +404,15 @@ def inferred_snp_filter(snp):
         snp.mac() >= 3,
         ])
 
-def compare(snps_stats_f, true_snps, inferred_snps):
+def print_func(func, out_f):
+    lines = inspect.getsourcelines(func)[0]
+    s = ''.join([ line for line in lines if not re.match('^ +#', line)])
+    out_f.write(s)
+
+def compare(common_snps_f, snps_stats_f, true_snps, inferred_snps):
     # Total number of SNPs in each set.
     print('true SNPs:', len(true_snps))
     print('inferred SNPs:', len(inferred_snps))
-
     # Number of common SNPs (genomic position _and_ alleles):
     common = set(inferred_snps.keys()) & set(true_snps.keys())
     n_common_pos = len(common)
@@ -411,15 +420,21 @@ def compare(snps_stats_f, true_snps, inferred_snps):
     print('common SNPs:', len(common),
         '(plus', n_common_pos - len(common),
         'SNPs at known genomic positions but with unexpected alleles)')
-
+    for chrom, pos in common:
+        common_snps_f.write('{}:{}\n'.format(chrom, pos+1))
     # Precision & recall.
-    print()
-    print('Precision: {:.2f}%'.format( 100 * len(common) / len(inferred_snps) ))
-    print('Sensitivity/recall: {:.1f}%'.format( 100 * len(common) / len(true_snps) ))
-
+    print('\nSNPs @1-1000')
+    print('precision:  {:.6f}'.format( len(common) / len(inferred_snps) ))
+    print('recall:     {:.6f}'.format( len(common) / len(true_snps) ))
+    # Precision & recall (basepairs 25-125).
+    t_snps_24_124 = { pos for pos, snp in true_snps.items() if 24 <= snp.col <= 124 }
+    ifr_snps_24_124 = { pos for pos, snp in inferred_snps.items() if 24 <= snp.col <= 124 }
+    n_common_24_124 = len(t_snps_24_124 & ifr_snps_24_124)
+    print('\nSNPs @25-125')
+    print('precision:  {:.6f}'.format( n_common_24_124 / len(ifr_snps_24_124) ))
+    print('recall:     {:.6f}'.format( n_common_24_124 / len(t_snps_24_124) ))
     # Columns.
-    print()
-    print('Computing column stats and writing to \'stats.snps.tsv\'...', flush=True)
+    print('\nComputing and writing column stats...', flush=True)
     columns = [ [{}, {}] for col in range(1000) ]
     for (tloc, col), snp in true_snps.items():
         try:
@@ -435,12 +450,16 @@ def compare(snps_stats_f, true_snps, inferred_snps):
             continue
         columns[col][1][tloc] = snp
     snps_stats_f.write('\t'.join('''
-        col         true_snps     inferred_snps  common
+        col
+        true_snps   inferred_snps  common
         snp_recall  snp_precision
-        gt_recall   gt_precision  gt_err_homcalls  gt_err_hetcalls
+        gt_recall   gt_precision   gt_err_homcalls  gt_err_hetcalls
         '''.split()))
     snps_stats_f.write('\n')
     n_samples = next(iter(inferred_snps.values())).n_samples()
+    gt_n_true_24_124 = 0
+    gt_n_ifr_24_124 = 0
+    gt_n_common_24_124 = 0
     for col, (t_snps, g_snps) in enumerate(columns):
         # Common SNPs.
         common = set(t_snps.keys()) & set(g_snps.keys())
@@ -478,15 +497,28 @@ def compare(snps_stats_f, true_snps, inferred_snps):
                 gt_precision = n_correct_gts / n_called_gts if n_called_gts else float('nan'),
                 gt_err_homcalls = n_wrong_homs / n_called_gts if n_called_gts else float('nan'),
                 gt_err_hetcalls = n_wrong_hets / n_called_gts if n_called_gts else float('nan')))
+        if 24 <= col <= 124:
+            gt_n_true_24_124 += n_tot_gts
+            gt_n_ifr_24_124 += n_called_gts
+            gt_n_common_24_124 += n_correct_gts
+    # GT precision & recall (basepairs 25-125).
+    print('\nGTs @25-125')
+    print('precision:  {:.6f}'.format( gt_n_common_24_124 / gt_n_ifr_24_124 ))
+    print('recall:     {:.6f}'.format( gt_n_common_24_124 / gt_n_true_24_124 ))
+
+prog_name = os.path.basename(__file__)
 
 argparser = argparse.ArgumentParser(
-    usage='\n{} --sims SIMS_DIR --vcf SNPS [--contigs-bam BAM]'.format(os.path.basename(__file__)),
-    description='Computes SNP and genotype precision and recall.')
+    prog=prog_name,
+    usage='\n{} --sims SIMS_DIR --vcf SNPS [--contigs-bam BAM]'.format(prog_name),
+    description='Computes SNP and genotype precision and sensitivity/recall.')
 argparser.add_argument('--sims', required=True, help='simulations directory', metavar='SIMS_DIR')
 argparser.add_argument('--vcf', required=True, help='inferred snps', metavar='SNPS')
 argparser.add_argument('--contigs-bam', help='aligments to the reference', metavar='ALNS')
 argparser.add_argument('--haps-vcf', help='inferred haplotypes')
-argparser.add_argument('--out-path', default='./colstats_sims.tsv', help='(default: "./colstats_sims.tsv")')
+argparser.add_argument('--out-prefix',
+    default='./{}'.format(re.sub(r'\.py3?','',prog_name)), metavar='PATH',
+    help='(default: "./{}")'.format(re.sub(r'\.py3?','',prog_name)))
 argparser.add_argument('--sims-fa-name', default='loci.fa.gz')
 argparser.add_argument('--sims-vcf-name', default='loci.simple.vcf.gz')
 
@@ -500,6 +532,10 @@ def main(args):
         assert os.path.exists(args.contigs_bam)
     if args.haps_vcf is not None:
         assert os.path.exists(args.contigs_bam)
+
+    log_f = open('./{}.log'.format(args.out_prefix), 'w')
+    sys.stdout = log_f
+    sys.stderr = log_f
 
     # Load true SNPs.
     print('Loading true SNPs...', flush=True)
@@ -554,9 +590,8 @@ def main(args):
 
     # Print and apply the SNP filters.
     print('Applying filters...', flush=True)
-    filters = inspect.getsourcelines(true_snp_filter)[0]
-    filters += inspect.getsourcelines(inferred_snp_filter)[0]
-    print(''.join([line for line in filters if not re.match('^ +#', line)]))
+    print_func(true_snp_filter, sys.stdout)
+    print_func(inferred_snp_filter, sys.stdout)
     n_true_snps_before = len(true_snps)
     n_ifr_snps_before = len(ifr_snps)
     true_snps = { pos : snp for pos, snp in true_snps.items() if true_snp_filter(snp) }
@@ -571,9 +606,13 @@ def main(args):
 
     # Compare the snps.
     print('Comparing true & inferred SNPs...', flush=True)
-    compare(open(args.out_path, 'w'), true_snps, ifr_snps)
+    compare(
+        open(args.out_prefix+'.common_snps.list', 'w'),
+        open(args.out_prefix+'.colstats.tsv', 'w'),
+        true_snps,
+        ifr_snps)
 
-    print('Done.')
+    print('\nDone.')
 
 if __name__ == '__main__':
     sys.tracebacklimit = 1
