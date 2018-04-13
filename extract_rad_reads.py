@@ -103,8 +103,9 @@ def seq_error(seq, err_probs):
             lseq[i] = random.choice(['A','C','G','T'])
     return ''.join(lseq)
 
-def simulate_read_pair(locus, read_len, ins_mean, ins_stdev, err_probs, reads1_f, reads2_f, i):
-
+# function to generate template molecule (sheared allele sequence)
+def process_template(locus, read_len, ins_mean, ins_stdev):
+    
     # Cut the locus to a random insert length (from a normal distribution).
     insert_len = 0
     while insert_len < read_len or insert_len > len(locus[1]):
@@ -117,11 +118,20 @@ def simulate_read_pair(locus, read_len, ins_mean, ins_stdev, err_probs, reads1_f
     loc_cigar = split_cigar(loc_fields[1][4:])
     cig1 = extract_cigar(loc_cigar, 0, read_len)
     cig2 = extract_cigar(loc_cigar, (insert_len - read_len), read_len)[::-1]
-    read_n = '{}:r{}:{}:cig1={}:cig2={}'.format(loc_id, i, insert_len, ''.join(cig1), ''.join(cig2))
+    read_n = '{}:cig1={}:cig2={}'.format(loc_id, ''.join(cig1), ''.join(cig2))
+
+    # Produce sheared sequence
+    sheared_seq = locus[1][:insert_len]
+
+    return (read_n, sheared_seq)
+
+
+def simulate_read_pair(locus, read_len, ins_mean, ins_stdev, err_probs, reads1_f, reads2_f, i):
+
 
     # Forward read.
-    reads1_f.write('>{}/1\n'.format(read_n))
-    reads1_f.write(seq_error(locus[1][:read_len], err_probs))
+    reads1_f.write('>{}/1\n{}\n'.format(read_n, seq_error(locus[1][:read_len], err_probs) ))
+    reads1_f.write()
     reads1_f.write('\n')
 
     # Reverse read.
