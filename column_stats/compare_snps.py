@@ -420,7 +420,6 @@ def print_func(func, out_f):
     out_f.write(s)
 
 def compare(
-        common_snps_f,
         colstats_f,
         per_snp_stats_f,
         true_snps,
@@ -436,8 +435,6 @@ def compare(
     print('common SNPs:', len(common),
         '(plus', n_common_pos - len(common),
         'SNPs at known genomic positions but with unexpected alleles)')
-    for tloc, col in common:
-        common_snps_f.write('{}:{}\n'.format(tloc, col+1))
     # Precision & recall.
     print('\nSNPs @1-1000')
     print('precision:  {:.6f}'.format( len(common) / len(inferred_snps) ))
@@ -569,6 +566,7 @@ def main(args):
         log_f = open('./{}.log'.format(args.out_prefix), 'w')
         sys.stdout = log_f
         sys.stderr = log_f
+        print('Called as:\n{}\n'.format(' '.join(sys.argv)))
 
     # Load true SNPs.
     print('Loading true SNPs...', flush=True)
@@ -655,7 +653,6 @@ def main(args):
     # Compare the snps.
     print('Comparing true & inferred SNPs...', flush=True)
     compare(
-        open(args.out_prefix+'.common_snps.list', 'w'),
         open(args.out_prefix+'.colstats.tsv', 'w'),
         open(args.out_prefix+'.snpstats.tsv', 'w') if args.per_snp_stats else None,
         true_snps,
