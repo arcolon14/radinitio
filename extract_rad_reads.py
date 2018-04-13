@@ -103,12 +103,29 @@ def seq_error(seq, err_probs):
             lseq[i] = random.choice(['A','C','G','T'])
     return ''.join(lseq)
 
+def sample_a_template(alleles, ins_mean, ins_stdev, read_len):
+    allele = random.choice(alleles)
+    insert_len = 0
+    while not read_len <= insert_len <= len(allele[1]):
+        insert_len = int(np.random.normal(ins_mean, ins_stdev))
+    return allele, insert_len
+
+def build_base_template_name(allele, insert_len, read_len, clone_i):
+    # produce read name
+    fields = allele[0].split(' ')
+    assert fields[1].startswith('cig=')
+    cigar = split_cigar(fields[1][len('cig='):])
+    fw_read_cig = ''.join( extract_cigar(cigar, 0, read_len) )
+    rev_read_cig = ''.join( extract_cigar(cigar, (insert_len - read_len), read_len)[::-1] )
+    name = '{}:cig1={}:cig2={}:{}'.format(fields[0], fw_read_cig, rev_read_cig, clone_i + 1)
+    return name
+
 # function to generate template molecule (sheared allele sequence)
 def process_template(locus, read_len, ins_mean, ins_stdev):
-    
+
     # Cut the locus to a random insert length (from a normal distribution).
     insert_len = 0
-    while insert_len < read_len or insert_len > len(locus[1]):
+    while not read_len <= insert_len <= len(locus[1]):
         insert_len = int(np.random.normal(ins_mean, ins_stdev))
 
     # produce read name
@@ -120,24 +137,12 @@ def process_template(locus, read_len, ins_mean, ins_stdev):
     cig2 = extract_cigar(loc_cigar, (insert_len - read_len), read_len)[::-1]
     read_n = '{}:cig1={}:cig2={}'.format(loc_id, ''.join(cig1), ''.join(cig2))
 
-    # Produce sheared sequence
-    sheared_seq = locus[1][:insert_len]
+    return insert_len, read_n
 
-    return (read_n, sheared_seq)
-
-
-def simulate_read_pair(locus, read_len, ins_mean, ins_stdev, err_probs, reads1_f, reads2_f, i):
-
-
-    # Forward read.
-    reads1_f.write('>{}/1\n{}\n'.format(read_n, seq_error(locus[1][:read_len], err_probs) ))
-    reads1_f.write()
-    reads1_f.write('\n')
-
-    # Reverse read.
-    reads2_f.write('>{}/2\n'.format(read_n))
-    reads2_f.write(rev_comp(seq_error(locus[1][(insert_len - read_len):insert_len], err_probs)))
-    reads2_f.write('\n')
+def sequence_read_pair(allele, insert_len, read_len, err_probs):
+    fw_read = seq_error(allele[1][:read_len], err_probs)
+    rev_read = rev_comp(seq_error(allele[1][(insert_len - read_len):insert_len], err_probs))
+    return fw_read, rev_read
 
 def process_sample(*args):
     if len(args) == 1:
@@ -164,11 +169,14 @@ def process_sample(*args):
     n_reads = int( (len(loci) / 2) * opts.cov )
 
     # itereate randomly over our list of loci - number of iterations is representative of average coverage
-    for i in range(n_reads):
-
-        # select random loci from the list
-        locus = random.choice(loci)
-        simulate_read_pair(locus, opts.rlen, opts.mean, opts.stdev, err_probs, reads1_f, reads2_f, i)
+    for clone_i in range(n_reads):
+        allele, insert_len = sample_a_template(loci, opts.mean, opts.stdev, opts.rlen)
+        clone_size = 1
+        base_name = build_base_template_name(allele, insert_len, opts.rlen, clone_i)
+        for duplicate_i in range(clone_size):
+            fw_read, rev_read = sequence_read_pair(allele, insert_len, opts.rlen, err_probs)
+            reads1_f.write('{}:{}/1\n{}\n'.format(base_name, duplicate_i, fw_read))
+            reads2_f.write('{}:{}/2\n{}\n'.format(base_name, duplicate_i, rev_read))
 
 #
 # Main.
