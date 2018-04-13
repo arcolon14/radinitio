@@ -3,6 +3,7 @@
 import random, gzip, time, sys, optparse, os, multiprocessing
 import numpy as np
 
+# Reverse compliment a sequence
 def rev_comp(seq):
     rev = []
     for nt in seq:
@@ -18,6 +19,7 @@ def rev_comp(seq):
             rev.append('N')
     return ''.join(rev[::-1])
 
+# Split CIGAR string into CIGAR list
 def split_cigar (cigar):
     splitcig = []
     prev = 0
@@ -129,7 +131,12 @@ def sequence_read_pair(allele, insert_len, read_len, err_probs):
     rev_read = rev_comp(seq_error(allele[1][(insert_len - read_len):insert_len], err_probs))
     return fw_read, rev_read
 
-# Determine number of PCR duplicates
+# Determine number of desired reads to obtain a coverage
+def target_reads(n_alleles, coverage):
+    n_reads = (n_alleles // 2) * coverage
+    return int(n_reads)
+
+# Determine number of per-clone PCR duplicates (size of clone)
 def pcr_dups(pcr_cycles):
     duplicates = 1
     p = 0.5       # Probability of duplicating a read
@@ -139,6 +146,24 @@ def pcr_dups(pcr_cycles):
             copy = np.random.binomial(1, p)
             duplicates += copy
     return duplicates
+
+# Overall distribution of PCR duplicates
+#  This will determine size and frequency of clones and
+#  will determine the number of reads processed
+#  Structure:
+#     { clone_size : clone_frequency } 
+def clone_structure(coverage, number_alleles, pcr_cycles):
+    clone_histogram = {}
+    n_reads_target = target_reads(number_alleles, coverage)
+    n_reads = 0
+    while n_reads < n_reads_target:
+        clone_size = pcr_dups(pcr_cycles)
+        if clone_size in clone_histogram.keys():
+            clone_histogram[clone_size] += 1
+        else:
+            clone_histogram[clone_size] = 1
+        n_reads += clone_size
+    return clone_histogram
 
 # Iterate over a sample and simulate all reads
 def process_sample(*args):
@@ -162,18 +187,31 @@ def process_sample(*args):
         else:
             loci.append( ( header, line[:-1] ) )
 
-    # calculate the number of iterations necessary for desired coverage
-    n_reads = int( (len(loci) / 2) * opts.cov )
+    # Determine the distribution of PCR duplicates for the run
+    clone_distribution = clone_structure(opts.cov, len(loci), opts.pcr_c)
 
-    # itereate randomly over our list of loci - number of iterations is representative of average coverage
-    for clone_i in range(n_reads):
+    #n_reads_target = target_reads( len(loci), opts.cov )    
+    #clone_distribution = { 1 : n_reads_target }
+
+    # Loop through clone distribution and generate all reads
+    clone_i = 0
+    while len(clone_distribution) > 0:
+        # Choose a clone to work on
+        clone_size = np.random.choice( list(clone_distribution.keys()) )
+        # Sample a random template
         allele, insert_len = sample_a_template(loci, opts.mean, opts.stdev, opts.rlen)
-        clone_size = pcr_dups(opts.pcr_c)
         base_name = build_base_template_name(allele, insert_len, opts.rlen, clone_i)
+        # Iterate over all duplicates in the selected clone
         for duplicate_i in range(clone_size):
             fw_read, rev_read = sequence_read_pair(allele, insert_len, opts.rlen, err_probs)
-            reads1_f.write('{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
-            reads2_f.write('{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
+            reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
+            reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
+        # Consume clone after use
+        clone_distribution[clone_size] -= 1
+        if clone_distribution[clone_size] == 0:
+            del clone_distribution[clone_size]
+        # Increate count of used clones
+        clone_i += 1
 
 #
 # Main.
@@ -197,7 +235,7 @@ def main():
 
     opts, args = p.parse_args()
     for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev', 'ierr', 'ferr', 'pcr_c']:
-        if not opts.__dict__[required]:
+        if opts.__dict__[required] is None:
             print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
             p.print_help()
             sys.exit(1)
