@@ -103,6 +103,7 @@ def seq_error(seq, err_probs):
             lseq[i] = random.choice(['A','C','G','T'])
     return ''.join(lseq)
 
+# sample and process a template molecule from all available alleles
 def sample_a_template(alleles, ins_mean, ins_stdev, read_len):
     allele = random.choice(alleles)
     insert_len = 0
@@ -110,6 +111,7 @@ def sample_a_template(alleles, ins_mean, ins_stdev, read_len):
         insert_len = int(np.random.normal(ins_mean, ins_stdev))
     return allele, insert_len
 
+# generate new name for a sampled template
 def build_base_template_name(allele, insert_len, read_len, clone_i):
     # produce read name
     fields = allele[0].split(' ')
@@ -121,29 +123,24 @@ def build_base_template_name(allele, insert_len, read_len, clone_i):
     return name
 
 # function to generate template molecule (sheared allele sequence)
-def process_template(locus, read_len, ins_mean, ins_stdev):
-
-    # Cut the locus to a random insert length (from a normal distribution).
-    insert_len = 0
-    while not read_len <= insert_len <= len(locus[1]):
-        insert_len = int(np.random.normal(ins_mean, ins_stdev))
-
-    # produce read name
-    loc_fields = locus[0].split(' ')
-    loc_id = loc_fields[0]
-    assert loc_fields[1][:4] == 'cig='
-    loc_cigar = split_cigar(loc_fields[1][4:])
-    cig1 = extract_cigar(loc_cigar, 0, read_len)
-    cig2 = extract_cigar(loc_cigar, (insert_len - read_len), read_len)[::-1]
-    read_n = '{}:cig1={}:cig2={}'.format(loc_id, ''.join(cig1), ''.join(cig2))
-
-    return insert_len, read_n
-
+# Simulate sequencing process for a given read pair
 def sequence_read_pair(allele, insert_len, read_len, err_probs):
     fw_read = seq_error(allele[1][:read_len], err_probs)
     rev_read = rev_comp(seq_error(allele[1][(insert_len - read_len):insert_len], err_probs))
     return fw_read, rev_read
 
+# Determine number of PCR duplicates
+def pcr_dups(pcr_cycles):
+    duplicates = 1
+    p = 0.5       # Probability of duplicating a read
+    #p = np.random.normal(0.45, 0.1)
+    for i in range(pcr_cycles):
+        for x in range(duplicates):
+            copy = np.random.binomial(1, p)
+            duplicates += copy
+    return duplicates
+
+# Iterate over a sample and simulate all reads
 def process_sample(*args):
     if len(args) == 1:
         args = args[0]
@@ -171,12 +168,12 @@ def process_sample(*args):
     # itereate randomly over our list of loci - number of iterations is representative of average coverage
     for clone_i in range(n_reads):
         allele, insert_len = sample_a_template(loci, opts.mean, opts.stdev, opts.rlen)
-        clone_size = 1
+        clone_size = pcr_dups(opts.pcr_c)
         base_name = build_base_template_name(allele, insert_len, opts.rlen, clone_i)
         for duplicate_i in range(clone_size):
             fw_read, rev_read = sequence_read_pair(allele, insert_len, opts.rlen, err_probs)
-            reads1_f.write('{}:{}/1\n{}\n'.format(base_name, duplicate_i, fw_read))
-            reads2_f.write('{}:{}/2\n{}\n'.format(base_name, duplicate_i, rev_read))
+            reads1_f.write('{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
+            reads2_f.write('{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
 
 #
 # Main.
@@ -185,20 +182,21 @@ def main():
 
     # Parse command line options.
     p = optparse.OptionParser()
-    p.add_option('-l', '--loci-dir',   type='str',   dest='loci')
-    p.add_option('-o', '--out-dir',    type='str',   dest='out_d')
-    p.add_option('-c', '--coverage',   type='int',   dest='cov')
-    p.add_option('-r', '--read-len',   type='int',   dest='rlen')
-    p.add_option('-m', '--ins-mean',   type='int',   dest='mean', help='insert length mean')
-    p.add_option('-d', '--ins-stdv',   type='int',   dest='stdev', help='insert length standard deviation')
-    p.add_option('-i', '--init-error', type='float', dest='ierr', help='sequencing error rate at the beginning (5\') of reads')
-    p.add_option('-f', '--fin-error',  type='float', dest='ferr', help='sequencing error rate at the end (3\') of reads')
+    p.add_option('-l', '--loci-dir',   type='str',   dest='loci',     help='output containing simulated RAD loci fasta') 
+    p.add_option('-o', '--out-dir',    type='str',   dest='out_d',    help='output directory') 
+    p.add_option('-c', '--coverage',   type='int',   dest='cov',      help='average per-locus coverage (X)')
+    p.add_option('-r', '--read-len',   type='int',   dest='rlen',     help='read length (bp)')
+    p.add_option('-m', '--ins-mean',   type='int',   dest='mean',     help='insert length mean (bp)')
+    p.add_option('-d', '--ins-stdv',   type='int',   dest='stdev',    help='insert length standard deviation (bp)')
+    p.add_option('-i', '--init-error', type='float', dest='ierr',     help='sequencing error rate at the beginning (5\') of reads')
+    p.add_option('-f', '--fin-error',  type='float', dest='ferr',     help='sequencing error rate at the end (3\') of reads')
+    p.add_option('-p', '--pcr-cycles', type='int',   dest='pcr_c',    help='number of PCR cycles')
     p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', default=1)
 
     p.add_option('--outpath', type='str', dest='out_d') # (For backwards compatibility.)
 
     opts, args = p.parse_args()
-    for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev', 'ierr', 'ferr']:
+    for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev', 'ierr', 'ferr', 'pcr_c']:
         if not opts.__dict__[required]:
             print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
             p.print_help()
@@ -215,6 +213,7 @@ def main():
         '  Read Length: {}bp'.format(opts.rlen),
         '  Insert Size: mean={}bp, sd={}bp'.format(opts.mean, opts.stdev),
         '  Sequencing Error: from {}% to {}%'.format(opts.ierr*100, opts.ferr*100),
+        '  PCR cycles: {}'.format(opts.pcr_c),
         sep='\n')
 
     # Find samples.
