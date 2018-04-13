@@ -510,12 +510,13 @@ prog_name = os.path.basename(__file__)
 
 argparser = argparse.ArgumentParser(
     prog=prog_name,
-    usage='\n{} --sims SIMS_DIR --vcf SNPS [--contigs-bam BAM]'.format(prog_name),
+    usage='\n{} --sims SIMS_DIR --vcf SNPS [--contigs-bam ALNS]'.format(prog_name),
     description='Computes SNP and genotype precision and sensitivity/recall.')
 argparser.add_argument('--sims', required=True, help='simulations directory', metavar='SIMS_DIR')
 argparser.add_argument('--vcf', required=True, help='inferred snps', metavar='SNPS')
 argparser.add_argument('--contigs-bam', help='aligments to the reference', metavar='ALNS')
-argparser.add_argument('--haps-vcf', help='inferred haplotypes')
+argparser.add_argument('--haps-vcf', help='inferred haplotypes', metavar='HAPS')
+argparser.add_argument('--snp-wl', metavar='PATH', help='whitelist of chrom:pos')
 argparser.add_argument('--out-prefix',
     default='./{}'.format(re.sub(r'\.py3?','',prog_name)), metavar='PATH',
     help='(default: "./{}")'.format(re.sub(r'\.py3?','',prog_name)))
@@ -532,6 +533,8 @@ def main(args):
         assert os.path.exists(args.contigs_bam)
     if args.haps_vcf is not None:
         assert os.path.exists(args.contigs_bam)
+    if args.snp_wl is not None:
+        assert os.path.exists(args.snp_wl)
 
     log_f = open('./{}.log'.format(args.out_prefix), 'w')
     sys.stdout = log_f
@@ -586,10 +589,25 @@ def main(args):
             uctg = ifr_stats['unmapped_ctg'],
             ucol = ifr_stats['unmapped_col'],
             notloc = ifr_stats['no_tloc']
-        ))
+        ), end='')
+
+    if args.snp_wl is not None:
+        print('\nSelecting required SNPs...', flush=True)
+        selected_snps = set()
+        for line in open(args.snp_wl):
+            assert line.count(':') == 1, 'Format is CHROM:POS'
+            chrom, pos = line.rstrip('\n').split(':')
+            pos = int(pos) - 1
+            selected_snps.add( (chrom, pos) )
+            if (chrom, pos) not in true_snps:
+                print('Warning: {}:{} is not a true SNP.'.format(chrom, pos+1), file=sys.stderr)
+        true_snps = { pos : snp for pos, snp in true_snps.items() if pos in selected_snps }
+        ifr_snps = { pos : snp for pos, snp in ifr_snps.items() if pos in selected_snps }
+        print('Selection comprises {} SNPs.'.format(len(selected_snps)))
+        print('Kept {} inferred SNPs.'.format(len(ifr_snps)))
 
     # Print and apply the SNP filters.
-    print('Applying filters...', flush=True)
+    print('\nApplying filters...', flush=True)
     print_func(true_snp_filter, sys.stdout)
     print_func(inferred_snp_filter, sys.stdout)
     n_true_snps_before = len(true_snps)
