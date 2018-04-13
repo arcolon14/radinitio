@@ -102,7 +102,11 @@ def load_alignments(bam_path):
     return alignments
 
 class SNP:
-    def __init__(self, tloc, col0, alleles, gts, gqs=None, chrom=None, pos=None):
+    def __init__(self,
+            tloc, col0,
+            alleles, gts, gqs=None,
+            chrom=None, pos=None, iloc=None, icol0=None
+            ):
         assert type(tloc) == str
         assert type(col0) == int
         assert type(alleles) == str
@@ -114,6 +118,8 @@ class SNP:
         self.gqs = gqs
         self.chrom = chrom
         self.pos = pos
+        self.iloc = iloc
+        self.icol = icol0
 
     def n_samples(self):
         assert len(self.gts) % 2 == 0
@@ -384,7 +390,11 @@ def load_inferred_snps(vcf_f, tloc_col_guesser, denovo_loci_alignments=None):
             snps[None]['no_tloc'] += 1
             continue
         # Record it.
-        snp = SNP(tloc.name, col, alleles, gts, gqs=gqs)
+        if denovo_loci_alignments is not None:
+            snp = SNP(tloc.name, col, alleles, gts, gqs=gqs,
+                chrom=chrom, pos=pos, iloc=ctg, icol0=ctg_col)
+        else:
+            snp = SNP(tloc.name, col, alleles, gts, gqs=gqs)
         if fields[8][:2] != 'GT':
             snp.gt_gq_threshold(14)
         if strand != tloc.strand:
@@ -409,7 +419,13 @@ def print_func(func, out_f):
     s = ''.join([ line for line in lines if not re.match('^ +#', line)])
     out_f.write(s)
 
-def compare(common_snps_f, snps_stats_f, true_snps, inferred_snps):
+def compare(
+        common_snps_f,
+        colstats_f,
+        per_snp_stats_f,
+        true_snps,
+        inferred_snps
+        ):
     # Total number of SNPs in each set.
     print('true SNPs:', len(true_snps))
     print('inferred SNPs:', len(inferred_snps))
@@ -420,8 +436,8 @@ def compare(common_snps_f, snps_stats_f, true_snps, inferred_snps):
     print('common SNPs:', len(common),
         '(plus', n_common_pos - len(common),
         'SNPs at known genomic positions but with unexpected alleles)')
-    for chrom, pos in common:
-        common_snps_f.write('{}:{}\n'.format(chrom, pos+1))
+    for tloc, col in common:
+        common_snps_f.write('{}:{}\n'.format(tloc, col+1))
     # Precision & recall.
     print('\nSNPs @1-1000')
     print('precision:  {:.6f}'.format( len(common) / len(inferred_snps) ))
@@ -449,13 +465,15 @@ def compare(common_snps_f, snps_stats_f, true_snps, inferred_snps):
             # is actually `(snp.chrom, snp.pos)`.
             continue
         columns[col][1][tloc] = snp
-    snps_stats_f.write('\t'.join('''
+    colstats_f.write('\t'.join('''
         col
         true_snps   inferred_snps  common
         snp_recall  snp_precision
         gt_recall   gt_precision   gt_err_homcalls  gt_err_hetcalls
         '''.split()))
-    snps_stats_f.write('\n')
+    colstats_f.write('\n')
+    if per_snp_stats_f is not None:
+        per_snp_stats_f.write('pos\ttrue_loc\tinferred_loc\tn_called\tn_correct\tn_wrong_hom\tn_wrong_het\n')
     n_samples = next(iter(inferred_snps.values())).n_samples()
     gt_n_true_24_124 = 0
     gt_n_ifr_24_124 = 0
@@ -479,8 +497,18 @@ def compare(common_snps_f, snps_stats_f, true_snps, inferred_snps):
             n_wrong_hets += wrong_hets
             assert called == (len(g_snp.gts) - g_snp.gts.count('.')) // 2
             assert correct == g_snp.n_common_gts(t_snp)
+            if per_snp_stats_f is not None:
+                per_snp_stats_f.write(
+                    '{pos}\t{tloc_col}\t{iloc_col}'
+                    '\t{called}\t{correct}\t{w_hom}\t{w_het}\n'
+                    .format(
+                        pos='{}:{}'.format(g_snp.chrom, g_snp.pos+1),
+                        tloc_col='{}:{}'.format(g_snp.tloc, g_snp.col+1),
+                        iloc_col=('{}:{}'.format(g_snp.iloc, g_snp.icol+1)
+                            if g_snp.iloc is not None else 'NA'),
+                        called=called, correct=correct, w_hom=wrong_homs, w_het=wrong_hets))
         n_tot_gts = n_samples * len(common)
-        snps_stats_f.write('{col}'
+        colstats_f.write('{col}'
             '\t{n_true}\t{n_ifr}\t{n_common}'
             '\t{recall:.6f}\t{precision:.6f}'
             '\t{gt_recall:.6f}\t{gt_precision:.6f}'
@@ -516,7 +544,8 @@ argparser.add_argument('--sims', required=True, help='simulations directory', me
 argparser.add_argument('--vcf', required=True, help='inferred snps', metavar='SNPS')
 argparser.add_argument('--contigs-bam', help='aligments to the reference', metavar='ALNS')
 argparser.add_argument('--haps-vcf', help='inferred haplotypes', metavar='HAPS')
-argparser.add_argument('--snp-wl', metavar='PATH', help='whitelist of chrom:pos')
+argparser.add_argument('--snp-wl', metavar='PATH', help='whitelist of tloc:col')
+argparser.add_argument('--per-snp-stats', action='store_true')
 argparser.add_argument('--out-prefix',
     default='./{}'.format(re.sub(r'\.py3?','',prog_name)), metavar='PATH',
     help='(default: "./{}")'.format(re.sub(r'\.py3?','',prog_name)))
@@ -536,9 +565,10 @@ def main(args):
     if args.snp_wl is not None:
         assert os.path.exists(args.snp_wl)
 
-    log_f = open('./{}.log'.format(args.out_prefix), 'w')
-    sys.stdout = log_f
-    sys.stderr = log_f
+    if __name__ == '__main__':
+        log_f = open('./{}.log'.format(args.out_prefix), 'w')
+        sys.stdout = log_f
+        sys.stderr = log_f
 
     # Load true SNPs.
     print('Loading true SNPs...', flush=True)
@@ -595,12 +625,12 @@ def main(args):
         print('\nSelecting required SNPs...', flush=True)
         selected_snps = set()
         for line in open(args.snp_wl):
-            assert line.count(':') == 1, 'Format is CHROM:POS'
-            chrom, pos = line.rstrip('\n').split(':')
-            pos = int(pos) - 1
-            selected_snps.add( (chrom, pos) )
-            if (chrom, pos) not in true_snps:
-                print('Warning: {}:{} is not a true SNP.'.format(chrom, pos+1), file=sys.stderr)
+            assert line.count(':') == 1, 'Format is TLOC:COL'
+            tloc, col = line.rstrip('\n').split(':')
+            col = int(col) - 1
+            selected_snps.add( (tloc, col) )
+            if (tloc, col) not in true_snps:
+                print('Warning: {}:{} is not a true SNP.'.format(tloc, col+1), file=sys.stderr)
         true_snps = { pos : snp for pos, snp in true_snps.items() if pos in selected_snps }
         ifr_snps = { pos : snp for pos, snp in ifr_snps.items() if pos in selected_snps }
         print('Selection comprises {} SNPs.'.format(len(selected_snps)))
@@ -627,6 +657,7 @@ def main(args):
     compare(
         open(args.out_prefix+'.common_snps.list', 'w'),
         open(args.out_prefix+'.colstats.tsv', 'w'),
+        open(args.out_prefix+'.snpstats.tsv', 'w') if args.per_snp_stats else None,
         true_snps,
         ifr_snps)
 
