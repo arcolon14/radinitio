@@ -2,6 +2,7 @@
 
 import random, gzip, time, sys, optparse, os, multiprocessing
 import numpy as np
+from scipy.stats import poisson
 
 # Reverse compliment a sequence
 def rev_comp(seq):
@@ -137,10 +138,12 @@ def target_reads(n_alleles, coverage):
     return int(n_reads)
 
 # Determine number of per-clone PCR duplicates (size of clone)
-def pcr_dups(pcr_cycles):
+def simulate_pcr(pcr_cycles):
     duplicates = 1
-    p = 0.5       # Probability of duplicating a read
-    #p = np.random.normal(0.45, 0.1)
+    #p = 0.5       # Probability of duplicating a read
+    p = 0.0
+    while not 0.0 < p < 1.0:
+        p = np.random.normal(0.45, 0.2)    # Model from Best et al. 2015
     for i in range(pcr_cycles):
         for x in range(duplicates):
             copy = np.random.binomial(1, p)
@@ -148,22 +151,61 @@ def pcr_dups(pcr_cycles):
     return duplicates
 
 # Overall distribution of PCR duplicates
-#  This will determine size and frequency of clones and
-#  will determine the number of reads processed
-#  Structure:
-#     { clone_size : clone_frequency } 
-def clone_structure(coverage, number_alleles, pcr_cycles):
+#  This will determine clone size and frequency (probability)
+#  Structure: Cpn, where p is the frequency of a clone of size n
+#     [ Cp0, Cp1, Cp2, Cp3, Cp4, ... ]
+def get_library_clone_size_distribution(pcr_cycles, n_sims):
     clone_histogram = {}
-    n_reads_target = target_reads(number_alleles, coverage)
-    n_reads = 0
-    while n_reads < n_reads_target:
-        clone_size = pcr_dups(pcr_cycles)
-        if clone_size in clone_histogram.keys():
-            clone_histogram[clone_size] += 1
-        else:
-            clone_histogram[clone_size] = 1
-        n_reads += clone_size
+    for i in range(n_sims):
+        clone_size = simulate_pcr(pcr_cycles)
+        clone_histogram.setdefault(clone_size, 0)
+        clone_histogram[clone_size] += 1
+    max_size = max(clone_histogram.keys())
+    for i in range(max_size+1):
+        clone_histogram.setdefault(i, 0)
+    clone_histogram = [ clone_histogram[i] / n_sims for i in range(max_size+1) ]
     return clone_histogram
+
+
+# Distribution sequenced clones
+#   Takes the starting distribution of PCR clones + the probability of sampling
+#   a given clone size
+#   Structure: Spn, where p is probability of sampling a Sequencing clone of size n
+#       [ Sp0, Sp1, Sp2, Sp3, Sp4, ... ]
+def seq_clone_size_distrib(ampl_clone_size_distrib, n_templates, n_sequenced_reads):
+
+    # Obtain size of amplified library pool
+    total_amplified_molecules = 0.0
+    for clone_size, prob in enumerate(ampl_clone_size_distrib):
+        total_amplified_molecules += n_templates * clone_size * prob
+
+    # Determine Poisson distribution probabilities for each of the clone sizes
+    poisson_distribs = [ poisson.pmf(range(100),
+                            n_sequenced_reads * (clone_size/total_amplified_molecules), 1)
+                         for clone_size in range(len(ampl_clone_size_distrib)) ]
+
+    # Determine number of reads of each clone size in the output (sequencing) distribution
+    ampl_clone_size_reads = [ p*i for i, p in enumerate(ampl_clone_size_distrib) ]
+    s = sum(ampl_clone_size_reads)
+    ampl_clone_size_reads = [ p/s for p in ampl_clone_size_reads ]
+
+    # Calculate final sequenced clone size distribution 
+    n_dupls_probs = []
+    for k in range(len(poisson_distribs[0])):
+        p_k = 0.0
+        for clone_size in range(len(poisson_distribs)):
+            p_k += ampl_clone_size_reads[clone_size] * poisson_distribs[clone_size][k]
+        n_dupls_probs.append(p_k)
+
+    return n_dupls_probs
+
+
+
+
+
+
+
+
 
 # Iterate over a sample and simulate all reads
 def process_sample(*args):
