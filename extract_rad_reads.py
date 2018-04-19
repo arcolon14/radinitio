@@ -180,32 +180,25 @@ def seq_clone_size_distrib(ampl_clone_size_distrib, n_templates, n_sequenced_rea
         total_amplified_molecules += n_templates * clone_size * prob
 
     # Determine Poisson distribution probabilities for each of the clone sizes
-    poisson_distribs = [ poisson.pmf(range(100),
-                            n_sequenced_reads * (clone_size/total_amplified_molecules), 1)
-                         for clone_size in range(len(ampl_clone_size_distrib)) ]
+    max_seq_clone_size = 100
+    poisson_distribs = [
+        poisson.pmf(
+            range(max_seq_clone_size),
+            n_sequenced_reads * (ampl_clone_size/total_amplified_molecules),
+            0)
+        for ampl_clone_size in range(len(ampl_clone_size_distrib)) ]
 
-    # Determine number of reads of each clone size in the output (sequencing) distribution
-    ampl_clone_size_reads = [ p*i for i, p in enumerate(ampl_clone_size_distrib) ]
-    s = sum(ampl_clone_size_reads)
-    ampl_clone_size_reads = [ p/s for p in ampl_clone_size_reads ]
-
-    # Calculate final sequenced clone size distribution 
-    n_dupls_probs = []
-    for k in range(len(poisson_distribs[0])):
-        p_k = 0.0
-        for clone_size in range(len(poisson_distribs)):
-            p_k += ampl_clone_size_reads[clone_size] * poisson_distribs[clone_size][k]
-        n_dupls_probs.append(p_k)
+    # Calculate final sequenced clone size distribution
+    n_dupls_probs = [ 0.0 for _ in range(max_seq_clone_size) ]
+    for seq_clone_size in range(max_seq_clone_size):
+        for ampl_clone_size in range(len(ampl_clone_size_distrib)):
+            n_dupls_probs[seq_clone_size] += (
+                ampl_clone_size_distrib[ampl_clone_size]
+                * poisson_distribs[ampl_clone_size][seq_clone_size])
+    n_dupls_probs = [ x / (1-n_dupls_probs[0]) for x in n_dupls_probs ]
+    n_dupls_probs[0] = 0.0
 
     return n_dupls_probs
-
-
-
-
-
-
-
-
 
 # Iterate over a sample and simulate all reads
 def process_sample(*args):
@@ -232,7 +225,7 @@ def process_sample(*args):
     # Determine the distribution of PCR duplicates for the run
     clone_distribution = clone_structure(opts.cov, len(loci), opts.pcr_c)
 
-    #n_reads_target = target_reads( len(loci), opts.cov )    
+    #n_reads_target = target_reads( len(loci), opts.cov )
     #clone_distribution = { 1 : n_reads_target }
 
     # Loop through clone distribution and generate all reads
@@ -262,8 +255,8 @@ def main():
 
     # Parse command line options.
     p = optparse.OptionParser()
-    p.add_option('-l', '--loci-dir',   type='str',   dest='loci',     help='output containing simulated RAD loci fasta') 
-    p.add_option('-o', '--out-dir',    type='str',   dest='out_d',    help='output directory') 
+    p.add_option('-l', '--loci-dir',   type='str',   dest='loci',     help='output containing simulated RAD loci fasta')
+    p.add_option('-o', '--out-dir',    type='str',   dest='out_d',    help='output directory')
     p.add_option('-c', '--coverage',   type='int',   dest='cov',      help='average per-locus coverage (X)')
     p.add_option('-r', '--read-len',   type='int',   dest='rlen',     help='read length (bp)')
     p.add_option('-m', '--ins-mean',   type='int',   dest='mean',     help='insert length mean (bp)')
