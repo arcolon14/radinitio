@@ -727,7 +727,7 @@ def compare_haps(true_haps, ifr_haps, common_snps): #TODO:
                 n_correct_gts += 1
             else:
                 print(file=bad_f)
-                print(tloc_name, ','.join(t_haps.tcols), file=bad_f)
+                print(tloc_name, t_haps.tcols, file=bad_f)
                 print('{}/{}  true'.format(min(t0, t1), max(t0, t1)), file=bad_f)
                 print('{}/{}  ifr'.format(min(i0, i1), max(i0, i1)), file=bad_f)
     print('tcols:', n_tcols, 'icols:', n_icols, 'common:', n_ccols,
