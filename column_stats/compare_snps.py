@@ -139,9 +139,11 @@ class SNP:
                 if self.gts[ii] == '.':
                     assert self.gts[ii+1] == '.'
                     continue
-                if self.gts[ii:ii+2] == true_snp.gts[ii:ii+2]:
+                gt = self.gts[ii:ii+2]
+                t_gt = true_snp.gts[ii:ii+2]
+                if gt == t_gt or gt[::-1] == t_gt:
                     correct += 1
-                elif self.gts[ii] == self.gts[ii+1]:
+                elif gt[0] == gt[1]:
                     wrong_homs += 1
                 else:
                     wrong_hets += 1
@@ -150,10 +152,12 @@ class SNP:
     def n_common_gts(self, other):
         assert self.n_samples() == other.n_samples()
         n = 0
-        for gt_i in range(self.n_samples()):
-                i = 2 * gt_i
-                if self.gts[i:i+2] == other.gts[i:i+2]:
-                    if not '.' in self.gts[i:i+2]:
+        for i in range(self.n_samples()):
+                ii = 2 * i
+                gt = self.gts[ii:ii+2]
+                if not '.' in gt:
+                    o_gt = other.gts[ii:ii+2]
+                    if gt == o_gt or gt[::-1] == o_gt:
                         n += 1
         return n
 
@@ -196,10 +200,8 @@ class SNP:
                     if f[0] == '.':
                         continue
                     assert f[1] in '/|'
-                    gts[2*i] = alleles[int(f[0]) - 1]
-                    gts[2*i+1] = alleles[int(f[2]) - 1]
-                    if gts[2*i+1] < gts[2*i]:
-                        gts[2*i], gts[2*i+1] = gts[2*i+1], gts[2*i]
+                    gts[2*i] = alleles[int(f[0])]
+                    gts[2*i+1] = alleles[int(f[2])]
             else:
                 assert 'GL' in vcf_fields[8]
                 assert len(alleles) == 2
@@ -215,10 +217,11 @@ class SNP:
                     assert len(gls) == 3 # ref/ref, ref/alt, alt/alt
                     best_gt = gls.index(max(gls))
                     ii = 2 * i
-                    # TODO find a proper way to handle ANGSD's reverse order.
-                    # TODO (currently reversed)
+                    # N.B. Allele indexes are currently reversed; find a proper
+                    # way to handle ANGSD's reverse order.
                     gts[ii] = alleles[1] if best_gt < 2 else alleles[0]
                     gts[ii+1] = alleles[1] if best_gt < 1 else alleles[0]
+                    # SNP genotypes aren't phased anyway, sort them.
                     if gts[ii+1] < gts[ii]:
                         gts[ii], gts[ii+1] = gts[ii+1], gts[ii]
                     # GQ.
@@ -282,34 +285,115 @@ class TLocGuesser:
 
     def guess(self, chrom, pos0):
         assert type(pos0) == int
+        guesses = []
         if not chrom in self.lefts:
             # Mapped to a chromosome that doesn't have any true loci.
-            return None, None
+            return guesses
         lefts = self.lefts[chrom]
         rights = self.rights[chrom]
         left_i1 = bisect.bisect(lefts, pos0)
         if left_i1 == 0:
             # Before the start of the first locus.
-            return None, None
+            return guesses
         left = lefts[left_i1 - 1]
         left_tloc = self.left_to_tloc[chrom][left]
         right_i = bisect.bisect_left(rights, pos0)
         if right_i == len(rights):
             # After the end of the last locus.
-            return None, None
+            return guesses
         right = rights[right_i]
         right_tloc = self.right_to_tloc[chrom][right]
-        if left_tloc.name != right_tloc.name:
+        if left_tloc.name == right_tloc.name:
+            col = TLocGuesser.pos_to_col(pos0, left_tloc)
+            guesses.append( (left_tloc, col) )
+        elif left_tloc.span[1] >= right_tloc.span[0]:
+            # In a cutsite (as simulated loci are otherwise not overlapping).
+            for tloc in [left_tloc, right_tloc]:
+                col = TLocGuesser.pos_to_col(pos0, tloc)
+                guesses.append( (tloc, col) )
+        else:
             # In between loci.
-            # assert left_tloc.span[1] < right_tloc.span[0] # Not an overlap (or sorting issue).
-            return None, None
-        assert left_tloc is right_tloc
-        col = pos0 - left if left_tloc.strand == '+' else right - pos0
-        return left_tloc, col
+            assert left_tloc.span[1] < pos0 < right_tloc.span[0]
+        return guesses
 
-def load_true_snps(loci_vcf_f):
+    def map_by_cutsite(self, chrom, pos_firstbp):
+        loc = None
+        guesses = self.guess(chrom, pos_firstbp)
+        for guess in guesses:
+            if guess[1] == 0:
+                assert loc is None # (At most one locus should match exactly.)
+                loc = guess[0]
+        return loc
+
+    @staticmethod
+    def pos_to_col(pos, tloc):
+        assert tloc.span[0] <= pos <= tloc.span[1]
+        return pos - tloc.span[0] if tloc.strand == '+' else tloc.span[1] - pos
+
+class TLocHaplotypes:
+    def __init__(self, tloc, tcols, hap_gts):
+        assert type(tloc) == str
+        assert type(tcols) == list
+        self.tloc = tloc
+        self.tcols = tcols
+        self.gts = None
+        if len(tcols) > 0:
+            assert type(hap_gts) == list
+            self.gts = []
+            for gt in hap_gts:
+                if gt is None:
+                    self.gts.append('.' * (2 * len(tcols)))
+                else:
+                    assert type(gt)==list and len(gt)==2
+                    assert type(gt[0]) == str and type(gt[1]) == str
+                    assert len(gt[0]) == len(gt[1]) == len(tcols)
+                    self.gts.append(gt[0])
+                    self.gts.append(gt[1])
+            self.gts = ''.join(self.gts)
+            assert len(self.gts) % (2*len(tcols)) == 0
+        self.iloc = None
+        self.icols = None
+
+    def n_samples(self):
+        assert len(self.gts) % (2*len(self.tcols)) == 0
+        return len(self.gts) // (2*len(self.tcols))
+
+    def restrict_to_columns(self, tcols):
+        col_indexes = [ self.tcols.index(c) for c in tcols ]
+        gts_new = []
+        for i in range(self.n_samples()):
+            ii = i * len(self.tcols) * 2
+            for c_i in col_indexes:
+                gts_new.append(self.gts[ii+c_i])
+            ii += len(self.tcols)
+            for c_i in col_indexes:
+                gts_new.append(self.gts[ii+c_i])
+        self.gts = ''.join(gts_new)
+        self.tcols = tcols
+        assert len(self.gts) % (2*len(tcols)) == 0
+
+    @staticmethod
+    def build_haps(true_snps):
+        assert type(true_snps) == list
+        assert true_snps
+        n_samples = true_snps[0].n_samples()
+        assert all([ s.n_samples() == n_samples for s in true_snps ])
+        hap_gts = [ None for _ in range(n_samples) ]
+        for i in range(n_samples):
+            left = []
+            right = []
+            for snp in true_snps:
+                ii = 2*i
+                left.append(snp.gts[ii])
+                right.append(snp.gts[ii+1])
+            hap_gts[i] = [''.join(left), ''.join(right)]
+        return hap_gts
+
+def parse_true_snps(loci_vcf_f):
     true_snps = {}
+    true_haps = {}
     loc = None
+    loc_snps = []
     for line in loci_vcf_f:
         if line[0] == '#':
             continue
@@ -324,21 +408,28 @@ def load_true_snps(loci_vcf_f):
             continue
         # Locus & column.
         if fields[0] != loc:
+            if loc_snps:
+                true_haps[loc] = TLocHaplotypes(
+                    loc, [s.col for s in loc_snps],
+                    TLocHaplotypes.build_haps(loc_snps))
             loc = fields[0]
+            loc_snps = []
         col = int(fields[1]) - 1
         # Alleles & genotypes.
         alleles, gts, gqs = SNP.parse_vcf_snp(fields)
-        try:
-            assert len(alleles) == 2
-        except:
-            print(line)
-            raise
+        assert len(alleles) == 2
         # Record it.
-        true_snps[ (loc, col) ] = SNP(loc, col, alleles, gts, gqs=gqs)
-    return true_snps
+        snp = SNP(loc, col, alleles, gts, gqs=gqs)
+        true_snps[ (loc, col) ] = snp
+        loc_snps.append(snp)
+    if loc_snps:
+        true_haps[loc] = TLocHaplotypes(
+            loc, [s.col for s in loc_snps],
+            TLocHaplotypes.build_haps(loc_snps))
+    return true_snps, true_haps
 
-def load_inferred_snps(vcf_f, tloc_col_guesser, denovo_loci_alignments=None):
-     # TODO Handle collisions!
+def parse_inferred_snps(vcf_f, tloc_col_guesser, denovo_loci_alignments=None):
+     # FIXME: Handle collisions!
     snps = {}
     snps[None] = {
         'monomorphic' : 0,
@@ -373,22 +464,22 @@ def load_inferred_snps(vcf_f, tloc_col_guesser, denovo_loci_alignments=None):
                 snps[None]['unmapped_ctg'] += 1
                 continue
             chrom, pos, strand, cigar = denovo_loci_alignments[ctg]
-            try:
-                spliced_ctg_col = splice_column(ctg_col, cigar)
-            except:
-                print('Error: At VCF record:', line.rstrip('\n'), sep='\n', file=sys.stderr)
-                raise
+            spliced_ctg_col = splice_column(ctg_col, cigar)
             if spliced_ctg_col is None:
                 # This part of the contig is not aligned.
                 snps[None]['unmapped_col'] += 1
                 continue
             pos += spliced_ctg_col if strand == '+' else -int(spliced_ctg_col)
         # True locus & column.
-        tloc, col = tloc_col_guesser.guess(chrom, pos)
-        if tloc is None:
-            # For completeness, we create key '(chrom, pos)'.
+        loc_guesses = tloc_col_guesser.guess(chrom, pos)
+        if len(loc_guesses) == 0:
             snps[None]['no_tloc'] += 1
             continue
+        elif len(loc_guesses) > 1:
+            # Within the cutsite; ignore it.
+            snps[None]['no_tloc'] += 1 # XXX
+            continue
+        tloc, col = loc_guesses[0]
         # Record it.
         if denovo_loci_alignments is not None:
             snp = SNP(tloc.name, col, alleles, gts, gqs=gqs,
@@ -401,6 +492,71 @@ def load_inferred_snps(vcf_f, tloc_col_guesser, denovo_loci_alignments=None):
             snp.rev_compl()
         snps[ (tloc.name, col) ] = snp
     return snps
+
+def parse_inferred_haps(haps_vcf_f, tloc_guesser, denovo_loci_alignments): #TODO:
+    haps = {}
+    haps[None] = {
+        'unmapped_ctg' : 0,
+        'no_tloc' : 0}
+    for line in haps_vcf_f:
+        if line[0] == '#':
+            continue
+        fields = line.rstrip('\n').split('\t')
+        # Genomic pos.
+        chrom = fields[0]
+        pos = int(fields[1]) - 1
+        # Check if we have to remap the contig.
+        if denovo_loci_alignments is not None:
+            assert pos == 0
+            ctg = chrom
+            if not ctg in denovo_loci_alignments:
+                # This contig is not aligned.
+                haps[None]['unmapped_ctg'] += 1
+                continue
+            chrom, pos, _, cigar = denovo_loci_alignments[ctg]
+        # Find the matching true locus.
+        tloc = tloc_guesser.map_by_cutsite(chrom, pos)
+        if tloc is None:
+            haps[None]['no_tloc'] += 1
+            continue
+        # Alleles & genotypes.
+        assert fields[4] != '.'
+        alleles = [ fields[3] ] + fields[4].split(',')
+        if denovo_loci_alignments is None and tloc.strand == '-':
+            alleles = [ rev_compl(a) for a in alleles ]
+        # Genotypes.
+        gts = []
+        assert fields[8].startswith('GT')
+        for f in fields[9:]:
+            if f[0] == '.':
+                gts.append(None)
+                continue
+            i = f.find(':')
+            a1, a2 = f.split('/') if i<0 else f[:i].split('/')
+            gts.append([ alleles[int(a1)], alleles[int(a2)] ])
+        # Columns.
+        tcols = re.search(r'snp_columns=([0-9,]+)', fields[7])
+        assert tcols
+        tcols = [ int(c) - 1 for c in tcols.group(1).split(',') ]
+        assert tcols
+        hap = TLocHaplotypes(tloc.name, tcols, gts)
+        if denovo_loci_alignments is not None:
+            ctg_cols = tcols
+            kept_cols = []
+            tcols = []
+            for c in ctg_cols:
+                spliced_ctg_col = splice_column(c, cigar)
+                if spliced_ctg_col is None:
+                    # This part of the contig is not aligned.
+                    continue
+                kept_cols.append(c)
+                tcols.append(spliced_ctg_col)
+            if len(kept_cols) < len(ctg_cols):
+                hap.restrict_to_columns(kept_cols)
+            hap.tcols = tcols
+        # Record it.
+        haps[tloc.name] = hap
+    return haps
 
 def true_snp_filter(snp):
     return all([
@@ -423,22 +579,21 @@ def compare(
         colstats_f,
         per_snp_stats_f,
         true_snps,
-        inferred_snps
-        ):
+        inferred_snps):
     # Total number of SNPs in each set.
     print('true SNPs:', len(true_snps))
     print('inferred SNPs:', len(inferred_snps))
     # Number of common SNPs (genomic position _and_ alleles):
-    common = set(inferred_snps.keys()) & set(true_snps.keys())
-    n_common_pos = len(common)
-    common = { snp for snp in common if inferred_snps[snp].alleles == true_snps[snp].alleles }
-    print('common SNPs:', len(common),
-        '(plus', n_common_pos - len(common),
+    common_snps = set(inferred_snps.keys()) & set(true_snps.keys())
+    n_common_pos = len(common_snps)
+    common_snps = { snp for snp in common_snps if inferred_snps[snp].alleles == true_snps[snp].alleles }
+    print('common SNPs:', len(common_snps),
+        '(plus', n_common_pos - len(common_snps),
         'SNPs at known genomic positions but with unexpected alleles)')
     # Precision & recall.
     print('\nSNPs @1-1000')
-    print('precision:  {:.6f}'.format( len(common) / len(inferred_snps) ))
-    print('recall:     {:.6f}'.format( len(common) / len(true_snps) ))
+    print('precision:  {:.6f}'.format( len(common_snps) / len(inferred_snps) ))
+    print('recall:     {:.6f}'.format( len(common_snps) / len(true_snps) ))
     # Precision & recall (basepairs 25-125).
     t_snps_24_124 = { pos for pos, snp in true_snps.items() if 24 <= snp.col <= 124 }
     ifr_snps_24_124 = { pos for pos, snp in inferred_snps.items() if 24 <= snp.col <= 124 }
@@ -504,7 +659,7 @@ def compare(
                         iloc_col=('{}:{}'.format(g_snp.iloc, g_snp.icol+1)
                             if g_snp.iloc is not None else 'NA'),
                         called=called, correct=correct, w_hom=wrong_homs, w_het=wrong_hets))
-        n_tot_gts = n_samples * len(common)
+        n_tot_gts = n_samples * len(common) # FIXME: Some GTs may not be recoverable due to dropouts.
         colstats_f.write('{col}'
             '\t{n_true}\t{n_ifr}\t{n_common}'
             '\t{recall:.6f}\t{precision:.6f}'
@@ -530,9 +685,112 @@ def compare(
     print('\nGTs @25-125')
     print('precision:  {:.6f}'.format( gt_n_common_24_124 / gt_n_ifr_24_124 ))
     print('recall:     {:.6f}'.format( gt_n_common_24_124 / gt_n_true_24_124 ))
+    return common_snps
+
+def compare_haps(true_haps, ifr_haps, common_snps): #TODO:
+    print('\nCOMPARE_HAPS', flush=True)
+    bad_f = open('bad_haps', 'w') #TODO:
+    n_tcols = 0
+    n_icols = 0
+    n_ccols = 0
+    n_true_gts = 0
+    n_called_gts = 0
+    n_correct_gts = 0
+    for tloc_name, i_haps in ifr_haps.items():
+        assert tloc_name in true_haps
+        t_haps = true_haps[tloc_name]
+        common_cols = []
+        for c in t_haps.tcols:
+            if c in i_haps.tcols and (tloc_name, c) in common_snps:
+                common_cols.append(c)
+        n_tcols += len(t_haps.tcols)
+        n_icols += len(i_haps.tcols)
+        n_ccols += len(common_cols)
+        if len(common_cols) == 0:
+            continue
+        t_haps.restrict_to_columns(common_cols)
+        i_haps.restrict_to_columns(common_cols)
+        assert len(i_haps.gts) == len(i_haps.gts)
+        for i in range(t_haps.n_samples()):
+            ii = i * len(common_cols) * 2
+            if t_haps.gts[ii] == '.':
+                continue
+            n_true_gts += 1
+            if i_haps.gts[ii] == '.':
+                continue
+            n_called_gts += 1
+            t0 = t_haps.gts[ii:ii+len(common_cols)]
+            t1 = t_haps.gts[ii+len(common_cols):ii+2*len(common_cols)]
+            i0 = i_haps.gts[ii:ii+len(common_cols)]
+            i1 = i_haps.gts[ii+len(common_cols):ii+2*len(common_cols)]
+            if (i0 == t0 and i1 == t1) or (i0 == t1 and i1 == t0):
+                n_correct_gts += 1
+            else:
+                print(file=bad_f)
+                print(tloc_name, ','.join(t_haps.tcols), file=bad_f)
+                print('{}/{}  true'.format(min(t0, t1), max(t0, t1)), file=bad_f)
+                print('{}/{}  ifr'.format(min(i0, i1), max(i0, i1)), file=bad_f)
+    print('tcols:', n_tcols, 'icols:', n_icols, 'common:', n_ccols,
+        f'-- {n_ccols/n_tcols:.4f} {n_ccols/n_icols:.4f}')
+    print('true_gts:', n_true_gts, 'called_gts:', n_called_gts, 'correct:', n_correct_gts)
+    print('Recall: {:.6f}'.format(n_correct_gts / n_true_gts))
+    print('Precision: {:.6f}'.format(n_correct_gts / n_called_gts))
+
+def load_true_snps(sims_vcf_path):
+    print('Loading true SNPs...', flush=True)
+    if os.path.exists(sims_vcf_path + '.pkl'):
+        print('(from pickle file)', flush=True)
+        true_snps, true_haps = pickle.load(open(sims_vcf_path + '.pkl', 'rb'))
+    else:
+        true_snps, true_haps = parse_true_snps(gzip.open(sims_vcf_path, 'rt'))
+        pickle.dump([true_snps, true_haps], open(sims_vcf_path + '.pkl', 'wb'))
+    return true_snps, true_haps
+
+def load_inferred_snps(vcf_path, sims_fa_path, ctg_bam_path=None, haps_vcf_path=None):
+    ifr_snps = None
+    ifr_haps = None
+    true_loci = None
+    tloc_guesser = None
+    denovo_alignments = None
+    # SNPs.
+    print('Loading inferred SNPs...', flush=True)
+    if os.path.exists(vcf_path + '.pkl'):
+        print('(from pickle file)', flush=True)
+        ifr_snps = pickle.load(open(vcf_path + '.pkl', 'rb'))
+    else:
+        true_loci = TrueLoc.load_true_loci(gzip.open(sims_fa_path, 'rt'))
+        tloc_guesser = TLocGuesser(true_loci)
+        if ctg_bam_path is not None:
+            denovo_alignments = load_alignments(ctg_bam_path)
+        ifr_vcf_f = (
+            gzip.open(vcf_path, 'rt') if re.search(r'\.gz$', vcf_path)
+            else open(vcf_path))
+        ifr_snps = parse_inferred_snps(
+            ifr_vcf_f, tloc_guesser, denovo_alignments)
+        pickle.dump(ifr_snps, open(vcf_path + '.pkl', 'wb'))
+    # Haplotypes.
+    if haps_vcf_path is not None:
+        print('Loading inferred haplotypes...', flush=True)
+        if os.path.exists(haps_vcf_path + '.pkl'):
+            print('(from pickle file)', flush=True)
+            ifr_haps = pickle.load(open(haps_vcf_path + '.pkl', 'rb'))
+        else:
+            if true_loci is None:
+                true_loci = TrueLoc.load_true_loci(gzip.open(sims_fa_path, 'rt'))
+            if tloc_guesser is None:
+                tloc_guesser = TLocGuesser(true_loci)
+            if ctg_bam_path is not None:
+                if denovo_alignments is None:
+                    denovo_alignments = load_alignments(ctg_bam_path)
+            ifr_haps_f = (
+                gzip.open(haps_vcf_path, 'rt') if re.search(r'\.gz$', haps_vcf_path)
+                else open(haps_vcf_path))
+            ifr_haps = parse_inferred_haps(
+                ifr_haps_f, tloc_guesser, denovo_alignments)
+            pickle.dump(ifr_haps, open(haps_vcf_path + '.pkl', 'wb'))
+    return ifr_snps, ifr_haps
 
 prog_name = os.path.basename(__file__)
-
 argparser = argparse.ArgumentParser(
     prog=prog_name,
     usage='\n{} --sims SIMS_DIR --vcf SNPS [--contigs-bam ALNS]'.format(prog_name),
@@ -555,12 +813,9 @@ def main(args):
     assert os.path.exists(args.sims_fa)
     assert os.path.exists(args.sims_vcf)
     assert os.path.exists(args.vcf)
-    if args.contigs_bam is not None:
-        assert os.path.exists(args.contigs_bam)
-    if args.haps_vcf is not None:
-        assert os.path.exists(args.contigs_bam)
-    if args.snp_wl is not None:
-        assert os.path.exists(args.snp_wl)
+    assert args.contigs_bam is None or os.path.exists(args.contigs_bam)
+    assert args.haps_vcf is None or os.path.exists(args.haps_vcf)
+    assert args.snp_wl is None or os.path.exists(args.snp_wl)
 
     if __name__ == '__main__':
         log_f = open('./{}.log'.format(args.out_prefix), 'w')
@@ -569,40 +824,15 @@ def main(args):
         print('Called as:\n{}\n'.format(' '.join(sys.argv)))
 
     # Load true SNPs.
-    print('Loading true SNPs...', flush=True)
-    if os.path.exists(args.sims_vcf + '.pkl'):
-        print('(from pickle file)', flush=True)
-        true_snps = pickle.load(open(args.sims_vcf + '.pkl', 'rb'))
-    else:
-        true_snps = load_true_snps(gzip.open(args.sims_vcf, 'rt'))
-        pickle.dump(true_snps, open(args.sims_vcf + '.pkl', 'wb'))
+    true_snps, true_haps = load_true_snps(args.sims_vcf)
+    if args.haps_vcf is None:
+        del true_haps
 
     # Load inferred SNPs.
-    print('Loading inferred SNPs...', flush=True)
-    if os.path.exists(args.vcf + '.pkl'):
-        print('(from pickle file)', flush=True)
-        ifr_snps = pickle.load(open(args.vcf + '.pkl', 'rb'))
-    else:
-        # Read true loci positions.
-        print('(loading true contig positions...)', flush=True)
-        true_loci = TrueLoc.load_true_loci(gzip.open(args.sims_fa, 'rt'))
-        tloc_col_guesser = TLocGuesser(true_loci)
-        # Read denovo alignments
-        print('(loading denovo contig alignments...)', flush=True)
-        if args.contigs_bam is not None:
-            denovo_alignments = load_alignments(args.contigs_bam)
-        # Read the VCF.
-        print('(parsing the VCF...)', flush=True)
-        if re.search(r'\.gz$', args.vcf):
-            inferred_vcf_f = gzip.open(args.vcf, 'rt')
-        else:
-            inferred_vcf_f = open(args.vcf)
-        ifr_snps = load_inferred_snps(
-            inferred_vcf_f,
-            tloc_col_guesser,
-            denovo_alignments if args.contigs_bam is not None else None)
-        pickle.dump(ifr_snps, open(args.vcf + '.pkl', 'wb'))
-    ifr_stats = ifr_snps.pop(None)
+    ifr_snps, ifr_haps = load_inferred_snps(
+        args.vcf, args.sims_fa, args.contigs_bam, args.haps_vcf)
+    ifr_stats = ifr_snps[None]
+    del ifr_snps[None]
     print('The inferred SNPs VCF contained:\n'
         '  {ok:6d} SNPs mapped to true loci\n'
         '  {mono:6d} monomorphic records\n'
@@ -618,17 +848,33 @@ def main(args):
             ucol = ifr_stats['unmapped_col'],
             notloc = ifr_stats['no_tloc']
         ), end='')
+    if args.haps_vcf is not None:
+        ifr_haps_stats = ifr_haps[None]
+        del ifr_haps[None]
+        print('The inferred haplotyoes VCF contained:\n'
+            '  {ok:6d} loci mapped to a true locus\n'
+            '  {ua:6d} unaligned loci\n'
+            '  {um:6d} loci not matching a true locus\n'
+            .format(
+                ok = len(ifr_haps),
+                ua = ifr_haps_stats['unmapped_ctg'],
+                um = ifr_haps_stats['no_tloc']
+            ), end='')
+    else:
+        del ifr_haps
 
+    # Load the SNP whitelist.
     if args.snp_wl is not None:
         print('\nSelecting required SNPs...', flush=True)
         selected_snps = set()
         for line in open(args.snp_wl):
-            assert line.count(':') == 1, 'Format is TLOC:COL'
+            assert line.count(':') == 1 # Format is TLOC:COL.
             tloc, col = line.rstrip('\n').split(':')
             col = int(col) - 1
             selected_snps.add( (tloc, col) )
             if (tloc, col) not in true_snps:
                 print('Warning: {}:{} is not a true SNP.'.format(tloc, col+1), file=sys.stderr)
+        # Apply it.
         true_snps = { pos : snp for pos, snp in true_snps.items() if pos in selected_snps }
         ifr_snps = { pos : snp for pos, snp in ifr_snps.items() if pos in selected_snps }
         print('Selection comprises {} SNPs.'.format(len(selected_snps)))
@@ -652,14 +898,16 @@ def main(args):
 
     # Compare the snps.
     print('Comparing true & inferred SNPs...', flush=True)
-    compare(
+    common_snps = compare(
         open(args.out_prefix+'.colstats.tsv', 'w'),
         open(args.out_prefix+'.snpstats.tsv', 'w') if args.per_snp_stats else None,
-        true_snps,
-        ifr_snps)
+        true_snps, ifr_snps)
+
+    # Compare the haps:
+    if args.haps_vcf:
+        compare_haps(true_haps, ifr_haps, common_snps)
 
     print('\nDone.')
 
 if __name__ == '__main__':
-    sys.tracebacklimit = 1
     main(argparser.parse_args())
