@@ -131,6 +131,9 @@ class SNP:
 
     def assess_gts(self, true_snp):
         assert self.n_samples() == true_snp.n_samples()
+        n_called = 0
+        n_homs = 0
+        n_hets = 0
         correct = 0
         wrong_homs = 0
         wrong_hets = 0
@@ -139,7 +142,12 @@ class SNP:
                 if self.gts[ii] == '.':
                     assert self.gts[ii+1] == '.'
                     continue
+                n_called += 1
                 gt = self.gts[ii:ii+2]
+                if gt[0] == gt[1]:
+                    n_homs += 1
+                else:
+                    n_hets += 1
                 t_gt = true_snp.gts[ii:ii+2]
                 if gt == t_gt or gt[::-1] == t_gt:
                     correct += 1
@@ -147,7 +155,9 @@ class SNP:
                     wrong_homs += 1
                 else:
                     wrong_hets += 1
-        return correct+wrong_homs+wrong_hets, correct, wrong_homs, wrong_hets
+        assert n_called == n_homs + n_hets
+        assert n_called == correct + wrong_homs + wrong_hets
+        return n_called, n_homs, n_hets, correct, wrong_homs, wrong_hets
 
     def n_common_gts(self, other):
         assert self.n_samples() == other.n_samples()
@@ -493,7 +503,7 @@ def parse_inferred_snps(vcf_f, tloc_col_guesser, denovo_loci_alignments=None):
         snps[ (tloc.name, col) ] = snp
     return snps
 
-def parse_inferred_haps(haps_vcf_f, tloc_guesser, denovo_loci_alignments): #TODO:
+def parse_inferred_haps(haps_vcf_f, tloc_guesser, denovo_loci_alignments):
     haps = {}
     haps[None] = {
         'unmapped_ctg' : 0,
@@ -554,6 +564,8 @@ def parse_inferred_haps(haps_vcf_f, tloc_guesser, denovo_loci_alignments): #TODO
             if len(kept_cols) < len(ctg_cols):
                 hap.restrict_to_columns(kept_cols)
             hap.tcols = tcols
+            hap.iloc = ctg
+            hap.icols = ctg_cols
         # Record it.
         haps[tloc.name] = hap
     return haps
@@ -635,15 +647,21 @@ def compare(
         common = set(t_snps.keys()) & set(g_snps.keys())
         common = { k for k in common if g_snps[k].alleles == t_snps[k].alleles }
         # Common genotyopes.
+        n_true_gts = 0
         n_called_gts = 0
+        n_called_homs = 0
+        n_called_hets = 0
         n_correct_gts = 0
         n_wrong_homs = 0
         n_wrong_hets = 0
         for k in common:
             g_snp = g_snps[k]
             t_snp = t_snps[k]
-            called, correct, wrong_homs, wrong_hets = g_snp.assess_gts(t_snp)
+            n_true_gts += (len(t_snp.gts) - t_snp.gts.count('.')) // 2
+            called, homs, hets, correct, wrong_homs, wrong_hets = g_snp.assess_gts(t_snp)
             n_called_gts += called
+            n_called_homs += homs
+            n_called_hets += hets
             n_correct_gts += correct
             n_wrong_homs += wrong_homs
             n_wrong_hets += wrong_hets
@@ -659,7 +677,6 @@ def compare(
                         iloc_col=('{}:{}'.format(g_snp.iloc, g_snp.icol+1)
                             if g_snp.iloc is not None else 'NA'),
                         called=called, correct=correct, w_hom=wrong_homs, w_het=wrong_hets))
-        n_tot_gts = n_samples * len(common) # FIXME: Some GTs may not be recoverable due to dropouts.
         colstats_f.write('{col}'
             '\t{n_true}\t{n_ifr}\t{n_common}'
             '\t{recall:.6f}\t{precision:.6f}'
@@ -673,12 +690,12 @@ def compare(
                 n_common = len(common),
                 recall = len(common) / len(t_snps) if t_snps else float('nan'),
                 precision = len(common) / len(g_snps)  if g_snps else float('nan'),
-                gt_recall = n_correct_gts / n_tot_gts if n_tot_gts > 0 else float('nan'),
+                gt_recall = n_correct_gts / n_true_gts if n_true_gts > 0 else float('nan'),
                 gt_precision = n_correct_gts / n_called_gts if n_called_gts else float('nan'),
-                gt_err_homcalls = n_wrong_homs / n_called_gts if n_called_gts else float('nan'),
-                gt_err_hetcalls = n_wrong_hets / n_called_gts if n_called_gts else float('nan')))
+                gt_err_homcalls = n_wrong_homs / n_called_homs if n_called_homs else float('nan'),
+                gt_err_hetcalls = n_wrong_hets / n_called_hets if n_called_hets else float('nan')))
         if 24 <= col <= 124:
-            gt_n_true_24_124 += n_tot_gts
+            gt_n_true_24_124 += n_true_gts
             gt_n_ifr_24_124 += n_called_gts
             gt_n_common_24_124 += n_correct_gts
     # GT precision & recall (basepairs 25-125).
@@ -687,15 +704,21 @@ def compare(
     print('recall:     {:.6f}'.format( gt_n_common_24_124 / gt_n_true_24_124 ))
     return common_snps
 
-def compare_haps(true_haps, ifr_haps, common_snps): #TODO:
+def compare_haps(true_haps, ifr_haps, common_snps):
     print('\nCOMPARE_HAPS', flush=True)
-    bad_f = open('bad_haps', 'w') #TODO:
+    bad_f = open('compare_snps.bad_haps', 'w') #TODO:
     n_tcols = 0
     n_icols = 0
     n_ccols = 0
     n_true_gts = 0
     n_called_gts = 0
+    n_hom_calls = 0
+    n_het_calls = 0
     n_correct_gts = 0
+    n_wrong_to_io = 0 # wrong & true is hom, inferred is hom (but wrong allele)
+    n_wrong_to_ie = 0 # wrong & true is hom inferred is het.
+    n_wrong_te_io = 0
+    n_wrong_te_ie = 0
     for tloc_name, i_haps in ifr_haps.items():
         assert tloc_name in true_haps
         t_haps = true_haps[tloc_name]
@@ -723,18 +746,58 @@ def compare_haps(true_haps, ifr_haps, common_snps): #TODO:
             t1 = t_haps.gts[ii+len(common_cols):ii+2*len(common_cols)]
             i0 = i_haps.gts[ii:ii+len(common_cols)]
             i1 = i_haps.gts[ii+len(common_cols):ii+2*len(common_cols)]
+            if i0 == i1:
+                n_hom_calls += 1
+            else:
+                n_het_calls += 1
             if (i0 == t0 and i1 == t1) or (i0 == t1 and i1 == t0):
                 n_correct_gts += 1
             else:
+                if i0 == i1:
+                    if t0 == t1:
+                        n_wrong_to_io += 1
+                    else:
+                        n_wrong_te_io += 1
+                else:
+                    if t0 == t1:
+                        n_wrong_to_ie += 1
+                    else:
+                        n_wrong_te_ie += 1
+                # Print some additional diagnostics.
                 print(file=bad_f)
-                print(tloc_name, t_haps.tcols, file=bad_f)
-                print('{}/{}  true'.format(min(t0, t1), max(t0, t1)), file=bad_f)
-                print('{}/{}  ifr'.format(min(i0, i1), max(i0, i1)), file=bad_f)
+                print(tloc_name, i_haps.iloc, t_haps.tcols, file=bad_f)
+                print('{}/{}  true: {}'.format(
+                    min(t0, t1), max(t0, t1), 'hom' if t0==t1 else 'het'),
+                    file=bad_f)
+                print('{}/{}  ifr: {}'.format(
+                    min(i0, i1), max(i0, i1), 'hom' if i0==i1 else 'het'),
+                    file=bad_f)
+                if i0==t0 or i0==t1 or i1==t0 or i1==t1:
+                    print('one_good', file=bad_f)
+                else:
+                    print('both_wrong', file=bad_f)
+                dp = 0
+                dx = 0
+                for i in range(len(common_cols)):
+                    if i0[i] != t0[i]:
+                        dp += 1
+                    if i1[i] != t1[i]:
+                        dp += 1
+                    if i0[i] != t1[i]:
+                        dx += 1
+                    if i1[i] != t0[i]:
+                        dx += 1
+                print('d={}'.format(min(dp, dx)), file=bad_f)
     print('tcols:', n_tcols, 'icols:', n_icols, 'common:', n_ccols,
         f'-- {n_ccols/n_tcols:.4f} {n_ccols/n_icols:.4f}')
     print('true_gts:', n_true_gts, 'called_gts:', n_called_gts, 'correct:', n_correct_gts)
     print('Recall: {:.6f}'.format(n_correct_gts / n_true_gts))
     print('Precision: {:.6f}'.format(n_correct_gts / n_called_gts))
+    print('Err. rate for hom. calls: {:.6f} (out of {})'.format((n_wrong_to_io+n_wrong_te_io) / n_hom_calls, n_hom_calls))
+    print('Err. rate for het. calls: {:.6f} (out of {})'.format((n_wrong_to_ie+n_wrong_te_ie) / n_het_calls, n_het_calls))
+    nw = n_wrong_to_io + n_wrong_te_io + n_wrong_to_ie + n_wrong_te_ie
+    print('Error types:  thom-ihom:{:.3f}  thom-ihet:{:.3f}  thet-ihom:{:.3f}  thet-ihet:{:.3f}'
+        .format(n_wrong_to_io/nw, n_wrong_to_ie/nw, n_wrong_te_io/nw, n_wrong_te_ie/nw))
 
 def load_true_snps(sims_vcf_path):
     print('Loading true SNPs...', flush=True)
