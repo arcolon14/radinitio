@@ -209,7 +209,7 @@ def pcr_error_distrib(ampl_clone_size_distrib, pcr_cycles, temp_len):
 
     # Calculate the probability of per-molecule PCR error
     # Fidelity of Phusion HF Polymerase (error per bp, per cycle)
-    enz_fidelity = 5.0e-7 
+    enz_fidelity = 4.4e-7 
     p_mut = enz_fidelity * pcr_cycles * temp_len
 
     # Determine the binomial distribution mutation probabilities for each clone size
@@ -229,8 +229,6 @@ def pcr_error_distrib(ampl_clone_size_distrib, pcr_cycles, temp_len):
             n_error_probs[n_errors] += (
                 ampl_clone_size_distrib[ampl_clone_size]
                 * binom_distribs[ampl_clone_size][n_errors])
-    n_error_probs = [ x / (1 - n_error_probs[0]) for x in n_error_probs ]
-    n_error_probs[0] = 0.0
 
     return n_error_probs
 
