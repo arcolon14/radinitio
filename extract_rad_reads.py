@@ -3,6 +3,7 @@
 import random, gzip, time, sys, optparse, os, multiprocessing
 import numpy as np
 from scipy.stats import poisson
+from scipy.stats import binom
 
 # Reverse compliment a sequence
 def rev_comp(seq):
@@ -200,7 +201,42 @@ def seq_clone_size_distrib(ampl_clone_size_distrib, n_templates, n_sequenced_rea
 
     return n_dupls_probs
 
+# Distribution of PCR errors
+#   Calculates the frequency of mutations in the amplified PCR clone pool
+#   Structure: Epn, where p is probability of sequencing n molecules with PCR Error
+#       [ Ep0, Ep1, Ep2, Ep3, Ep4, ... ]
+def pcr_error_distrib(ampl_clone_size_distrib, pcr_cycles, temp_len):
+
+    # Calculate the probability of per-molecule PCR error
+    # Fidelity of Phusion HF Polymerase (error per bp, per cycle)
+    enz_fidelity = 5.0e-7 
+    p_mut = enz_fidelity * pcr_cycles * temp_len
+
+    # Determine the binomial distribution mutation probabilities for each clone size
+    max_error_in_clone = 100
+    binom_distribs = [
+        binom.pmf(
+            range(max_error_in_clone), 
+            ampl_clone_size,
+            p_mut, 
+            0)
+        for ampl_clone_size in range(len(ampl_clone_size_distrib)) ]
+
+    # Final PCR error distribution in sequence clone pool
+    n_error_probs = [ 0.0 for _ in range(max_error_in_clone) ]
+    for n_errors in range(max_error_in_clone):
+        for ampl_clone_size in range(len(ampl_clone_size_distrib)):
+            n_error_probs[n_errors] += (
+                ampl_clone_size_distrib[ampl_clone_size]
+                * binom_distribs[ampl_clone_size][n_errors])
+    n_error_probs = [ x / (1 - n_error_probs[0]) for x in n_error_probs ]
+    n_error_probs[0] = 0.0
+
+    return n_error_probs
+
+#
 # Iterate over a sample and simulate all reads
+#
 def process_sample(*args):
     if len(args) == 1:
         args = args[0]
