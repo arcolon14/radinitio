@@ -825,9 +825,7 @@ def load_inferred_snps(vcf_path, sims_fa_path, ctg_bam_path=None, haps_vcf_path=
         tloc_guesser = TLocGuesser(true_loci)
         if ctg_bam_path is not None:
             denovo_alignments = load_alignments(ctg_bam_path)
-        ifr_vcf_f = (
-            gzip.open(vcf_path, 'rt') if re.search(r'\.gz$', vcf_path)
-            else open(vcf_path))
+        ifr_vcf_f = gzip.open(vcf_path, 'rt') if vcf_path.endswith('.gz') else open(vcf_path)
         ifr_snps = parse_inferred_snps(
             ifr_vcf_f, tloc_guesser, denovo_alignments)
         pickle.dump(ifr_snps, open(vcf_path + '.pkl', 'wb'))
@@ -845,9 +843,7 @@ def load_inferred_snps(vcf_path, sims_fa_path, ctg_bam_path=None, haps_vcf_path=
             if ctg_bam_path is not None:
                 if denovo_alignments is None:
                     denovo_alignments = load_alignments(ctg_bam_path)
-            ifr_haps_f = (
-                gzip.open(haps_vcf_path, 'rt') if re.search(r'\.gz$', haps_vcf_path)
-                else open(haps_vcf_path))
+            ifr_haps_f = gzip.open(haps_vcf_path, 'rt') if haps_vcf_path.endswith('.gz') else open(haps_vcf_path)
             ifr_haps = parse_inferred_haps(
                 ifr_haps_f, tloc_guesser, denovo_alignments)
             pickle.dump(ifr_haps, open(haps_vcf_path + '.pkl', 'wb'))
@@ -962,8 +958,8 @@ def main(args):
     # Compare the snps.
     print('Comparing true & inferred SNPs...', flush=True)
     common_snps = compare(
-        open(args.out_prefix+'.colstats.tsv', 'w'),
-        open(args.out_prefix+'.snpstats.tsv', 'w') if args.per_snp_stats else None,
+        open(args.out_prefix+'.stats.tsv', 'w'),
+        open(args.out_prefix+'.stats_snpwise.tsv', 'w') if args.per_snp_stats else None,
         true_snps, ifr_snps)
 
     # Compare the haps:
