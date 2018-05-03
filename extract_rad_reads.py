@@ -336,7 +336,7 @@ def introduce_pcr_mutation(seq):
 def process_sample(*args):
     if len(args) == 1:
         args = args[0]
-    sample, opts, err_probs = args
+    sample, opts, err_probs, ampl_clone_size_distrib, n_templates, clone_error_prob, mut_node_dist = args
 
     print('Sample \'{}\'...'.format(sample))
     sys.stdout.flush()
@@ -370,8 +370,8 @@ def process_sample(*args):
         # Determine size of clone
         clone_size = np.random.choice(seq_clone_sizes, p=seq_clone_distribution)
         # Determine possible errors in clone and generate mutated sequence
-        mut_allele = introduce_pcr_mutation(allele)
-        n_errors = get_num_error(clone_size, clone_error_prob, mut_node_dis)
+        mut_allele = (allele[0], introduce_pcr_mutation(allele[1]))
+        n_errors = get_num_error(clone_size, clone_error_prob, mut_node_dist)
         # iterate over clone size and process sequence into reads
         duplicate_i = 0
         # write sequences without error
@@ -406,7 +406,7 @@ def main():
     p.add_option('-i', '--init-error', type='float', dest='ierr',     help='sequencing error rate at the beginning (5\') of reads')
     p.add_option('-f', '--fin-error',  type='float', dest='ferr',     help='sequencing error rate at the end (3\') of reads')
     p.add_option('-p', '--pcr-cycles', type='int',   dest='pcr_c',    help='number of PCR cycles')
-    p.add_option('-d', '--dna-tem-ng', type='float', dest='dna_ng',   help='DNA template (ng) for PCR reaction', default=15.0)
+    p.add_option('-n', '--ng-dna-tem', type='float', dest='dna_ng',   help='DNA template (ng) for PCR reaction', default=15.0)
     p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', help='number of threads',                  default=1)
 
     p.add_option('--outpath', type='str', dest='out_d') # (For backwards compatibility.)
@@ -470,7 +470,7 @@ def main():
     print('\nSimulating reads...')
     multiprocessing.Pool(opts.nthreads).map(
         process_sample,
-        [(sample, opts, err_probs) for sample in samples],
+        [(sample, opts, err_probs, ampl_clone_size_distrib, n_templates, clone_error_prob, mut_node_dist) for sample in samples],
         chunksize=1
         )
 
