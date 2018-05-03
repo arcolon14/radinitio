@@ -161,7 +161,9 @@ def simulate_pcr(pcr_cycles):
 #  This will determine clone size and frequency (probability)
 #  Structure: Cpn, where p is the frequency of a clone of size n
 #     [ Cp0, Cp1, Cp2, Cp3, Cp4, ... ]
-def get_library_clone_size_distribution(pcr_cycles, n_sims): 
+def get_library_clone_size_distribution(pcr_cycles, n_sims=None):
+    if n_sims is None:
+        n_sims = 1000 
     clone_histogram = {}
     for i in range(n_sims):
         clone_size = simulate_pcr(pcr_cycles)
@@ -172,6 +174,19 @@ def get_library_clone_size_distribution(pcr_cycles, n_sims):
         clone_histogram.setdefault(i, 0)
     clone_histogram = [ clone_histogram[i] / n_sims for i in range(max_size+1) ]
     return clone_histogram
+
+#
+# Calculate number of starting templates
+#
+def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=None):
+    # The fraction of "good" RAD molecules when amplifying library. 
+    # Takes into account frequency of cuts, size selection, adapters, etc. 
+    if frac_rad_molecules is None:
+        frac_rad_molecules = 0.001
+    avog = 6.022e23
+    nuc_w = 660
+    total_molecules = (( dna_ng * avog ) / ( insert_bp * 1e9 * nuc_w)) * frac_rad_molecules
+    return int(total_molecules//n_samples)
 
 # Distribution sequenced clones
 #   Takes the starting distribution of PCR clones + the probability of sampling
@@ -321,11 +336,10 @@ def process_sample(*args):
         else:
             loci.append( ( header, line[:-1] ) )
 
+    # Determine n_sequenced_reads
+    n_sequenced_reads = target_reads(len(loci), opts.cov)
     # Determine the distribution of PCR duplicates for the run
-    clone_distribution = clone_structure(opts.cov, len(loci), opts.pcr_c)
-
-    #n_reads_target = target_reads( len(loci), opts.cov )
-    #clone_distribution = { 1 : n_reads_target }
+    seq_clone_distribution = seq_clone_size_distrib(ampl_clone_size_distrib, n_templates, n_sequenced_reads)
 
     # Loop through clone distribution and generate all reads
     clone_i = 0
@@ -363,7 +377,8 @@ def main():
     p.add_option('-i', '--init-error', type='float', dest='ierr',     help='sequencing error rate at the beginning (5\') of reads')
     p.add_option('-f', '--fin-error',  type='float', dest='ferr',     help='sequencing error rate at the end (3\') of reads')
     p.add_option('-p', '--pcr-cycles', type='int',   dest='pcr_c',    help='number of PCR cycles')
-    p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', default=1)
+    p.add_option('-d', '--dna-tem-ng', type='float', dest='dna_ng',   help='DNA template (ng) for PCR reaction', default=15.0)
+    p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', help='number of threads',                  default=1)
 
     p.add_option('--outpath', type='str', dest='out_d') # (For backwards compatibility.)
 
@@ -386,6 +401,7 @@ def main():
         '  Insert Size: mean={}bp, sd={}bp'.format(opts.mean, opts.stdev),
         '  Sequencing Error: from {}% to {}%'.format(opts.ierr*100, opts.ferr*100),
         '  PCR cycles: {}'.format(opts.pcr_c),
+        '  DNA template for PCR: {}ng'.format(opts.dna_ng),
         sep='\n')
 
     # Find samples.
@@ -398,6 +414,10 @@ def main():
     print('\nFound {} samples.'.format(len(samples)))
     assert len(samples) > 0
 
+    # 
+    # Process-wide variables
+    #
+
     # Create the array of sequencing error thresholds.
     big_int = 1e9
     err_probs = (
@@ -406,6 +426,14 @@ def main():
             int( (opts.ierr + (opts.ferr - opts.ierr) / (opts.rlen - 1) * i) * big_int) for i in range(opts.rlen)
             ], dtype=np.int64)
         )
+
+    # Amplified PCR duplicate distribution:
+    ampl_clone_size_distrib = get_library_clone_size_distribution(opts.pcr_c)
+
+    # Template molecules in PCR reaction
+    n_template = total_molecules_per_sample(opts.mean, opts.dna_ng, len(samples))
+
+    #
 
     # Process all samples.
     print('\nSimulating reads...')
