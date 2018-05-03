@@ -293,7 +293,7 @@ def generate_mut_node_distrib(largest_clone=100, max_iter=100):
 # Determine the number of mutated molecules for a given clone size
 # based on the probability of error and distribution of error in that clone
 #
-def get_num_error(clone_size, clone_no_error_prob_dist, mut_node_distrib):
+def get_n_mut_reads(clone_size, clone_no_error_prob_dist, mut_node_distrib):
     # Probability of no error
     q = clone_no_error_prob_dist[clone_size]
     p = 1 - q
@@ -356,23 +356,24 @@ def process_sample(*args):
         base_name = build_base_template_name(allele, insert_len, opts.rlen, clone_i)
         # Determine size of clone
         clone_size = np.random.choice(seq_clone_sizes, p=seq_clone_distribution)
-        # Determine possible errors in clone and generate mutated sequence
-        mut_allele = (allele[0], introduce_pcr_mutation(allele[1]))
-        n_errors = get_num_error(clone_size, clone_error_prob, mut_node_dist)
+        # Determine possible number of mutated reads
+        n_mut_reads = get_n_mut_reads(clone_size, clone_error_prob, mut_node_dist)
         # iterate over clone size and process sequence into reads
         duplicate_i = 0
         # write sequences without error
-        for i in range(clone_size - n_errors):
+        for i in range(clone_size - n_mut_reads):
             fw_read, rev_read = sequence_read_pair(allele, insert_len, opts.rlen, err_probs)
             reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
             reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
             duplicate_i += 1
         # write sequences with error
-        for i in range(n_errors):
-            fw_read, rev_read = sequence_read_pair(mut_allele, insert_len, opts.rlen, err_probs)
-            reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
-            reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
-            duplicate_i += 1
+        if n_mut_reads > 0:
+            mut_allele = (allele[0], introduce_pcr_mutation(allele[1]))
+            for i in range(n_mut_reads):
+                fw_read, rev_read = sequence_read_pair(mut_allele, insert_len, opts.rlen, err_probs)
+                reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
+                reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
+                duplicate_i += 1
         # Increate count of used clones
         clone_i += 1
         # Consume remaining reads
