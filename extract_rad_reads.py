@@ -93,6 +93,13 @@ def extract_cigar(cig, start, read_len):
 
     return cig_n
 
+# Dictionary with mutation combinations
+mutations_comb = {
+    'A' : ['C','G','T'],
+    'C' : ['A','G','T'],
+    'G' : ['A','C','T'],
+    'T' : ['A','C','G']}
+
 #
 # Function to add sequencing errors to a sequence.
 # `err_probs` should be a `(big_int, [int_thresholds])`
@@ -103,7 +110,7 @@ def seq_error(seq, err_probs):
     rdm = np.random.randint(err_probs[0], size=len(seq))
     for i in range(len(seq)):
         if rdm[i] < err_probs[1][i]:
-            lseq[i] = random.choice(['A','C','G','T'])
+            lseq[i] = mutations_comb[lseq[i]][np.random.randint(3)]
     return ''.join(lseq)
 
 # sample and process a template molecule from all available alleles
@@ -279,6 +286,16 @@ def generate_mut_node_distrib(per_clone_error_prob_dist, largest_clone=None, max
         mut_node_dist[clone_size] = mut_freq
     
     return mut_node_dist
+
+#
+# Generate new sequence with a PCR mutation
+#
+def introduce_pcr_mutation(seq):
+    # Choose a random position in sequence
+    pos = np.random.randint(len(seq))
+    # Find alternative nucleotide for that position
+    nuc = mutations_comb[seq[pos]][np.random.randint(3)]
+    return seq[:pos] + nuc + seq[pos+1:]
 
 #
 # Iterate over a sample and simulate all reads
