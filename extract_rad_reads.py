@@ -279,7 +279,7 @@ def per_clone_error_prob_dist(largest_clone=None):
 #                clone_size1 : [ p0, p1, p2, ..., pn ], ...,
 #                clone_sizen : [ p0, p1, p2, ..., pn ] }
 #          n = largest_clone size. It will generate a n x n matrix. 
-def generate_mut_node_distrib(per_clone_error_prob_dist, largest_clone=None, max_iter=None):
+def generate_mut_node_distrib(largest_clone=None, max_iter=None):
     # largest clone is the max number of molecules possibly generated in a clone
     if largest_clone is None:
         largest_clone = 100
@@ -301,6 +301,24 @@ def generate_mut_node_distrib(per_clone_error_prob_dist, largest_clone=None, max
         mut_node_dist[clone_size] = mut_freq
     
     return mut_node_dist
+
+# 
+# Determine the number of mutated molecules for a given clone size
+# based on the probability of error and distribution of error in that clone
+#
+def get_num_error(clone_size, clone_error_prob_dist, mut_node_distrib):
+    # Probability of error
+    p = clone_error_prob_dist[clone_size]
+    q = 1 - p
+    error = np.random.choice(['yes', 'no'], p=[p, q])
+    if error == 'no':
+        return 0
+    else:
+        error_d = mut_node_distrib[clone_size]
+        error_s = list(range(len(error_d)))
+        n_error = np.random.choice(error_s, p=error_d)
+        # Return number of error
+        return n_error
 
 #
 # Generate new sequence with a PCR mutation
@@ -328,7 +346,7 @@ def process_sample(*args):
     reads2_f = gzip.open('{}/{}.2.fa.gz'.format(opts.out_d, sample), 'wt')
 
     # Read in the loci.
-    loci = [] # [ (header, seq) ]
+    loci = [] # [ (header0, seq0), (header1, seq1), ... ]
     header = None
     for line in gzip.open('{}/{}.fa.gz'.format(opts.loci, sample), 'rt'):
         if line[0] == '>':
@@ -340,27 +358,38 @@ def process_sample(*args):
     n_sequenced_reads = target_reads(len(loci), opts.cov)
     # Determine the distribution of PCR duplicates for the run
     seq_clone_distribution = seq_clone_size_distrib(ampl_clone_size_distrib, n_templates, n_sequenced_reads)
+    seq_clone_sizes = list(range(len(seq_clone_distribution)))
 
-    # Loop through clone distribution and generate all reads
+    # Loop through number or target reads and generate all reads
+    remaining_reads = n_sequenced_reads
     clone_i = 0
-    while len(clone_distribution) > 0:
-        # Choose a clone to work on
-        clone_size = np.random.choice( list(clone_distribution.keys()) )
-        # Sample a random template
+    while remaining_reads > 0:
+        # Sample a random template to start a clone
         allele, insert_len = sample_a_template(loci, opts.mean, opts.stdev, opts.rlen)
         base_name = build_base_template_name(allele, insert_len, opts.rlen, clone_i)
-        # Iterate over all duplicates in the selected clone
-        for duplicate_i in range(clone_size):
+        # Determine size of clone
+        clone_size = np.random.choice(seq_clone_sizes, p=seq_clone_distribution)
+        # Determine possible errors in clone and generate mutated sequence
+        mut_allele = introduce_pcr_mutation(allele)
+        n_errors = get_num_error(clone_size, clone_error_prob, mut_node_dis)
+        # iterate over clone size and process sequence into reads
+        duplicate_i = 0
+        # write sequences without error
+        for i in range(clone_size - n_errors):
             fw_read, rev_read = sequence_read_pair(allele, insert_len, opts.rlen, err_probs)
             reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
             reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
-        # Consume clone after use
-        clone_distribution[clone_size] -= 1
-        if clone_distribution[clone_size] == 0:
-            del clone_distribution[clone_size]
+            duplicate_i += 1
+        # write sequences with error
+        for i in range(n_errors):
+            fw_read, rev_read = sequence_read_pair(mut_allele, insert_len, opts.rlen, err_probs)
+            reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
+            reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
+            duplicate_i += 1
         # Increate count of used clones
         clone_i += 1
-
+        # Consume remaining reads
+        remaining_reads -= clone_size
 #
 # Main.
 #
@@ -431,9 +460,11 @@ def main():
     ampl_clone_size_distrib = get_library_clone_size_distribution(opts.pcr_c)
 
     # Template molecules in PCR reaction
-    n_template = total_molecules_per_sample(opts.mean, opts.dna_ng, len(samples))
+    n_templates = total_molecules_per_sample(opts.mean, opts.dna_ng, len(samples))
 
-    #
+    # PCR error distribution
+    clone_error_prob = per_clone_error_prob_dist(100)
+    mut_node_dist = generate_mut_node_distrib(100, 100)
 
     # Process all samples.
     print('\nSimulating reads...')
