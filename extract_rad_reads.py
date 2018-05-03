@@ -249,19 +249,20 @@ def mutated_node_freq(n_nodes):
 #
 # Calculate the probability of obtaining no mutations in a given clone size
 #
-def prob_pcr_no_error(ampl_clone_size):
+def prob_pcr_no_error(ampl_clone_size, read_len):
     enz_error = 4.4e-7  # Phusion HF Pol
     if ampl_clone_size <= 1:
         return 1.0
     else:
-        return (1 - enz_error)**(ampl_clone_size - 1)
+        p_no_err_read = (1 - enz_error) ** ((ampl_clone_size - 1) * (read_len*2))
+        return p_no_err_read
 
 #
 # Generate distribution of per clone probabilities of no error
 #   Structure:  { clone_size0 : error_prob0, clone_size1 : error_prob1, ... }
 #
-def per_clone_no_error_prob_dist(largest_clone=100):
-    per_clone_no_error = { i : prob_pcr_no_error(i) for i in range(largest_clone) }
+def per_clone_no_error_prob_dist(read_len, largest_clone=100):
+    per_clone_no_error = { i : prob_pcr_no_error(i, read_len) for i in range(largest_clone) }
     # Return dictionary of clone sizes and their corresponding error probabilities
     return per_clone_no_error
 
@@ -270,7 +271,7 @@ def per_clone_no_error_prob_dist(largest_clone=100):
 #   Structure: { clone_size0 : [ p0, p1, p2, ..., pn ],
 #                clone_size1 : [ p0, p1, p2, ..., pn ], ...,
 #                clone_sizen : [ p0, p1, p2, ..., pn ] }
-#          n = largest_clone size. It will generate a n x n matrix. 
+#          n = largest_clone size. 
 def generate_mut_node_distrib(largest_clone=100, max_iter=100):
     # largest clone is the max number of molecules possibly generated in a clone
     # Maximum number of iterations used to generate the distribution
@@ -451,7 +452,7 @@ def main():
     n_templates = total_molecules_per_sample(opts.mean, opts.dna_ng, len(samples))
 
     # PCR error distribution
-    clone_no_error_prob = per_clone_error_prob_dist(100)
+    clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, 100)
     mut_node_dist = generate_mut_node_distrib(100, 100)
 
     # Process all samples.
