@@ -161,9 +161,7 @@ def simulate_pcr(pcr_cycles):
 #  This will determine clone size and frequency (probability)
 #  Structure: Cpn, where p is the frequency of a clone of size n
 #     [ Cp0, Cp1, Cp2, Cp3, Cp4, ... ]
-def get_library_clone_size_distribution(pcr_cycles, n_sims=None):
-    if n_sims is None:
-        n_sims = 1000 
+def get_library_clone_size_distribution(pcr_cycles, n_sims=1000):
     clone_histogram = {}
     for i in range(n_sims):
         clone_size = simulate_pcr(pcr_cycles)
@@ -178,11 +176,9 @@ def get_library_clone_size_distribution(pcr_cycles, n_sims=None):
 #
 # Calculate number of starting templates
 #
-def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=None):
+def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=0.001):
     # The fraction of "good" RAD molecules when amplifying library. 
     # Takes into account frequency of cuts, size selection, adapters, etc. 
-    if frac_rad_molecules is None:
-        frac_rad_molecules = 0.001
     avog = 6.022e23
     nuc_w = 660
     total_molecules = (( dna_ng * avog ) / ( insert_bp * 1e9 * nuc_w)) * frac_rad_molecules
@@ -229,10 +225,10 @@ def mutated_node_freq(n_nodes):
     if n_nodes <= 1:
         return 0
     else:
-        # edges are the number of sucessful amplification rxns
+        # edges are the number of sucessful amplification reactions
         n_edges = n_nodes - 1
         # Mutations appear on a random edge
-        edge_with_mut = np.random.randint(1,n_nodes)
+        edge_with_mut = np.random.randint(n_edges)
         n_mut = 1
         n_nom = edge_with_mut + 1
         # Determine if later reactions stem from mutated node
@@ -251,27 +247,23 @@ def mutated_node_freq(n_nodes):
         return n_mut
 
 #
-# Calculate the probability of obtaining a single mutation in a given clone size
+# Calculate the probability of obtaining no mutations in a given clone size
 #
-def prob_pcr_error(clone_size):
+def prob_pcr_no_error(ampl_clone_size):
     enz_error = 4.4e-7  # Phusion HF Pol
-    num_rxns = clone_size - 1
-    # Probability of having 1 mutation
-    prob = (1 - (1 - enz_error)**(num_rxns - 1)) * num_rxns
-    if prob < 0.0 or clone_size <= 1:
-        prob = 0.0
-    return prob
+    if ampl_clone_size <= 1:
+        return 1.0
+    else:
+        return (1 - enz_error)**(ampl_clone_size - 1)
 
 #
-# Generate distribution of error probabilites for a range of clone sizes
+# Generate distribution of per clone probabilities of no error
 #   Structure:  { clone_size0 : error_prob0, clone_size1 : error_prob1, ... }
 #
-def per_clone_error_prob_dist(largest_clone=None):
-    if largest_clone is None:
-        largest_clone = 100
-    per_clone_error = { i : prob_pcr_error(i) for i in range(largest_clone) }
+def per_clone_no_error_prob_dist(largest_clone=100):
+    per_clone_no_error = { i : prob_pcr_no_error(i) for i in range(largest_clone) }
     # Return dictionary of clone sizes and their corresponding error probabilities
-    return per_clone_error
+    return per_clone_no_error
 
 #
 # Per clone size, generate a distribution of the frequency of nodes with mutation
@@ -279,19 +271,14 @@ def per_clone_error_prob_dist(largest_clone=None):
 #                clone_size1 : [ p0, p1, p2, ..., pn ], ...,
 #                clone_sizen : [ p0, p1, p2, ..., pn ] }
 #          n = largest_clone size. It will generate a n x n matrix. 
-def generate_mut_node_distrib(largest_clone=None, max_iter=None):
+def generate_mut_node_distrib(largest_clone=100, max_iter=100):
     # largest clone is the max number of molecules possibly generated in a clone
-    if largest_clone is None:
-        largest_clone = 100
     # Maximum number of iterations used to generate the distribution
-    if max_iter is None:
-        max_iter = 100
-    
     mut_node_dist = {}
     # Iterate over all clone sizes
     for clone_size in range(largest_clone):
         # Iterate and keep tally of the mutated nodes generated
-        clone_error_dist = { i : 0 for i in range(largest_clone) }
+        clone_error_dist = { i : 0 for i in range(clone_size) }
         for i in range(max_iter):
             n_mut = mutated_node_freq(clone_size)
             clone_error_dist[n_mut] += 1
@@ -306,10 +293,10 @@ def generate_mut_node_distrib(largest_clone=None, max_iter=None):
 # Determine the number of mutated molecules for a given clone size
 # based on the probability of error and distribution of error in that clone
 #
-def get_num_error(clone_size, clone_error_prob_dist, mut_node_distrib):
-    # Probability of error
-    p = clone_error_prob_dist[clone_size]
-    q = 1 - p
+def get_num_error(clone_size, clone_no_error_prob_dist, mut_node_distrib):
+    # Probability of no error
+    q = clone_no_error_prob_dist[clone_size]
+    p = 1 - q
     error = np.random.choice(['yes', 'no'], p=[p, q])
     if error == 'no':
         return 0
@@ -463,7 +450,7 @@ def main():
     n_templates = total_molecules_per_sample(opts.mean, opts.dna_ng, len(samples))
 
     # PCR error distribution
-    clone_error_prob = per_clone_error_prob_dist(100)
+    clone_no_error_prob = per_clone_error_prob_dist(100)
     mut_node_dist = generate_mut_node_distrib(100, 100)
 
     # Process all samples.
