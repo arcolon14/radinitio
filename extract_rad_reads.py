@@ -311,9 +311,11 @@ def get_n_mut_reads(clone_size, clone_no_error_prob_dist, mut_node_distrib):
 #
 # Generate new sequence with a PCR mutation
 #
-def introduce_pcr_mutation(seq):
-    # Choose a random position in sequence
-    pos = np.random.randint(len(seq))
+def introduce_pcr_mutation(seq, rlen, insert_len):
+    # Define forward and reverse read intervals within the sequence
+    read_regions = list(range(0,rlen)) + list((insert_len - rlen), insert_len)
+    # Choose a random position in sequence within the read regions
+    pos = random.choice(read_regions)
     # Find alternative nucleotide for that position
     nuc = mutations_comb[seq[pos]][np.random.randint(3)]
     return seq[:pos] + nuc + seq[pos+1:]
@@ -369,7 +371,7 @@ def process_sample(*args):
             duplicate_i += 1
         # write sequences with error
         if n_mut_reads > 0:
-            mut_allele = (allele[0], introduce_pcr_mutation(allele[1]))
+            mut_allele = (allele[0], introduce_pcr_mutation(allele[1], opts.rlen, insert_len))
             for i in range(n_mut_reads):
                 fw_read, rev_read = sequence_read_pair(mut_allele, insert_len, opts.rlen, err_probs)
                 reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
