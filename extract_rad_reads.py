@@ -290,6 +290,34 @@ def generate_mut_node_distrib(largest_clone=1000, max_iter=100):
     
     return mut_node_dist
 
+#
+# New distribution containing the adjusted mutated molecule distribution
+# Merges `per_clone_no_error_prob_dist` and `generate_mut_node_distrib`
+#   Structure: { clone_size0 : [ p0 ],
+#                clone_size1 : [ p0, p1 ], ...,
+#                clone_sizen : [ p0, p1, p2, ..., pn ] }
+#          n = largest_clone size.
+def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
+    adj_error_dist = {}
+    for clone_size in sorted(mut_node_dist.keys()):
+        # Probabililty of no mutation, value for having 0 mutations in that clone
+        prob_no_mut = clone_no_error_prob[clone_size]
+
+        # new dist per clone, starts with values of mut_node_dist for that clone
+        per_clone_adj = mut_node_dist[clone_size]
+        # Iterate over error sizes in that clone
+        for i, freq in enumerate(per_clone_adj):
+            # probability of having zero mutations in clone
+            if i == 0:
+                per_clone_adj[i] = prob_no_mut
+            # Adjust probabilities for cases with errors
+            else:
+                per_clone_adj[i] = freq * (1 - prob_no_mut)
+        # Populate the new adjusted distribution
+        adj_error_dist[clone_size] = per_clone_adj
+    
+    return adj_error_dist
+
 # 
 # Determine the number of mutated molecules for a given clone size
 # based on the probability of error and distribution of error in that clone
