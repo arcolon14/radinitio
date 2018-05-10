@@ -150,7 +150,7 @@ def simulate_pcr(pcr_cycles):
     #p = 0.5       # Probability of duplicating a read
     p = 0.0
     while not 0.0 < p < 1.0:
-        p = np.random.normal(0.45, 0.2)    # Model from Best et al. 2015
+        p = np.random.normal(0.45, 0.2)    # Model from Best et al. 2015 (0.45, 0.2)
     for i in range(pcr_cycles):
         for x in range(duplicates):
             copy = np.random.binomial(1, p)
@@ -249,42 +249,42 @@ def mutated_node_freq(n_nodes):
 #
 # Calculate the probability of obtaining no mutations in a given clone size
 #
-def prob_pcr_no_error(ampl_clone_size, read_len):
-    enz_error = 4.4e-7  # Phusion HF Pol
+def prob_pcr_no_error(ampl_clone_size, read_len, pol_error):
     if ampl_clone_size <= 1:
         return 1.0
     else:
-        p_no_err_read = (1 - enz_error) ** ((ampl_clone_size - 1) * (read_len*2))
+        p_no_err_read = (1 - pol_error) ** ((ampl_clone_size - 1) * (read_len * 2))
         return p_no_err_read
 
 #
 # Generate distribution of per clone probabilities of no error
 #   Structure:  { clone_size0 : error_prob0, clone_size1 : error_prob1, ... }
 #
-def per_clone_no_error_prob_dist(read_len, largest_clone=100):
-    per_clone_no_error = { i : prob_pcr_no_error(i, read_len) for i in range(largest_clone) }
+def per_clone_no_error_prob_dist(read_len, largest_clone=1000,  pol_error=4.4e-7):
+    # pol_error default is the fidelity of Phusion HF Pol (per bp, per CPR cycle)
+    per_clone_no_error = { i : prob_pcr_no_error(i, read_len, pol_error) for i in range(largest_clone) }
     # Return dictionary of clone sizes and their corresponding error probabilities
     return per_clone_no_error
 
 #
 # Per clone size, generate a distribution of the frequency of nodes with mutation
-#   Structure: { clone_size0 : [ p0, p1, p2, ..., pn ],
-#                clone_size1 : [ p0, p1, p2, ..., pn ], ...,
+#   Structure: { clone_size0 : [ p0 ],
+#                clone_size1 : [ p0, p1 ], ...,
 #                clone_sizen : [ p0, p1, p2, ..., pn ] }
 #          n = largest_clone size. 
-def generate_mut_node_distrib(largest_clone=100, max_iter=100):
+def generate_mut_node_distrib(largest_clone=1000, max_iter=100):
     # largest clone is the max number of molecules possibly generated in a clone
     # Maximum number of iterations used to generate the distribution
     mut_node_dist = {}
     # Iterate over all clone sizes
     for clone_size in range(largest_clone):
         # Iterate and keep tally of the mutated nodes generated
-        clone_error_dist = { i : 0 for i in range(clone_size) }
+        clone_error_dist = { i : 0 for i in range(clone_size + 1) }
         for i in range(max_iter):
             n_mut = mutated_node_freq(clone_size)
             clone_error_dist[n_mut] += 1
         # Convert tally to frequency list
-        mut_freq = [ clone_error_dist[i]/max_iter for i in range(largest_clone) ]
+        mut_freq = [ clone_error_dist[i]/max_iter for i in range(clone_size + 1) ]
         # Store in mut_node_dist dictionary
         mut_node_dist[clone_size] = mut_freq
     
