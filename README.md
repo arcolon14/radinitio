@@ -76,7 +76,10 @@ For each sample, find and extract the RAD loci present in the reference genome a
 4.	Only loci with intact restriction enzyme cutsites will be generated, simulating the locus dropout observed in real RAD seq data. Overlapping loci and loci within 1000bp of the ends of the reference sequences are also removed.
 
 5.	Each locus will contain a unique fasta header containing the locus ID, sample ID, allele ID, and a unique locus CIGAR. The locus CIGAR contains the information of how that specific locus aligns back to the true reference locus, assisting with the identification of indels. The fasta headers look like this: 
-  `>t00014n:sample_id:a2 cig=254M1D745M`
+
+  `>true_locus_id:sample_id:allele_id cig`
+
+  `>t00014n:msp_05:a2 cig=254M1D745M`
 
 Additionally, `extract_rad_loci.py` will generate a fasta file (`name.fa.gz`) containing sequences and IDs for all true RAD loci (all the loci present in the reference genome without any alternative variants), a RAD VCF (`name.vcf.gz`)containing just the variants present in the extracted RAD loci, and a cutsite distribution table (`name.dist.gz`) describing cutsite position and status (filtered or not) in the dataset. 
 
@@ -144,9 +147,9 @@ extract_rad_reads.py -l path -o path -c int -r int -m int -d int -i float -f flo
 
   `-f,--fin-error` : (float) sequencing error frequency at the end (3') of the read. `-f` is expected to be >= than `-i`.
 
-  `-p,--pcr-cycles` : (int) number of PCR cycles during library preparation
+  `-p,--pcr-cycles` : (int) number of PCR cycles during library preparation. 
 
-  `n,--ng-dna-tem` : (float) amount of DNA template (in ng) used for PCR amplification. This amount comes from pooled samples. (default `15.0`)
+  `-n,--ng-dna-tem` : (float) amount of DNA template (in ng) used for PCR amplification. This amount comes from pooled samples. In concept, the lower the amount of starting template, the more PCR cycles are used. (default `15.0`)
 
   `-t,--n-threads` : (int) number of threads to execute in parallel (default `1`).
   
