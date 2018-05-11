@@ -69,21 +69,21 @@ For each sample, find and extract the RAD loci present in the reference genome a
 
 1.	Each cutsite will produce two different RAD loci, containing the base 1kb of sequence upstream and downstream to the cutsite respectively. The presence of indels in the loci can alter the length of sequence extracted. 
 
-2.	Loci have a unique ID that is shared throughout all samples. It is based on the number of the cutsite in the genome and its directionality. For example, the first cutsite detected in the genome will have the ID 1, resulting in `t00001n` and `t00001p` for *t*rue cutsite *1*, *n*egative and *p*ositive locus, respectively. 
+2.	Loci have a unique ID that is shared throughout all samples. It is based on the number of the cutsite in the genome and its directionality. For example, the first cutsite detected in the genome will have the ID 0, resulting in `t00000n` and `t00000p` for *t*rue cutsite *0*, *n*egative and *p*ositive locus, respectively. 
 
 3.	All samples are assumed diploid, thus each locus is processed and extracted twice. Each allele will contain its corresponding unique variants and a unique allele ID (`a1` or `a2`). 
 
-4.	Only loci with intact restriction enzyme cutsites will be generated, simulating the locus dropout observed in real RAD seq data. 
+4.	Only loci with intact restriction enzyme cutsites will be generated, simulating the locus dropout observed in real RAD seq data. Overlapping loci and loci within 1000bp of the ends of the reference sequences are also removed.
 
 5.	Each locus will contain a unique fasta header containing the locus ID, sample ID, allele ID, a unique locus CIGAR, and position in the reference genome. The locus CIGAR contains the information of how that specific locus aligns back to the true reference locus, assisting with the identification of indels. The fasta headers look like this: 
   `>t00014n:sample_id:a2 cig=254M1D745M ref=chrom_01:425418-426418`
 
-Additionally, `extract_rad_loci.py` will generate a fasta file (`rad.fa.gz`) containing sequences and IDs for all true RAD loci (all the loci present in the reference genome without any alternative variants) and a RAD VCF (`rad.vcf.gz`) containing just the variants present in the extracted RAD loci. 
+Additionally, `extract_rad_loci.py` will generate a fasta file (`name.fa.gz`) containing sequences and IDs for all true RAD loci (all the loci present in the reference genome without any alternative variants), a RAD VCF (`name.vcf.gz`)containing just the variants present in the extracted RAD loci, and a cutsite distribution table (`name.dist.gz`) describing cutsite position and status (filtered or not) in the dataset. 
 
 #### Program options: 
 
 ```sh
-extract_rad_loci.py -g genome -v vcf -o path -r out_vcf
+extract_rad_loci.py -g genome -v vcf -o path -r basename -e restriction_enzyme
 ```
 
   `-g,--genome` : path to input gzipped reference genome fasta file. This should be the same file used in `merge_vcfs.py`. 
@@ -92,7 +92,9 @@ extract_rad_loci.py -g genome -v vcf -o path -r out_vcf
 
   `-o,--outpath` : path to output directory in which to write the loci fasta files. It should be a unique directory, in order to prevent confusion with output files of other pipeline components. 
 
-  `-r,--rad-vcf` : path to output gzipped RAD-filtered VCF and true RAD loci fasta files. 
+  `-r,--rad-vcf` : basename to the RAD reference files (fasta, vcf and cutsite table). 
+
+  `-e,--enz` : restriction enzyme to use. Choose between sbfI, pstI, ecoRI and bamHI.  
 
 #### Example usage: 
 

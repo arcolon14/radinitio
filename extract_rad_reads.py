@@ -189,7 +189,7 @@ def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=
 #   a given clone size
 #   Structure: Spn, where p is probability of sampling a Sequencing clone of size n
 #       [ Sp0, Sp1, Sp2, Sp3, Sp4, ... ]
-def seq_clone_size_distrib(ampl_clone_size_distrib, n_templates, n_sequenced_reads):
+def seq_clone_size_distrib(ampl_clone_size_distrib, n_templates, n_sequenced_reads, max_seq_clone_size=100):
 
     # Obtain size of amplified library pool
     total_amplified_molecules = 0.0
@@ -197,7 +197,6 @@ def seq_clone_size_distrib(ampl_clone_size_distrib, n_templates, n_sequenced_rea
         total_amplified_molecules += n_templates * clone_size * prob
 
     # Determine Poisson distribution probabilities for each of the clone sizes
-    max_seq_clone_size = 100
     poisson_distribs = [
         poisson.pmf(
             range(max_seq_clone_size),
