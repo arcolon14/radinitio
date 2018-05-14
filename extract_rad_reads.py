@@ -423,14 +423,14 @@ def main():
     p.add_option('-d', '--ins-stdv',   type='int',   dest='stdev',    help='insert length standard deviation (bp)')
     p.add_option('-i', '--init-error', type='float', dest='ierr',     help='sequencing error rate at the beginning (5\') of reads')
     p.add_option('-f', '--fin-error',  type='float', dest='ferr',     help='sequencing error rate at the end (3\') of reads')
-    p.add_option('-p', '--pcr-cycles', type='int',   dest='pcr_c',    help='number of PCR cycles')
+    p.add_option('-p', '--pcr-cycles', type='int',   dest='pcr_c',    help='number of PCR cycles',               default=0)
     p.add_option('-n', '--ng-dna-tem', type='float', dest='dna_ng',   help='DNA template (ng) for PCR reaction', default=15.0)
     p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', help='number of threads',                  default=1)
 
     p.add_option('--outpath', type='str', dest='out_d') # (For backwards compatibility.)
 
     opts, args = p.parse_args()
-    for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev', 'ierr', 'ferr', 'pcr_c']:
+    for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev', 'ierr', 'ferr']:
         if opts.__dict__[required] is None:
             print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
             p.print_help()
@@ -483,6 +483,16 @@ def main():
     # PCR error distribution
     clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, 100)
     mut_node_dist = generate_mut_node_distrib(100, 100)
+
+    # Determine average number of loci for sequence-level distributions
+    # Calculate average number of loci using 3 random samples
+    avg_n_loci = []
+    for i in np.random.randint(0, len(samples), 3):
+        in_file = '{}/{}.fa.gz'.format(opts.loci, samples[i])
+        with gzip.open(in_file) as one_sample:
+            n_loci = len(one_sample.readlines()) // 2
+            avg_n_loci.append(n_loci)
+    avg_n_loci = int(np.average(avg_n_loci))
 
     # Process all samples.
     print('\nSimulating reads...')
