@@ -491,11 +491,10 @@ def parse_inferred_snps(vcf_f, tloc_col_guesser, denovo_loci_alignments=None):
             continue
         tloc, col = loc_guesses[0]
         # Record it.
+        snp = SNP(tloc.name, col, alleles, gts, gqs=gqs, chrom=chrom, pos=pos)
         if denovo_loci_alignments is not None:
-            snp = SNP(tloc.name, col, alleles, gts, gqs=gqs,
-                chrom=chrom, pos=pos, iloc=ctg, icol0=ctg_col)
-        else:
-            snp = SNP(tloc.name, col, alleles, gts, gqs=gqs)
+            snp.iloc = ctg
+            snp.icol = ctg_col
         if fields[8][:2] != 'GT':
             snp.gt_gq_threshold(14)
         if strand != tloc.strand:
@@ -579,7 +578,7 @@ def true_snp_filter(snp):
 def inferred_snp_filter(snp):
     return all([
         #snp.col < 150,
-        snp.mac() >= 3,
+        snp.mac() >= 1,
         ])
 
 def print_func(func, out_f):
@@ -611,8 +610,26 @@ def compare(
     ifr_snps_24_124 = { pos for pos, snp in inferred_snps.items() if 24 <= snp.col <= 124 }
     n_common_24_124 = len(t_snps_24_124 & ifr_snps_24_124)
     print('\nSNPs @25-125')
-    print('precision:  {:.6f}'.format( n_common_24_124 / len(ifr_snps_24_124) ))
-    print('recall:     {:.6f}'.format( n_common_24_124 / len(t_snps_24_124) ))
+    print('precision:  {:.6f}'.format( n_common_24_124 / len(ifr_snps_24_124) if ifr_snps_24_124 else float('NaN') ))
+    print('recall:     {:.6f}'.format( n_common_24_124 / len(t_snps_24_124) if t_snps_24_124 else float('NaN') ))
+    # Recall per true MAC class/precision per inferred-MAC class (basepairs 25-125).
+    n_samples = next(iter(true_snps.values())).n_samples()
+    snp_pos_per_true_mac = { i : set() for i in range(n_samples+1) }
+    for pos in t_snps_24_124:
+        snp_pos_per_true_mac[true_snps[pos].mac()].add(pos)
+    print('\nt_mac\tn_true_snps\trecall')
+    for t_mac, t_snps in snp_pos_per_true_mac.items():
+        print('{}\t{}\t{:.6f}'.format(
+            t_mac, len(t_snps),
+            len(t_snps & ifr_snps_24_124) / len(t_snps) if t_snps else float('nan')))
+    snp_pos_per_ifr_mac = { i : set() for i in range(n_samples+1) }
+    for pos in ifr_snps_24_124:
+        snp_pos_per_ifr_mac[inferred_snps[pos].mac()].add(pos)
+    print('\nifr_mac\tn_ifr_snps\tprecision')
+    for ifr_mac, ifr_snps in snp_pos_per_ifr_mac.items():
+        print('{}\t{}\t{:.6f}'.format(
+            ifr_mac, len(ifr_snps),
+            len(ifr_snps & t_snps_24_124) / len(ifr_snps) if ifr_snps else float('nan')))
     # Columns.
     print('\nComputing and writing column stats...', flush=True)
     columns = [ [{}, {}] for col in range(1000) ]
@@ -642,6 +659,10 @@ def compare(
     gt_n_true_24_124 = 0
     gt_n_ifr_24_124 = 0
     gt_n_common_24_124 = 0
+    n_wrong_homs_24_124 = 0
+    n_wrong_hets_24_124 = 0
+    n_called_homs_24_124 = 0
+    n_called_hets_24_124 = 0
     for col, (t_snps, g_snps) in enumerate(columns):
         # Common SNPs.
         common = set(t_snps.keys()) & set(g_snps.keys())
@@ -698,10 +719,16 @@ def compare(
             gt_n_true_24_124 += n_true_gts
             gt_n_ifr_24_124 += n_called_gts
             gt_n_common_24_124 += n_correct_gts
+            n_wrong_homs_24_124 += n_wrong_homs
+            n_wrong_hets_24_124 += n_wrong_hets
+            n_called_homs_24_124 += n_called_homs
+            n_called_hets_24_124 += n_called_hets
     # GT precision & recall (basepairs 25-125).
     print('\nGTs @25-125')
-    print('precision:  {:.6f}'.format( gt_n_common_24_124 / gt_n_ifr_24_124 ))
-    print('recall:     {:.6f}'.format( gt_n_common_24_124 / gt_n_true_24_124 ))
+    print('precision:  {:.6f}'.format( gt_n_common_24_124 / gt_n_ifr_24_124 if gt_n_ifr_24_124 else float('nan') ))
+    print('recall:     {:.6f}'.format( gt_n_common_24_124 / gt_n_true_24_124 if gt_n_true_24_124 else float('nan') ))
+    print('err@hom:    {:.6f}'.format( n_wrong_homs_24_124 / n_called_homs_24_124 if n_called_homs_24_124 else float('nan') ))
+    print('err@het:    {:.6f}'.format( n_wrong_hets_24_124 / n_called_hets_24_124 if n_called_hets_24_124 else float('nan') ))
     return common_snps
 
 def compare_haps(true_haps, ifr_haps, common_snps):
