@@ -424,16 +424,16 @@ def main():
     p.add_option('-r', '--read-len',   type='int',   dest='rlen',     help='read length (bp)')
     p.add_option('-m', '--ins-mean',   type='int',   dest='mean',     help='insert length mean (bp)')
     p.add_option('-d', '--ins-stdv',   type='int',   dest='stdev',    help='insert length standard deviation (bp)')
-    p.add_option('-i', '--init-error', type='float', dest='ierr',     help='sequencing error rate at the beginning (5\') of reads')
-    p.add_option('-f', '--fin-error',  type='float', dest='ferr',     help='sequencing error rate at the end (3\') of reads')
-    p.add_option('-p', '--pcr-cycles', type='int',   dest='pcr_c',    help='number of PCR cycles',               default=0)
-    p.add_option('-n', '--ng-dna-tem', type='float', dest='dna_ng',   help='DNA template (ng) for PCR reaction', default=15.0)
-    p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', help='number of threads',                  default=1)
+    p.add_option('-i', '--init-error', type='float', dest='ierr',     help='sequencing error rate at the beginning (5\') of reads', default=0.001)
+    p.add_option('-f', '--fin-error',  type='float', dest='ferr',     help='sequencing error rate at the end (3\') of reads',       default=0.01)
+    p.add_option('-p', '--pcr-cycles', type='int',   dest='pcr_c',    help='number of PCR cycles',                                  default=0)
+    p.add_option('-n', '--ng-dna-tem', type='float', dest='dna_ng',   help='DNA template (ng) for PCR reaction',                    default=15.0)
+    p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', help='number of threads',                                     default=1)
 
     p.add_option('--outpath', type='str', dest='out_d') # (For backwards compatibility.)
 
     opts, args = p.parse_args()
-    for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev', 'ierr', 'ferr']:
+    for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev']:
         if opts.__dict__[required] is None:
             print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
             p.print_help()
