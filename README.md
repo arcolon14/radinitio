@@ -128,7 +128,7 @@ Upon completion, this program will generate per-sample pair of gzipped fasta fil
 #### Program options:
 
 ```sh
-extract_rad_reads.py -l path -o path -c int -r int -m int -d int -i float -f float -p int [-n float] [-t int]
+extract_rad_reads.py -l path -o path -c int -r int -m int -d int [-i float] [-f float] [-p int] [-n float] [-t int]
 ```
 
   `-l,--loci-dir` : input directory containing the per-sample loci fasta files. Generally, this should be the same directory as the output directory `-o` from `extract_rad_loci.py`.
@@ -143,11 +143,11 @@ extract_rad_reads.py -l path -o path -c int -r int -m int -d int -i float -f flo
 
   `-d,--ins-stdv` : (int) insert length standard deviation in bp. Standard deviation value for the insert length Gaussian distribution. 
 
-  `-i,--init-error` : (float) sequencing error frequency at the beginning (5') of the read. 
+  `-i,--init-error` : (float) sequencing error frequency at the beginning (5') of the read. (default `0.001`)
 
-  `-f,--fin-error` : (float) sequencing error frequency at the end (3') of the read. `-f` is expected to be >= than `-i`.
+  `-f,--fin-error` : (float) sequencing error frequency at the end (3') of the read. `-f` is expected to be >= than `-i`. (default `0.01`)
 
-  `-p,--pcr-cycles` : (int) number of PCR cycles during library preparation. 
+  `-p,--pcr-cycles` : (int) number of PCR cycles during library preparation. (default `0`)
 
   `-n,--ng-dna-tem` : (float) amount of DNA template (in ng) used for PCR amplification. This amount comes from pooled samples. In concept, the lower the amount of starting template, the more PCR cycles are used. (default `15.0`)
 
