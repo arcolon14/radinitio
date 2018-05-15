@@ -229,26 +229,27 @@ def mutated_node_freq(n_nodes):
     if n_nodes <= 1:
         return 0
     else:
+        # List storing the nodes count
+        #   [no_mutations, mutations]
+        nodes_cnt = [0, 0]
         # edges are the number of sucessful amplification reactions
         n_edges = n_nodes - 1
         # Mutations appear on a random edge
         edge_with_mut = np.random.randint(n_edges)
-        n_mut = 1
-        n_nom = edge_with_mut + 1
+        nodes_cnt[1] = 1
+        nodes_cnt[0] = edge_with_mut + 1
         # Determine if later reactions stem from mutated node
-        while (n_mut + n_nom) < n_nodes:
-                # Prob of new mutated node
-            p = n_mut / (n_mut+n_nom)
+        while (nodes_cnt[1] + nodes_cnt[0]) < n_nodes:
+            # Prob of new mutated node
+            p = nodes_cnt[1] / (nodes_cnt[1] + nodes_cnt[0])
             # Prob of new non-mutated node
             q = 1 - p
-            # Select if new node is mutated or not
-            mutation = np.random.choice(['yes', 'no'], p=[p, q])
-            if mutation == 'yes':
-                n_mut += 1
-            else:
-                n_nom += 1
+            # Select if new node is mutated (1) or not (0)
+            i = np.random.choice([1, 0], p=[p, q])
+            nodes_cnt[i] += 1 
+
         # Return number of mutated nodes in the tree
-        return n_mut
+        return nodes_cnt[1]
 
 #
 # Calculate the probability of obtaining no mutations in a given clone size
