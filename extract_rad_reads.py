@@ -184,17 +184,22 @@ def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=
     total_molecules = (( dna_ng * avog ) / ( insert_bp * 1e9 * nuc_w)) * frac_rad_molecules
     return int(total_molecules//n_samples)
 
+#
+# Total number of amplified molecules obtaining during the PCR amplification process
+#
+def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates):
+    total_amplified_molecules = 0.0
+    for clone_size, prob in enumerate(ampl_clone_size_distrib):
+        total_amplified_molecules += clone_size * prob
+    total_amplified_molecules *= n_templates
+    return total_amplified_molecules
+
 # Distribution sequenced clones
 #   Takes the starting distribution of PCR clones + the probability of sampling
 #   a given clone size
 #   Structure: Spn, where p is probability of sampling a Sequencing clone of size n
 #       [ Sp0, Sp1, Sp2, Sp3, Sp4, ... ]
-def seq_clone_size_distrib(ampl_clone_size_distrib, n_templates, n_sequenced_reads, max_seq_clone_size=100):
-
-    # Obtain size of amplified library pool
-    total_amplified_molecules = 0.0
-    for clone_size, prob in enumerate(ampl_clone_size_distrib):
-        total_amplified_molecules += n_templates * clone_size * prob
+def seq_clone_size_distrib(ampl_clone_size_distrib, total_amplified_molecules, n_sequenced_reads, max_seq_clone_size=100):
 
     # Determine Poisson distribution probabilities for each of the clone sizes
     poisson_distribs = [
@@ -298,20 +303,20 @@ def generate_mut_node_distrib(largest_clone=1000, max_iter=100):
 #          n = largest_clone size.
 def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
     adj_error_dist = {}
-    for clone_size in sorted(mut_node_dist.keys()):
+    for clone_size in mut_node_dist:
         # Probabililty of no mutation, value for having 0 mutations in that clone
         prob_no_mut = clone_no_error_prob[clone_size]
 
         # new dist per clone, starts with values of mut_node_dist for that clone
-        per_clone_adj = mut_node_dist[clone_size]
+        per_clone_adj = list()
         # Iterate over error sizes in that clone
-        for i, freq in enumerate(per_clone_adj):
+        for i, freq in enumerate( mut_node_dist[clone_size]):
             # probability of having zero mutations in clone
             if i == 0:
-                per_clone_adj[i] = prob_no_mut
+                per_clone_adj.append(prob_no_mut)
             # Adjust probabilities for cases with errors
             else:
-                per_clone_adj[i] = freq * (1 - prob_no_mut)
+                per_clone_adj.append(freq * (1 - prob_no_mut))
         # Populate the new adjusted distribution
         adj_error_dist[clone_size] = per_clone_adj
     
@@ -353,7 +358,7 @@ def introduce_pcr_mutation(seq, rlen, insert_len):
 def process_sample(*args):
     if len(args) == 1:
         args = args[0]
-    sample, opts, err_probs, ampl_clone_size_distrib, n_templates, clone_error_prob, mut_node_dist = args
+    sample, opts, err_probs = args
 
     print('Sample \'{}\'...'.format(sample))
     sys.stdout.flush()
@@ -371,11 +376,8 @@ def process_sample(*args):
         else:
             loci.append( ( header, line[:-1] ) )
 
-    # Determine n_sequenced_reads
+    # Determine n_sequenced_reads for this sample
     n_sequenced_reads = target_reads(len(loci), opts.cov)
-    # Determine the distribution of PCR duplicates for the run
-    seq_clone_distribution = seq_clone_size_distrib(ampl_clone_size_distrib, n_templates, n_sequenced_reads)
-    seq_clone_sizes = list(range(len(seq_clone_distribution)))
 
     # Loop through number or target reads and generate all reads
     remaining_reads = n_sequenced_reads
@@ -480,6 +482,8 @@ def main():
     # Template molecules in PCR reaction
     n_templates = total_molecules_per_sample(opts.mean, opts.dna_ng, len(samples))
 
+    # Amplified pool size in PCR reaction
+    total_amplified_molecules = get_total_amplified_molecules(ampl_clone_size_distrib, n_templates)
     # PCR error distribution
     clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, 100)
     mut_node_dist = generate_mut_node_distrib(100, 100)
@@ -493,6 +497,13 @@ def main():
             n_loci = len(one_sample.readlines()) // 2
             avg_n_loci.append(n_loci)
     avg_n_loci = int(np.average(avg_n_loci))
+
+    # Average number of sequenced reads across all samples
+    avg_n_sequenced_reads = target_reads(avg_n_loci, opts.cov)
+
+    # Determine the distribution of PCR duplicates for the run
+    seq_clone_distribution = seq_clone_size_distrib(ampl_clone_size_distrib, total_amplified_molecules, avg_n_sequenced_reads)
+    seq_clone_sizes = list(range(len(seq_clone_distribution)))
 
     # Process all samples.
     print('\nSimulating reads...')
