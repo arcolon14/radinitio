@@ -125,6 +125,9 @@ class SNP:
         assert len(self.gts) % 2 == 0
         return len(self.gts) // 2
 
+    def n_calls(self):
+        return (len(self.gts) - self.gts.count('.')) // 2
+
     def mac(self):
         assert len(self.alleles) == 2
         return min(self.gts.count(self.alleles[0]), self.gts.count(self.alleles[1]))
@@ -569,15 +572,17 @@ def parse_inferred_haps(haps_vcf_f, tloc_guesser, denovo_loci_alignments):
         haps[tloc.name] = hap
     return haps
 
-def true_snp_filter(snp):
+def true_snp_filter(snp, locus_wl=None, snp_wl=None):
     return all([
         #snp.col < 150,
+        locus_wl is None or snp.tloc in locus_wl,
         snp.mac() >= 1,
         ])
 
-def inferred_snp_filter(snp):
+def inferred_snp_filter(snp, locus_wl=None, snp_wl=None):
     return all([
         #snp.col < 150,
+        locus_wl is None or snp.tloc in locus_wl,
         snp.mac() >= 1,
         ])
 
@@ -588,9 +593,9 @@ def print_func(func, out_f):
 
 def compare(
         colstats_f,
-        per_snp_stats_f,
         true_snps,
-        inferred_snps):
+        inferred_snps,
+        per_snp_stats_f=None, mac_recall_f=None, mac_precision_f=None):
     # Total number of SNPs in each set.
     print('true SNPs:', len(true_snps))
     print('inferred SNPs:', len(inferred_snps))
@@ -608,28 +613,43 @@ def compare(
     # Precision & recall (basepairs 25-125).
     t_snps_24_124 = { pos for pos, snp in true_snps.items() if 24 <= snp.col <= 124 }
     ifr_snps_24_124 = { pos for pos, snp in inferred_snps.items() if 24 <= snp.col <= 124 }
-    n_common_24_124 = len(t_snps_24_124 & ifr_snps_24_124)
+    common_24_124 = t_snps_24_124 & ifr_snps_24_124
     print('\nSNPs @25-125')
-    print('precision:  {:.6f}'.format( n_common_24_124 / len(ifr_snps_24_124) if ifr_snps_24_124 else float('NaN') ))
-    print('recall:     {:.6f}'.format( n_common_24_124 / len(t_snps_24_124) if t_snps_24_124 else float('NaN') ))
+    print('precision:  {:.6f}'.format( len(common_24_124) / len(ifr_snps_24_124) if ifr_snps_24_124 else float('NaN') ))
+    print('recall:     {:.6f}'.format( len(common_24_124) / len(t_snps_24_124) if t_snps_24_124 else float('NaN') ))
     # Recall per true MAC class/precision per inferred-MAC class (basepairs 25-125).
     n_samples = next(iter(true_snps.values())).n_samples()
-    snp_pos_per_true_mac = { i : set() for i in range(n_samples+1) }
-    for pos in t_snps_24_124:
-        snp_pos_per_true_mac[true_snps[pos].mac()].add(pos)
-    print('\nt_mac\tn_true_snps\trecall')
-    for t_mac, t_snps in snp_pos_per_true_mac.items():
-        print('{}\t{}\t{:.6f}'.format(
-            t_mac, len(t_snps),
-            len(t_snps & ifr_snps_24_124) / len(t_snps) if t_snps else float('nan')))
-    snp_pos_per_ifr_mac = { i : set() for i in range(n_samples+1) }
-    for pos in ifr_snps_24_124:
-        snp_pos_per_ifr_mac[inferred_snps[pos].mac()].add(pos)
-    print('\nifr_mac\tn_ifr_snps\tprecision')
-    for ifr_mac, ifr_snps in snp_pos_per_ifr_mac.items():
-        print('{}\t{}\t{:.6f}'.format(
-            ifr_mac, len(ifr_snps),
-            len(ifr_snps & t_snps_24_124) / len(ifr_snps) if ifr_snps else float('nan')))
+    if mac_recall_f is not None:
+        snp_pos_per_true_mac = { i : set() for i in range(n_samples+1) }
+        for pos in t_snps_24_124:
+            snp_pos_per_true_mac[true_snps[pos].mac()].add(pos)
+        mac_recall_f.write('t_mac\tn_true_snps\trecall\n')
+        for t_mac, t_snps in snp_pos_per_true_mac.items():
+            mac_recall_f.write('{}\t{}\t{:.6f}\n'.format(
+                t_mac, len(t_snps),
+                len(t_snps & ifr_snps_24_124) / len(t_snps) if t_snps else float('nan')))
+    if mac_precision_f is not None:
+        snp_pos_per_ifr_mac = { i : set() for i in range(n_samples+1) }
+        for pos in ifr_snps_24_124:
+            snp_pos_per_ifr_mac[inferred_snps[pos].mac()].add(pos)
+        mac_precision_f.write('ifr_mac\tn_ifr_snps\tprecision\n')
+        for ifr_mac, ifr_snps in snp_pos_per_ifr_mac.items():
+            mac_precision_f.write('{}\t{}\t{:.6f}\n'.format(
+                ifr_mac, len(ifr_snps),
+                len(ifr_snps & t_snps_24_124) / len(ifr_snps) if ifr_snps else float('nan')))
+    with open('./compare_snps.truesnps25-125.tsv', 'w') as f:
+        for pos in sorted(t_snps_24_124):
+            t_snp = true_snps[pos]
+            t_mac = t_snp.mac()
+            f.write('{}:{}\tt_mac={}\tfound={}\n'.format(
+                pos[0], pos[1]+1, t_mac, pos in ifr_snps_24_124))
+    with open('./compare_snps.ifrsnps25-125.tsv', 'w') as f:
+        for pos in sorted(ifr_snps_24_124):
+            i_snp = inferred_snps[pos]
+            i_mac = i_snp.mac()
+            f.write('{}:{}\t{}:{}\ti_mac={}\ttrue={}\n'.format(
+                pos[0], pos[1]+1, i_snp.iloc, i_snp.icol, i_mac,
+                pos in t_snps_24_124))
     # Columns.
     print('\nComputing and writing column stats...', flush=True)
     columns = [ [{}, {}] for col in range(1000) ]
@@ -678,7 +698,7 @@ def compare(
         for k in common:
             g_snp = g_snps[k]
             t_snp = t_snps[k]
-            n_true_gts += (len(t_snp.gts) - t_snp.gts.count('.')) // 2
+            n_true_gts += t_snp.n_calls()
             called, homs, hets, correct, wrong_homs, wrong_hets = g_snp.assess_gts(t_snp)
             n_called_gts += called
             n_called_homs += homs
@@ -686,7 +706,7 @@ def compare(
             n_correct_gts += correct
             n_wrong_homs += wrong_homs
             n_wrong_hets += wrong_hets
-            assert called == (len(g_snp.gts) - g_snp.gts.count('.')) // 2
+            assert called == g_snp.n_calls()
             assert correct == g_snp.n_common_gts(t_snp)
             if per_snp_stats_f is not None:
                 per_snp_stats_f.write(
@@ -885,6 +905,7 @@ argparser.add_argument('--sims', required=True, help='simulations directory', me
 argparser.add_argument('--vcf', required=True, help='inferred snps', metavar='SNPS')
 argparser.add_argument('--contigs-bam', help='aligments to the reference', metavar='ALNS')
 argparser.add_argument('--haps-vcf', help='inferred haplotypes', metavar='HAPS')
+argparser.add_argument('--loc-wl', metavar='PATH', help='whitelist of tloci')
 argparser.add_argument('--snp-wl', metavar='PATH', help='whitelist of tloc:col')
 argparser.add_argument('--per-snp-stats', action='store_true')
 argparser.add_argument('--out-prefix',
@@ -901,20 +922,22 @@ def main(args):
     assert os.path.exists(args.vcf)
     assert args.contigs_bam is None or os.path.exists(args.contigs_bam)
     assert args.haps_vcf is None or os.path.exists(args.haps_vcf)
+    assert args.loc_wl is None or os.path.exists(args.loc_wl)
     assert args.snp_wl is None or os.path.exists(args.snp_wl)
 
     if __name__ == '__main__':
         log_f = open('./{}.log'.format(args.out_prefix), 'w')
         sys.stdout = log_f
         sys.stderr = log_f
-        print('Called as:\n{}\n'.format(' '.join(sys.argv)))
+        print('Called as:\n{}'.format(' '.join(sys.argv)))
 
-    # Load true SNPs.
+    # Load SNP lists.
+    print('\nLoading SNPs...\n==========')
+    # True SNPs.
     true_snps, true_haps = load_true_snps(args.sims_vcf)
     if args.haps_vcf is None:
         del true_haps
-
-    # Load inferred SNPs.
+    # Inferred SNPs.
     ifr_snps, ifr_haps = load_inferred_snps(
         args.vcf, args.sims_fa, args.contigs_bam, args.haps_vcf)
     ifr_stats = ifr_snps[None]
@@ -949,31 +972,33 @@ def main(args):
     else:
         del ifr_haps
 
-    # Load the SNP whitelist.
-    if args.snp_wl is not None:
-        print('\nSelecting required SNPs...', flush=True)
-        selected_snps = set()
-        for line in open(args.snp_wl):
-            assert line.count(':') == 1 # Format is TLOC:COL.
-            tloc, col = line.rstrip('\n').split(':')
-            col = int(col) - 1
-            selected_snps.add( (tloc, col) )
-            if (tloc, col) not in true_snps:
-                print('Warning: {}:{} is not a true SNP.'.format(tloc, col+1), file=sys.stderr)
-        # Apply it.
-        true_snps = { pos : snp for pos, snp in true_snps.items() if pos in selected_snps }
-        ifr_snps = { pos : snp for pos, snp in ifr_snps.items() if pos in selected_snps }
-        print('Selection comprises {} SNPs.'.format(len(selected_snps)))
-        print('Kept {} inferred SNPs.'.format(len(ifr_snps)))
+    #TODO:
+    for pos, snp in true_snps.items():
+        if snp.tloc == 't00002n' and snp.col == 29 - 1:
+            print("It's there!", pos, snp.__dict__)
 
     # Print and apply the SNP filters.
-    print('\nApplying filters...', flush=True)
+    print('\nApplying filters...\n==========', flush=True)
+    locus_wl = None
+    snp_wl = None
+    if args.loc_wl is not None:
+        locus_wl = set(open(args.loc_wl).read().split())
+        print('Selecting {} loci.'.format(len(locus_wl)))
+    if args.snp_wl is not None:
+        snp_wl = [ pos.split(':') for pos in open(args.snp_wl).read().split() ]
+        snp_wl = set([ (pos[0], int(pos[1]) - 1) for pos in snp_wl ])
+        print('Selecting {} SNPs.'.format(len(snp_wl)))
+        for pos in snp_wl:
+            if pos not in true_snps:
+                print('Warning: {}:{} is not a true SNP.'.format(pos[0], pos[1]+1), file=sys.stderr)
     print_func(true_snp_filter, sys.stdout)
     print_func(inferred_snp_filter, sys.stdout)
     n_true_snps_before = len(true_snps)
     n_ifr_snps_before = len(ifr_snps)
-    true_snps = { pos : snp for pos, snp in true_snps.items() if true_snp_filter(snp) }
-    ifr_snps = { pos : snp for pos, snp in ifr_snps.items() if inferred_snp_filter(snp) }
+    true_snps = { pos : snp for pos, snp in true_snps.items()
+        if true_snp_filter(snp, locus_wl, snp_wl) }
+    ifr_snps = { pos : snp for pos, snp in ifr_snps.items()
+        if inferred_snp_filter(snp, locus_wl, snp_wl) }
     assert len(true_snps) > 0
     assert len(ifr_snps) > 0
     for set_name, n_before, n_after in [
@@ -982,12 +1007,19 @@ def main(args):
         print('Discarded {} of {} {} SNPs ({:.1f}%)'.format(
             n_before - n_after, n_before, set_name, 100*(n_before-n_after)/n_before))
 
+    #TODO:
+    for pos, snp in true_snps.items():
+        if snp.tloc == 't00002n' and snp.col == 29 - 1:
+            print("It's still there!", pos, snp.__dict__)
+
     # Compare the snps.
-    print('Comparing true & inferred SNPs...', flush=True)
+    print('\nComparing true & inferred SNPs...\n==========', flush=True)
     common_snps = compare(
-        open(args.out_prefix+'.stats.tsv', 'w'),
-        open(args.out_prefix+'.stats_snpwise.tsv', 'w') if args.per_snp_stats else None,
-        true_snps, ifr_snps)
+        open(args.out_prefix+'.stats.tsv', 'w'), true_snps, ifr_snps,
+        mac_recall_f = open(args.out_prefix+'.mac.recall.tsv', 'w'),
+        mac_precision_f = open(args.out_prefix+'.mac.precision.tsv', 'w'),
+        per_snp_stats_f = open(args.out_prefix+'.stats_snpwise.tsv', 'w') if args.per_snp_stats else None
+        )
 
     # Compare the haps:
     if args.haps_vcf:
