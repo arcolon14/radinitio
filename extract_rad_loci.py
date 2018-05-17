@@ -11,11 +11,13 @@ p.add_option('-v', '--master-vcf', dest='vcfd',  help='master vcf with snps for 
 p.add_option('-o', '--outpath',    dest='outp',  help='output directory for rad loci fasta files')
 p.add_option('-r', '--reference',  dest='ref',   help='basename for RAD reference files (fasta, vcf, distributions)')
 p.add_option('-e', '--enz',        dest='enz',   help='restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)')
-opts, args = p.parse_args()
 
-if not opts.geno or not opts.vcfd or not opts.outp or not opts.ref or not opts.enz:
-    p.print_help()
-    sys.exit(1)
+opts, args = p.parse_args()
+for required in ['geno', 'vcfd', 'outp', 'ref', 'enz']:
+    if opts.__dict__[required] is None:
+        print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
+        p.print_help()
+        sys.exit(1)
 
 if opts.outp[-1] != '/':
     opts.outp += '/'
