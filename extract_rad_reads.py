@@ -4,6 +4,10 @@ import random, gzip, time, sys, optparse, os, multiprocessing
 import numpy as np
 from scipy.stats import poisson, binom
 
+starttime = time.time()
+def elapsed():
+    return '{:.2f}'.format(time.time()-starttime)
+
 # Reverse compliment a sequence
 def rev_comp(seq):
     rev = []
@@ -32,14 +36,15 @@ def split_cigar (cigar):
 
 #
 # Extracts a read CIGAR from its locus CIGAR.
-# Input cigar should be like `['4M', '1D', '7M']`
 #
-def extract_cigar(cig, start, read_len):
+def extract_cigar(cigar, start, read_len):
+    # Convert CIGAR from CIGAR string to CIGAR list
+    cig_l = split_cigar(cigar)
     cig_n = []
     ref_consumed = 0
     read_consumed = 0
 
-    for op in cig:
+    for op in cig_l:
         type = op[-1]
         if not type in ('M','D','I'):
             raise Exception('MDI')
@@ -126,7 +131,7 @@ def build_base_template_name(allele, insert_len, read_len, clone_i):
     # produce read name
     fields = allele[0].split(' ')
     assert fields[1].startswith('cig=')
-    cigar = split_cigar(fields[1][len('cig='):])
+    cigar = fields[1][len('cig='):]
     fw_read_cig = ''.join( extract_cigar(cigar, 0, read_len) )
     rev_read_cig = ''.join( extract_cigar(cigar, (insert_len - read_len), read_len)[::-1] )
     name = '{}:cig1={}:cig2={}:{}'.format(fields[0], fw_read_cig, rev_read_cig, clone_i + 1)
@@ -462,8 +467,20 @@ def main():
             i = f.find('.')
             samples.append(f[:i])
     samples.sort()
-    print('\nFound {} samples.'.format(len(samples)))
-    assert len(samples) > 0
+    print('\n{} - Found {} samples.'.format(elapsed(), len(samples)))
+    sys.stdout.flush()
+
+    # Determine average number of loci for sequence-level distributions
+    # Calculate average number of loci using 3 random samples
+    avg_n_alleles = []
+    for i in np.random.randint(0, len(samples), 3):
+        in_file = '{}/{}.fa.gz'.format(opts.loci, samples[i])
+        with gzip.open(in_file) as one_sample:
+            n_loci = len(one_sample.readlines()) // 2
+            avg_n_alleles.append(n_loci)
+    avg_n_alleles = int(np.average(avg_n_alleles))
+    print('\n{} - Average number of alleles found per sample: {}'.format(elapsed(), avg_n_alleles))
+    sys.stdout.flush()
 
     # 
     # Process-wide variables
@@ -480,6 +497,8 @@ def main():
 
     # Amplified PCR duplicate distribution:
     ampl_clone_size_distrib = get_library_clone_size_distribution(opts.pcr_c)
+    print('\n', elapsed(), '- Generated amplified clone size distribution')
+    sys.stdout.flush()
 
     # Template molecules in PCR reaction
     n_templates = total_molecules_per_sample(opts.mean, opts.dna_ng, len(samples))
@@ -491,16 +510,7 @@ def main():
     #clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, 100)
     #mut_node_dist = generate_mut_node_distrib(100, 100)
 
-    # Determine average number of loci for sequence-level distributions
-    # Calculate average number of loci using 3 random samples
-    avg_n_alleles = []
-    for i in np.random.randint(0, len(samples), 3):
-        in_file = '{}/{}.fa.gz'.format(opts.loci, samples[i])
-        with gzip.open(in_file) as one_sample:
-            n_loci = len(one_sample.readlines()) // 2
-            avg_n_alleles.append(n_loci)
-    avg_n_alleles = int(np.average(avg_n_alleles))
-    print('\nAverage number of alleles found per sample: {}'.format(avg_n_alleles))
+    
 
     # Average number of sequenced reads across all samples
     n_sequenced_reads = target_reads(avg_n_alleles, opts.cov)
@@ -508,16 +518,20 @@ def main():
     # Determine the distribution of PCR duplicates for the run
     seq_clone_distribution = seq_clone_size_distrib(ampl_clone_size_distrib, total_amplified_molecules, n_sequenced_reads)
     seq_clone_sizes = list(range(len(seq_clone_distribution)))
+    print('\n', elapsed(), '- Generated sequenced clone size distribution' )
+    sys.stdout.flush()
 
     # Process all samples.
-    print('\nSimulating reads...')
+    print('\n{} - Simulating reads...'.format(elapsed()))
+    sys.stdout.flush()
     multiprocessing.Pool(opts.nthreads).map(
         process_sample,
         [(sample, opts, err_probs, seq_clone_distribution, seq_clone_sizes) for sample in samples],
         chunksize=1
         )
 
-    print('Done.')
+    print('\n{} - Done.'.format(elapsed()))
+    sys.stdout.flush()
 
 if __name__ == '__main__':
     main()

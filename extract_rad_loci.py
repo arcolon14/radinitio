@@ -9,7 +9,7 @@ p = optparse.OptionParser()
 p.add_option('-g', '--genome',     dest='geno',  help='reference genome (gzipped fasta file)')
 p.add_option('-v', '--master-vcf', dest='vcfd',  help='master vcf with snps for all chromosomes')
 p.add_option('-o', '--outpath',    dest='outp',  help='output directory for rad loci fasta files')
-p.add_option('-r', '--refernce',   dest='ref',   help='basename for RAD reference files (fasta, vcf, distributions)')
+p.add_option('-r', '--reference',  dest='ref',   help='basename for RAD reference files (fasta, vcf, distributions)')
 p.add_option('-e', '--enz',        dest='enz',   help='restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)')
 opts, args = p.parse_args()
 
