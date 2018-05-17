@@ -359,7 +359,7 @@ def introduce_pcr_mutation(seq, rlen, insert_len):
 def process_sample(*args):
     if len(args) == 1:
         args = args[0]
-    sample, opts, err_probs = args
+    sample, opts, err_probs, seq_clone_distribution, seq_clone_sizes = args
 
     print('Sample \'{}\'...'.format(sample))
     sys.stdout.flush()
@@ -390,7 +390,8 @@ def process_sample(*args):
         # Determine size of clone
         clone_size = np.random.choice(seq_clone_sizes, p=seq_clone_distribution)
         # Determine possible number of mutated reads
-        n_mut_reads = get_n_mut_reads(clone_size, clone_error_prob, mut_node_dist)
+        #n_mut_reads = get_n_mut_reads(clone_size, clone_error_prob, mut_node_dist)
+        n_mut_reads = 0
         # iterate over clone size and process sequence into reads
         duplicate_i = 0
         # write sequences without error
@@ -485,32 +486,34 @@ def main():
 
     # Amplified pool size in PCR reaction
     total_amplified_molecules = get_total_amplified_molecules(ampl_clone_size_distrib, n_templates)
+    mean_ampl_clone_size = sum([ clone_size * prob for clone_size, prob in enumerate(ampl_clone_size_distrib) ])
     # PCR error distribution
-    clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, 100)
-    mut_node_dist = generate_mut_node_distrib(100, 100)
+    #clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, 100)
+    #mut_node_dist = generate_mut_node_distrib(100, 100)
 
     # Determine average number of loci for sequence-level distributions
     # Calculate average number of loci using 3 random samples
-    avg_n_loci = []
+    avg_n_alleles = []
     for i in np.random.randint(0, len(samples), 3):
         in_file = '{}/{}.fa.gz'.format(opts.loci, samples[i])
         with gzip.open(in_file) as one_sample:
             n_loci = len(one_sample.readlines()) // 2
-            avg_n_loci.append(n_loci)
-    avg_n_loci = int(np.average(avg_n_loci))
+            avg_n_alleles.append(n_loci)
+    avg_n_alleles = int(np.average(avg_n_alleles))
+    print('\nAverage number of alleles found per sample: {}'.format(avg_n_alleles))
 
     # Average number of sequenced reads across all samples
-    avg_n_sequenced_reads = target_reads(avg_n_loci, opts.cov)
+    n_sequenced_reads = target_reads(avg_n_alleles, opts.cov)
 
     # Determine the distribution of PCR duplicates for the run
-    seq_clone_distribution = seq_clone_size_distrib(ampl_clone_size_distrib, total_amplified_molecules, avg_n_sequenced_reads)
+    seq_clone_distribution = seq_clone_size_distrib(ampl_clone_size_distrib, total_amplified_molecules, n_sequenced_reads)
     seq_clone_sizes = list(range(len(seq_clone_distribution)))
 
     # Process all samples.
     print('\nSimulating reads...')
     multiprocessing.Pool(opts.nthreads).map(
         process_sample,
-        [(sample, opts, err_probs, ampl_clone_size_distrib, n_templates, clone_error_prob, mut_node_dist) for sample in samples],
+        [(sample, opts, err_probs, seq_clone_distribution, seq_clone_sizes) for sample in samples],
         chunksize=1
         )
 
