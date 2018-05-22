@@ -328,6 +328,44 @@ def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
     
     return adj_error_dist
 
+#
+# Generate a single distribution containing both PCR error and duplicates
+# Formula: Sum_a( ( p(A=a)p(S=s|A=a) ) * ( Sum_e( p(EA=e|A=a)p(ES=r ^ S=s ^ A=a ^ EA=e) ) ) )
+def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, seq_clone_distribution, n_sequenced_reads, total_amplified_molecules):
+    # Generate empty half-matrix to store resulting vales
+    seq_pcr_error_distrib = []
+    # Iterate over resulting sequence clone sizes
+    p_zero = None
+    for s in range(100):
+        seq_pcr_error_distrib.append([ None for r in range(s+1) ])
+        sum_s = 0.0
+        # Iterate over errors in that sequenced clone
+        for r in range(s+1):
+            sum_a = 0.0
+            # Iterate over amplified clone sizes
+            for a in range(1, len(ampl_clone_size_distrib)):
+                freq_ampl_clone_size = ampl_clone_size_distrib[a] # p(A=a)
+                p_s_a = poisson.pmf(s, (n_sequenced_reads * a / total_amplified_molecules), 0) # p(S=s|A=a)
+                axs = freq_ampl_clone_size * p_s_a                # p(A=a)p(S=s|A=a)   
+                sum_e = 0.0
+                # Iterate over erros in that amplified clone
+                for e in range(a + 1):
+                    prob_ea_e = single_adj_distrib[a][e]          # p(EA=e|A=a)
+                    prob_es_r = binom.pmf(r, s, e/a)              # p(ES=r ^ S=s ^ A=a ^ EA=e)
+                    sum_e += prob_ea_e * prob_es_r                # Sum_e p(EA=e|A=a)p(ES=r ^ S=s ^ A=a ^ EA=e)
+                sum_a += axs * sum_e                              # Sum_a(...) * Sum_e(...)
+            # Store the sum back in the half matrix
+            if s == 0 :
+                p_zero = sum_a
+                seq_pcr_error_distrib[0][0] = 0.0
+            else:
+                seq_pcr_error_distrib[s][r] = sum_a / (1 - p_zero)
+                sum_s += seq_pcr_error_distrib[s][r]
+        if s > 0 and sum_s < 1e-3:
+            break
+    assert len(seq_pcr_error_distrib) > 1
+    return seq_pcr_error_distrib
+
 # 
 # Determine the number of mutated molecules for a given clone size
 # based on the probability of error and distribution of error in that clone
@@ -508,7 +546,8 @@ def main():
 
     # Amplified pool size in PCR reaction
     total_amplified_molecules = get_total_amplified_molecules(ampl_clone_size_distrib, n_templates)
-    mean_ampl_clone_size = sum([ clone_size * prob for clone_size, prob in enumerate(ampl_clone_size_distrib) ])
+    #mean_ampl_clone_size = sum([ clone_size * prob for clone_size, prob in enumerate(ampl_clone_size_distrib) ])
+    
     # PCR error distribution
     #clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, 100)
     #mut_node_dist = generate_mut_node_distrib(100, 100)
