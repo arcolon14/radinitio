@@ -366,9 +366,6 @@ def process_sample(*args):
         args = args[0]
     sample, opts, err_probs, seq_clone_distribution, seq_clone_sizes = args
 
-    print('Sample \'{}\'...'.format(sample))
-    sys.stdout.flush()
-
     # Open output files.
     reads1_f = gzip.open('{}/{}.1.fa.gz'.format(opts.out_d, sample), 'wt')
     reads2_f = gzip.open('{}/{}.2.fa.gz'.format(opts.out_d, sample), 'wt')
@@ -417,6 +414,12 @@ def process_sample(*args):
         clone_i += 1
         # Consume remaining reads
         remaining_reads -= clone_size
+
+    #print('Sample \'{}\'...'.format(sample))
+    #sys.stdout.flush()
+    print('{} - Sample \'{}\': simulated {} read pairs'.format(elapsed(), sample, n_sequenced_reads))
+    sys.stdout.flush()
+    
 #
 # Main.
 #
@@ -497,7 +500,7 @@ def main():
 
     # Amplified PCR duplicate distribution:
     ampl_clone_size_distrib = get_library_clone_size_distribution(opts.pcr_c)
-    print('\n', elapsed(), '- Generated amplified clone size distribution')
+    print('\n{} - Generated amplified clone size distribution'.format(elapsed()))
     sys.stdout.flush()
 
     # Template molecules in PCR reaction
@@ -518,11 +521,11 @@ def main():
     # Determine the distribution of PCR duplicates for the run
     seq_clone_distribution = seq_clone_size_distrib(ampl_clone_size_distrib, total_amplified_molecules, n_sequenced_reads)
     seq_clone_sizes = list(range(len(seq_clone_distribution)))
-    print('\n', elapsed(), '- Generated sequenced clone size distribution' )
+    print('\n{} - Generated sequenced clone size distribution'.format(elapsed()))
     sys.stdout.flush()
 
     # Process all samples.
-    print('\n{} - Simulating reads...'.format(elapsed()))
+    print('\n{} - Simulating reads...\n'.format(elapsed()))
     sys.stdout.flush()
     multiprocessing.Pool(opts.nthreads).map(
         process_sample,
