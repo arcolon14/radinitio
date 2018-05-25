@@ -331,7 +331,7 @@ def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
 #
 # Generate a single distribution containing both PCR error and duplicates
 # Formula: Sum_a( ( p(A=a)p(S=s|A=a) ) * ( Sum_e( p(EA=e|A=a)p(ES=r ^ S=s ^ A=a ^ EA=e) ) ) )
-def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, seq_clone_distribution, n_sequenced_reads, total_amplified_molecules):
+def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, seq_clone_distribution, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib):
     # Generate empty half-matrix to store resulting vales
     seq_pcr_error_distrib = []
     # Iterate over resulting sequence clone sizes
@@ -546,13 +546,14 @@ def main():
 
     # Amplified pool size in PCR reaction
     total_amplified_molecules = get_total_amplified_molecules(ampl_clone_size_distrib, n_templates)
-    #mean_ampl_clone_size = sum([ clone_size * prob for clone_size, prob in enumerate(ampl_clone_size_distrib) ])
-    
-    # PCR error distribution
-    #clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, 100)
-    #mut_node_dist = generate_mut_node_distrib(100, 100)
 
-    
+    # PCR error distribution
+    clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, 100)
+    mut_node_dist = generate_mut_node_distrib(100, 100)
+    # Adjusted amplified PCR error distribution
+    single_adj_error_distrib = adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist)
+    print('\n{} - Generated amplified clone error distribution'.format(elapsed()))
+    sys.stdout.flush()
 
     # Average number of sequenced reads across all samples
     n_sequenced_reads = target_reads(avg_n_alleles, opts.cov)
@@ -562,6 +563,21 @@ def main():
     seq_clone_sizes = list(range(len(seq_clone_distribution)))
     print('\n{} - Generated sequenced clone size distribution'.format(elapsed()))
     sys.stdout.flush()
+
+    # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
+    seq_pcr_error_distrib = generate_pcr_dups_error_distrib(ampl_clone_size_distrib,
+        seq_clone_distribution, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib)
+    print('\n{} - Generated sequenced single clone size+error distribution'.format(elapsed()))
+    sys.stdout.flush()
+
+    # Convert the matrix into two lists (one of values and one of probabilities)
+    seq_clone_errors_freq = []
+    seq_clone_errors_vals = []
+    for s, probs in enumerate(seq_pcr_error_distrib):
+        for r, p in enumerate(probs):
+            seq_clone_errors_freq.append(p)
+            seq_clone_errors_vals.append((s, r))
+
 
     # Process all samples.
     print('\n{} - Simulating reads...\n'.format(elapsed()))
