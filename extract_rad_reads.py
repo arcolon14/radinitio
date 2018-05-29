@@ -243,9 +243,9 @@ def prob_pcr_no_error(ampl_clone_size, read_len, pol_error):
 # Generate distribution of per clone probabilities of no error
 #   Structure:  { clone_size0 : error_prob0, clone_size1 : error_prob1, ... }
 #
-def per_clone_no_error_prob_dist(read_len, largest_clone=1000,  pol_error=4.4e-7):
+def per_clone_no_error_prob_dist(read_len, largest_clone,  pol_error=4.4e-7):
     # pol_error default is the fidelity of Phusion HF Pol (per bp, per CPR cycle)
-    per_clone_no_error = { i : prob_pcr_no_error(i, read_len, pol_error) for i in range(largest_clone) }
+    per_clone_no_error = { i : prob_pcr_no_error(i, read_len, pol_error) for i in range(largest_clone+1) }
     # Return dictionary of clone sizes and their corresponding error probabilities
     return per_clone_no_error
 
@@ -255,12 +255,12 @@ def per_clone_no_error_prob_dist(read_len, largest_clone=1000,  pol_error=4.4e-7
 #                clone_size1 : [ p0, p1 ], ...,
 #                clone_sizen : [ p0, p1, p2, ..., pn ] }
 #          n = largest_clone size. 
-def generate_mut_node_distrib(largest_clone=1000, max_iter=100):
+def generate_mut_node_distrib(largest_clone, max_iter):
     # largest clone is the max number of molecules possibly generated in a clone
     # Maximum number of iterations used to generate the distribution
     mut_node_dist = {}
     # Iterate over all clone sizes
-    for clone_size in range(largest_clone):
+    for clone_size in range(largest_clone+1):
         # Iterate and keep tally of the mutated nodes generated
         clone_error_dist = { i : 0 for i in range(clone_size + 1) }
         for i in range(max_iter):
@@ -505,19 +505,20 @@ def main():
     print('\n{} - Generated amplified clone size distribution'.format(elapsed()))
     sys.stdout.flush()
 
+    # PCR error distribution
+    clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, len(ampl_clone_size_distrib)-1)
+    mut_node_dist = generate_mut_node_distrib(largest_clone=len(ampl_clone_size_distrib)-1, max_iter=100)
+
+    # Adjusted amplified PCR error distribution
+    single_adj_error_distrib = adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist)
+    print('\n{} - Generated amplified clone error distribution'.format(elapsed()))
+    sys.stdout.flush()
+
     # Template molecules in PCR reaction
     n_templates = total_molecules_per_sample(opts.mean, opts.dna_ng, len(samples))
 
     # Amplified pool size in PCR reaction
     total_amplified_molecules = get_total_amplified_molecules(ampl_clone_size_distrib, n_templates)
-
-    # PCR error distribution
-    clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, 100)
-    mut_node_dist = generate_mut_node_distrib(100, 100)
-    # Adjusted amplified PCR error distribution
-    single_adj_error_distrib = adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist)
-    print('\n{} - Generated amplified clone error distribution'.format(elapsed()))
-    sys.stdout.flush()
 
     # Average number of sequenced reads across all samples
     n_sequenced_reads = target_reads(avg_n_alleles, opts.cov)
@@ -549,16 +550,6 @@ def main():
         clone_dist.write('{}\t{}\t{:.6g}\n'.format(seq_clone_errors_vals[i][0],
             seq_clone_errors_vals[i][1],
             seq_clone_errors_freq[i]))
-
-    # Delete the amplified and un-formatted sequence-clone distributions
-    #   All this information is now summarized in the `seq_clone_errors` distribututions
-    del ampl_clone_size_distrib
-    del clone_no_error_prob
-    del mut_node_dist
-    del n_sequenced_reads
-    del total_amplified_molecules
-    del single_adj_error_distrib
-    del seq_pcr_error_distrib
 
     # Process all samples.
     print('\n{} - Simulating reads...\n'.format(elapsed()))
