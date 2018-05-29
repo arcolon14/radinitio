@@ -350,7 +350,7 @@ def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, seq_clone_distribut
                 sum_e = 0.0
                 # Iterate over erros in that amplified clone
                 for e in range(a + 1):
-                    prob_ea_e = single_adj_distrib[a][e]          # p(EA=e|A=a)
+                    prob_ea_e = single_adj_error_distrib[a][e]    # p(EA=e|A=a)
                     prob_es_r = binom.pmf(r, s, e/a)              # p(ES=r ^ S=s ^ A=a ^ EA=e)
                     sum_e += prob_ea_e * prob_es_r                # Sum_e p(EA=e|A=a)p(ES=r ^ S=s ^ A=a ^ EA=e)
                 sum_a += axs * sum_e                              # Sum_a(...) * Sum_e(...)
@@ -366,23 +366,17 @@ def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, seq_clone_distribut
     assert len(seq_pcr_error_distrib) > 1
     return seq_pcr_error_distrib
 
-# 
-# Determine the number of mutated molecules for a given clone size
-# based on the probability of error and distribution of error in that clone
 #
-def get_n_mut_reads(clone_size, clone_no_error_prob_dist, mut_node_distrib):
-    # Probability of no error
-    q = clone_no_error_prob_dist[clone_size]
-    p = 1 - q
-    error = np.random.choice(['yes', 'no'], p=[p, q])
-    if error == 'no':
-        return 0
-    else:
-        error_d = mut_node_distrib[clone_size]
-        error_s = list(range(len(error_d)))
-        n_error = np.random.choice(error_s, p=error_d)
-        # Return number of error
-        return n_error
+# Sample from the merged sequencing clone size/error distribution and
+# determine the properties of the sequenced clone
+def determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals):
+    value_index = list(range(len(seq_clone_errors_vals)))
+    seq_clone_index = np.random.choice(value_index, p=seq_clone_errors_freq)
+    # First value is size of the clone
+    clone_size = seq_clone_errors_vals[seq_clone_index][0]
+    # Second value is number of mutated molecules in clone
+    clone_error = seq_clone_errors_vals[seq_clone_index][1]
+    return clone_size, clone_error
 
 #
 # Generate new sequence with a PCR mutation
@@ -402,7 +396,7 @@ def introduce_pcr_mutation(seq, rlen, insert_len):
 def process_sample(*args):
     if len(args) == 1:
         args = args[0]
-    sample, opts, err_probs, seq_clone_distribution, seq_clone_sizes = args
+    sample, opts, err_probs, seq_clone_errors_freq, seq_clone_errors_vals = args
 
     # Open output files.
     reads1_f = gzip.open('{}/{}.1.fa.gz'.format(opts.out_d, sample), 'wt')
@@ -427,11 +421,8 @@ def process_sample(*args):
         # Sample a random template to start a clone
         allele, insert_len = sample_a_template(loci, opts.mean, opts.stdev, opts.rlen)
         base_name = build_base_template_name(allele, insert_len, opts.rlen, clone_i)
-        # Determine size of clone
-        clone_size = np.random.choice(seq_clone_sizes, p=seq_clone_distribution)
-        # Determine possible number of mutated reads
-        #n_mut_reads = get_n_mut_reads(clone_size, clone_error_prob, mut_node_dist)
-        n_mut_reads = 0
+        # Determine size of clone and number of reads with mutations
+        clone_size, n_mut_reads = determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
         # iterate over clone size and process sequence into reads
         duplicate_i = 0
         # write sequences without error
@@ -577,14 +568,29 @@ def main():
         for r, p in enumerate(probs):
             seq_clone_errors_freq.append(p)
             seq_clone_errors_vals.append((s, r))
+    # Adjust values so sum of probabilities equals 1
+    seq_clone_errors_vals.append((seq_clone_errors_vals[-1][0] + 1, 0))
+    seq_clone_errors_freq.append(1 - np.sum(seq_clone_errors_freq))
+    print('\n{} - Formatted final clone duplicate/error distribution'.format(elapsed()))
+    sys.stdout.flush()
 
+    # Delete the amplified and un-formatted sequence-clone distributions
+    #   All this information is now summarized in the `seq_clone_errors` distribututions
+    del ampl_clone_size_distrib
+    del clone_no_error_prob
+    del mut_node_dist
+    del n_sequenced_reads
+    del seq_clone_distribution
+    del total_amplified_molecules
+    del single_adj_error_distrib
+    del seq_pcr_error_distrib
 
     # Process all samples.
     print('\n{} - Simulating reads...\n'.format(elapsed()))
     sys.stdout.flush()
     multiprocessing.Pool(opts.nthreads).map(
         process_sample,
-        [(sample, opts, err_probs, seq_clone_distribution, seq_clone_sizes) for sample in samples],
+        [(sample, opts, err_probs, seq_clone_errors_freq, seq_clone_errors_vals) for sample in samples],
         chunksize=1
         )
 
