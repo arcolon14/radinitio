@@ -199,33 +199,6 @@ def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates):
     total_amplified_molecules *= n_templates
     return total_amplified_molecules
 
-# Distribution sequenced clones
-#   Takes the starting distribution of PCR clones + the probability of sampling
-#   a given clone size
-#   Structure: Spn, where p is probability of sampling a Sequencing clone of size n
-#       [ Sp0, Sp1, Sp2, Sp3, Sp4, ... ]
-def seq_clone_size_distrib(ampl_clone_size_distrib, total_amplified_molecules, n_sequenced_reads, max_seq_clone_size=100):
-
-    # Determine Poisson distribution probabilities for each of the clone sizes
-    poisson_distribs = [
-        poisson.pmf(
-            range(max_seq_clone_size),
-            n_sequenced_reads * (ampl_clone_size/total_amplified_molecules),
-            0)
-        for ampl_clone_size in range(len(ampl_clone_size_distrib)) ]
-
-    # Calculate final sequenced clone size distribution
-    n_dupls_probs = [ 0.0 for _ in range(max_seq_clone_size) ]
-    for seq_clone_size in range(max_seq_clone_size):
-        for ampl_clone_size in range(len(ampl_clone_size_distrib)):
-            n_dupls_probs[seq_clone_size] += (
-                ampl_clone_size_distrib[ampl_clone_size]
-                * poisson_distribs[ampl_clone_size][seq_clone_size])
-    n_dupls_probs = [ x / (1-n_dupls_probs[0]) for x in n_dupls_probs ]
-    n_dupls_probs[0] = 0.0
-
-    return n_dupls_probs
-
 #
 # Calculate number of mutated nodes in PCR clone tree
 #
@@ -331,7 +304,7 @@ def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
 #
 # Generate a single distribution containing both PCR error and duplicates
 # Formula: Sum_a( ( p(A=a)p(S=s|A=a) ) * ( Sum_e( p(EA=e|A=a)p(ES=r ^ S=s ^ A=a ^ EA=e) ) ) )
-def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, seq_clone_distribution, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib):
+def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib):
     # Generate empty half-matrix to store resulting vales
     seq_pcr_error_distrib = []
     # Iterate over resulting sequence clone sizes
@@ -549,15 +522,9 @@ def main():
     # Average number of sequenced reads across all samples
     n_sequenced_reads = target_reads(avg_n_alleles, opts.cov)
 
-    # Determine the distribution of PCR duplicates for the run
-    seq_clone_distribution = seq_clone_size_distrib(ampl_clone_size_distrib, total_amplified_molecules, n_sequenced_reads)
-    seq_clone_sizes = list(range(len(seq_clone_distribution)))
-    print('\n{} - Generated sequenced clone size distribution'.format(elapsed()))
-    sys.stdout.flush()
-
     # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
     seq_pcr_error_distrib = generate_pcr_dups_error_distrib(ampl_clone_size_distrib,
-        seq_clone_distribution, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib)
+        n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib)
     print('\n{} - Generated sequenced single clone size+error distribution'.format(elapsed()))
     sys.stdout.flush()
 
@@ -581,7 +548,6 @@ def main():
     del clone_no_error_prob
     del mut_node_dist
     del n_sequenced_reads
-    del seq_clone_distribution
     del total_amplified_molecules
     del single_adj_error_distrib
     del seq_pcr_error_distrib
