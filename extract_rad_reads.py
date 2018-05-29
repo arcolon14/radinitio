@@ -546,7 +546,7 @@ def main():
     clone_dist = open('{}/sequenced_clone_distrib.tsv'.format(opts.out_d), 'w')
     clone_dist.write('clone_size\tn_errors\tprob\n')
     for i in range(len(seq_clone_errors_freq)):
-        clone_dist.write('{}\t{}\t{}\n'.format(seq_clone_errors_vals[i][0],
+        clone_dist.write('{}\t{}\t{:.6g}\n'.format(seq_clone_errors_vals[i][0],
             seq_clone_errors_vals[i][1],
             seq_clone_errors_freq[i]))
 
