@@ -475,22 +475,31 @@ def parse_inferred_snps(vcf_f, tloc_col_guesser, denovo_loci_alignments=None):
             if not ctg in denovo_loci_alignments:
                 # This contig is not aligned.
                 snps[None]['unmapped_ctg'] += 1
+                snp = SNP(tloc='', col0=-1, alleles=alleles, gts='')
+                snp.iloc = ctg
+                snp.icol = ctg_col
+                snps[ (ctg, ctg_col) ] = snp
                 continue
             chrom, pos, strand, cigar = denovo_loci_alignments[ctg]
             spliced_ctg_col = splice_column(ctg_col, cigar)
             if spliced_ctg_col is None:
                 # This part of the contig is not aligned.
                 snps[None]['unmapped_col'] += 1
+                snp = SNP(tloc='', col0=-1, alleles=alleles, gts='')
+                snp.iloc = ctg
+                snp.icol = ctg_col
+                snps[ (ctg, ctg_col) ] = snp
                 continue
             pos += spliced_ctg_col if strand == '+' else -int(spliced_ctg_col)
         # True locus & column.
         loc_guesses = tloc_col_guesser.guess(chrom, pos)
-        if len(loc_guesses) == 0:
+        if len(loc_guesses) != 1:
             snps[None]['no_tloc'] += 1
-            continue
-        elif len(loc_guesses) > 1:
-            # Within the cutsite; ignore it.
-            snps[None]['no_tloc'] += 1 # XXX
+            snp = SNP(tloc='', col0=-1, alleles=alleles, gts='', chrom=chrom, pos=pos)
+            if denovo_loci_alignments is not None:
+                snp.iloc = ctg
+                snp.icol = ctg_col
+            snps[ (chrom, pos) ] = snp
             continue
         tloc, col = loc_guesses[0]
         # Record it.
@@ -876,6 +885,22 @@ def load_inferred_snps(vcf_path, sims_fa_path, ctg_bam_path=None, haps_vcf_path=
         ifr_snps = parse_inferred_snps(
             ifr_vcf_f, tloc_guesser, denovo_alignments)
         pickle.dump(ifr_snps, open(vcf_path + '.pkl', 'wb'))
+        with gzip.open(vcf_path + '.mapped.tsv.gz', 'wt') as mapped_snps_f: #TODO: ./compare_snps.ifr_snps.tsv.gz
+            for pos, snp in ifr_snps.items():
+                if pos is None:
+                    continue
+                mapped_snps_f.write(
+                    '{tloc}:{tcol}\t{chrom}:{pos}\t{iloc}:{icol}\t{alleles}\n'
+                    .format(
+                    tloc = snp.tloc if snp.tloc else '',
+                    tcol = snp.col+1 if snp.tloc else '',
+                    chrom = snp.chrom if snp.chrom else '',
+                    pos = snp.pos if snp.chrom else '',
+                    iloc = snp.iloc if snp.iloc else '',
+                    icol = snp.icol+1 if snp.iloc else '',
+                    alleles = ''.join(sorted(snp.alleles))
+                    ))
+
     # Haplotypes.
     if haps_vcf_path is not None:
         print('Loading inferred haplotypes...', flush=True)
@@ -925,12 +950,6 @@ def main(args):
     assert args.loc_wl is None or os.path.exists(args.loc_wl)
     assert args.snp_wl is None or os.path.exists(args.snp_wl)
 
-    if __name__ == '__main__':
-        log_f = open('./{}.log'.format(args.out_prefix), 'w')
-        sys.stdout = log_f
-        sys.stderr = log_f
-        print('Called as:\n{}'.format(' '.join(sys.argv)))
-
     # Load SNP lists.
     print('\nLoading SNPs...\n==========')
     # True SNPs.
@@ -942,6 +961,7 @@ def main(args):
         args.vcf, args.sims_fa, args.contigs_bam, args.haps_vcf)
     ifr_stats = ifr_snps[None]
     del ifr_snps[None]
+    ifr_snps = { pos : snp for pos, snp in ifr_snps.items() if snp.tloc }
     print('The inferred SNPs VCF contained:\n'
         '  {ok:6d} SNPs mapped to true loci\n'
         '  {mono:6d} monomorphic records\n'
@@ -971,11 +991,6 @@ def main(args):
             ), end='')
     else:
         del ifr_haps
-
-    #TODO:
-    for pos, snp in true_snps.items():
-        if snp.tloc == 't00002n' and snp.col == 29 - 1:
-            print("It's there!", pos, snp.__dict__)
 
     # Print and apply the SNP filters.
     print('\nApplying filters...\n==========', flush=True)
@@ -1007,11 +1022,6 @@ def main(args):
         print('Discarded {} of {} {} SNPs ({:.1f}%)'.format(
             n_before - n_after, n_before, set_name, 100*(n_before-n_after)/n_before))
 
-    #TODO:
-    for pos, snp in true_snps.items():
-        if snp.tloc == 't00002n' and snp.col == 29 - 1:
-            print("It's still there!", pos, snp.__dict__)
-
     # Compare the snps.
     print('\nComparing true & inferred SNPs...\n==========', flush=True)
     common_snps = compare(
@@ -1028,4 +1038,10 @@ def main(args):
     print('\nDone.')
 
 if __name__ == '__main__':
-    main(argparser.parse_args())
+    args = argparser.parse_args()
+    log_f = open('./{}.log'.format(args.out_prefix), 'w')
+    sys.stdout = log_f
+    sys.stderr = log_f
+    print('Called as:\n{}'.format(' '.join(sys.argv)))
+    print('cwd:', os.getcwd())
+    main(args)
