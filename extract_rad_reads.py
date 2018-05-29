@@ -383,7 +383,7 @@ def determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
 #
 def introduce_pcr_mutation(seq, rlen, insert_len):
     # Define forward and reverse read intervals within the sequence
-    read_regions = list(range(0,rlen)) + list((insert_len - rlen), insert_len)
+    read_regions = list(range(0,rlen)) + list(range((insert_len - rlen), insert_len))
     # Choose a random position in sequence within the read regions
     pos = random.choice(read_regions)
     # Find alternative nucleotide for that position
@@ -569,6 +569,7 @@ def main():
             seq_clone_errors_freq.append(p)
             seq_clone_errors_vals.append((s, r))
     # Adjust values so sum of probabilities equals 1
+    #   This is product of truncating the distribution for really small values
     seq_clone_errors_vals.append((seq_clone_errors_vals[-1][0] + 1, 0))
     seq_clone_errors_freq.append(1 - np.sum(seq_clone_errors_freq))
     print('\n{} - Formatted final clone duplicate/error distribution'.format(elapsed()))
