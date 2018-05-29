@@ -438,7 +438,7 @@ def main():
     p.add_option('-i', '--init-error', type='float', dest='ierr',     help='sequencing error rate at the beginning (5\') of reads', default=0.001)
     p.add_option('-f', '--fin-error',  type='float', dest='ferr',     help='sequencing error rate at the end (3\') of reads',       default=0.01)
     p.add_option('-p', '--pcr-cycles', type='int',   dest='pcr_c',    help='number of PCR cycles',                                  default=0)
-    p.add_option('-n', '--ng-dna-tem', type='float', dest='dna_ng',   help='DNA template (ng) for PCR reaction',                    default=15.0)
+    p.add_option('-n', '--ng-dna-tem', type='float', dest='dna_ng',   help='DNA template (ng) for PCR reaction',                    default=50.0)
     p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', help='number of threads',                                     default=1)
 
     p.add_option('--outpath', type='str', dest='out_d') # (For backwards compatibility.)
@@ -541,6 +541,14 @@ def main():
     seq_clone_errors_freq.append(1 - np.sum(seq_clone_errors_freq))
     print('\n{} - Formatted final clone duplicate/error distribution'.format(elapsed()))
     sys.stdout.flush()
+
+    # Write Sequenced clone size distribution to a file
+    clone_dist = open('{}/sequenced_clone_distrib.tsv'.format(opts.out_d), 'w')
+    clone_dist.write('clone_size\tn_errors\tprob\n')
+    for i in range(len(seq_clone_errors_freq)):
+        clone_dist.write('{}\t{}\t{}\n'.format(seq_clone_errors_vals[i][0],
+            seq_clone_errors_vals[i][1],
+            seq_clone_errors_freq[i]))
 
     # Delete the amplified and un-formatted sequence-clone distributions
     #   All this information is now summarized in the `seq_clone_errors` distribututions
