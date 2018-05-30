@@ -302,49 +302,10 @@ def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
     return adj_error_dist
 
 #
-# Generate a single distribution containing both PCR error and duplicates
-# Formula: Sum_a( ( p(A=a)p(S=s|A=a) ) * ( Sum_e( p(EA=e|A=a)p(ES=r ^ S=s ^ A=a ^ EA=e) ) ) )
-def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib):
-    # Generate empty half-matrix to store resulting vales
-    seq_pcr_error_distrib = []
-    # Iterate over resulting sequence clone sizes
-    p_zero = None
-    for s in range(100):
-        seq_pcr_error_distrib.append([ None for r in range(s+1) ])
-        sum_s = 0.0
-        # Iterate over errors in that sequenced clone
-        for r in range(s+1):
-            sum_a = 0.0
-            # Iterate over amplified clone sizes
-            for a in range(1, len(ampl_clone_size_distrib)):
-                freq_ampl_clone_size = ampl_clone_size_distrib[a] # p(A=a)
-                p_s_a = poisson.pmf(s, (n_sequenced_reads * a / total_amplified_molecules), 0) # p(S=s|A=a)
-                axs = freq_ampl_clone_size * p_s_a                # p(A=a)p(S=s|A=a)   
-                sum_e = 0.0
-                # Iterate over erros in that amplified clone
-                for e in range(a + 1):
-                    prob_ea_e = single_adj_error_distrib[a][e]    # p(EA=e|A=a)
-                    prob_es_r = binom.pmf(r, s, e/a)              # p(ES=r ^ S=s ^ A=a ^ EA=e)
-                    sum_e += prob_ea_e * prob_es_r                # Sum_e p(EA=e|A=a)p(ES=r ^ S=s ^ A=a ^ EA=e)
-                sum_a += axs * sum_e                              # Sum_a(...) * Sum_e(...)
-            # Store the sum back in the half matrix
-            if s == 0 :
-                p_zero = sum_a
-                seq_pcr_error_distrib[0][0] = 0.0
-            else:
-                seq_pcr_error_distrib[s][r] = sum_a / (1 - p_zero)
-                sum_s += seq_pcr_error_distrib[s][r]
-        if s > 0 and sum_s < 1e-3:
-            break
-    assert len(seq_pcr_error_distrib) > 1
-    return seq_pcr_error_distrib
-
-
-#
 # Generate a single distribution containing both PCR error and duplicates by
 # applying the following formula:
 # p(S=s^ES=r) = sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }}
-def generate_pcr_dups_error_distrib2(ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib):
+def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib):
     seq_pcr_error_distrib = []
     # precompute the p(S=s|A=a)
     a_max = len(ampl_clone_size_distrib) - 1
