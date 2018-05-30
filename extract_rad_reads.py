@@ -339,6 +339,45 @@ def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, n_sequenced_reads, 
     assert len(seq_pcr_error_distrib) > 1
     return seq_pcr_error_distrib
 
+
+#
+# Generate a single distribution containing both PCR error and duplicates by
+# applying the following formula:
+# p(S=s^ES=r) = sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }}
+def generate_pcr_dups_error_distrib2(ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib):
+    seq_pcr_error_distrib = []
+    # precompute the p(S=s|A=a)
+    a_max = len(ampl_clone_size_distrib) - 1
+    p_s_a = [None for a in range(a_max+1)]
+    for a in range(1, a_max+1):
+        p_s_a[a] = poisson.pmf(range(100), (n_sequenced_reads * a / total_amplified_molecules))
+    p_s0 = None
+    for s in range(100):
+        seq_pcr_error_distrib.append([ None for r in range(s+1) ])
+        # precompute the p(ES=r|S=s^A=a^EA=e)
+        p_r_sae = [[None for e in range(a+1)] if a>0 else None for a in range(a_max+1)]
+        for a in range(1, a_max+1):
+            for e in range(a+1):
+                p_r_sae[a][e] = binom.pmf(range(s+1), s, e/a)
+        for r in range(s+1):
+            p_sr = 0.0
+            for a in range(1, a_max+1):
+                sum_e = 0.0
+                for e in range(a + 1):
+                    p_e_a = single_adj_error_distrib[a][e]
+                    sum_e += p_e_a * p_r_sae[a][e][r]
+                p_sr += ampl_clone_size_distrib[a] * p_s_a[a][s] * sum_e
+            if s == 0 :
+                assert r == 0
+                p_s0 = p_sr
+                seq_pcr_error_distrib[0][0] = 0.0
+            else:
+                seq_pcr_error_distrib[s][r] = p_sr / (1 - p_s0)
+        if s > 0 and sum(seq_pcr_error_distrib[s]) < 1e-3:
+            break
+    assert len(seq_pcr_error_distrib) > 1
+    return seq_pcr_error_distrib
+
 #
 # Sample from the merged sequencing clone size/error distribution and
 # determine the properties of the sequenced clone
@@ -538,8 +577,9 @@ def main():
             seq_clone_errors_vals.append((s, r))
     # Adjust values so sum of probabilities equals 1
     #   This is product of truncating the distribution for really small values
-    seq_clone_errors_vals.append((seq_clone_errors_vals[-1][0] + 1, 0))
-    seq_clone_errors_freq.append(1 - np.sum(seq_clone_errors_freq))
+    if np.sum(seq_clone_errors_freq) < 1:
+        seq_clone_errors_vals.append((seq_clone_errors_vals[-1][0] + 1, 0))
+        seq_clone_errors_freq.append(1 - np.sum(seq_clone_errors_freq))
     print('\n{} - Formatted final clone duplicate/error distribution'.format(elapsed()))
     sys.stdout.flush()
 
