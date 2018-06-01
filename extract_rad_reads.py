@@ -300,13 +300,37 @@ def generate_mut_node_distrib(largest_clone, max_iter):
     return mut_node_dist
 
 #
-# New distribution containing the adjusted mutated molecule distribution
-# Merges `per_clone_no_error_prob_dist` and `generate_mut_node_distrib`
+# Per clone size, generate a distribution of the frequency of nodes with mutation
 #   Structure: { clone_size0 : [ p0 ],
 #                clone_size1 : [ p0, p1 ], ...,
 #                clone_sizen : [ p0, p1, p2, ..., pn ] }
 #          n = largest_clone size.
-def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
+def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
+    # Empty dictionary to hold the error distributions for all clone size classes
+    mut_node_dist = { log_i : None for log_i in range(len(log_ampl_clone_size_distrib))}
+    # Iterate over the size classes
+    for i in range(len(log_ampl_clone_size_distrib)):
+        clone_size = round(math.pow(base, i))
+        # Iterate and keep tally of the mutated nodes generated
+        clone_error_dist = { c : 0 for c in range(clone_size + 1) }
+        for rx in range(max_iter):
+            n_mut = mutated_node_freq(clone_size)
+            clone_error_dist[n_mut] += 1
+        # Convert tally to frequency list
+        mut_freq = [ clone_error_dist[j]/max_iter for j in range(clone_size + 1) ]
+        # Store in mut_node_dist dictionary
+        mut_node_dist[i] = mut_freq
+
+    return mut_node_dist
+
+#
+# New distribution containing the adjusted mutated molecule distribution
+# Merges `per_clone_no_error_prob_log_dist` and `generate_mut_node_log_distrib`
+#   Structure: { clone_size0 : [ p0 ],
+#                clone_size1 : [ p0, p1 ], ...,
+#                clone_sizen : [ p0, p1, p2, ..., pn ] }
+#          n = largest_clone size.
+def adjust_dist_of_ampl_errors(clone_no_error_log_prob, mut_node_log_dist):
     adj_error_dist = {}
     for clone_size in mut_node_dist:
         # Probabililty of no mutation, value for having 0 mutations in that clone
@@ -538,8 +562,12 @@ def main():
     sys.stdout.flush()
 
     # PCR error distribution
-    clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, len(ampl_clone_size_distrib)-1)
-    mut_node_dist = generate_mut_node_distrib(largest_clone=len(ampl_clone_size_distrib)-1, max_iter=100)
+    # clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, len(ampl_clone_size_distrib)-1)
+    # mut_node_dist = generate_mut_node_distrib(largest_clone=len(ampl_clone_size_distrib)-1, max_iter=100)
+
+    # Log convert of PCR error distribution
+    clone_no_error_log_prob = per_clone_no_error_prob_log_dist(opts.rlen, log_ampl_clone_size_distrib, base)
+    mut_node_log_dist = generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter=100)
 
     # Adjusted amplified PCR error distribution
     single_adj_error_distrib = adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist)
