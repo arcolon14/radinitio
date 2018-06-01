@@ -1,6 +1,6 @@
 #! /usr/bin/env python3
 
-import random, gzip, time, sys, optparse, os, multiprocessing
+import random, gzip, time, math, sys, optparse, os, multiprocessing
 import numpy as np
 from scipy.stats import poisson, binom
 
@@ -178,6 +178,19 @@ def get_library_clone_size_distribution(pcr_cycles, n_sims=1000):
     clone_histogram = [ clone_histogram[i] / n_sims for i in range(max_size+1) ]
     return clone_histogram
 
+# 
+# Function to log convert the size clases of the amplified clone size distribution
+# Converting the distribution will collapse size classes, decreasing the size of the distribution and improving efficiency
+def log_convert_ampl_clone_dist(ampl_clone_size_distrib, base):
+    # generate empy distribution of size x, where x is the log of the biggest clone in the original distribution
+    log_ampl_clone_size_distrib = [ 0.0 for i in range(round(math.log(len(ampl_clone_size_distrib), base))+1) ]
+    for i, prob in enumerate(ampl_clone_size_distrib):
+        if i > 0:
+            log_i = round(math.log(i, base))
+            log_ampl_clone_size_distrib[log_i] += prob
+
+    return log_ampl_clone_size_distrib
+
 #
 # Calculate number of starting templates
 #
@@ -247,6 +260,19 @@ def per_clone_no_error_prob_dist(read_len, largest_clone,  pol_error=4.4e-7):
     # pol_error default is the fidelity of Phusion HF Pol (per bp, per CPR cycle)
     per_clone_no_error = { i : prob_pcr_no_error(i, read_len, pol_error) for i in range(largest_clone+1) }
     # Return dictionary of clone sizes and their corresponding error probabilities
+    return per_clone_no_error
+
+#
+# Generate distribution of per clone probabilities of no error
+#   Structure:  { clone_size0 : error_prob0, clone_size1 : error_prob1, ... }
+#
+def per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, log_base, pol_error=4.4e-7):
+    # pol_error default is the fidelity of Phusion HF Pol (per bp, per CPR cycle)
+    per_clone_no_error = {}
+    for i in range(len(log_ampl_clone_size_distrib)):
+        clone_size_class = round(math.pow(log_base, i))
+        per_clone_no_error[i] = prob_pcr_no_error(clone_size_class, read_len, pol_error)
+    # Return dictionary of log of clone sizes classes and their corresponding error probabilities
     return per_clone_no_error
 
 #
@@ -503,6 +529,12 @@ def main():
     # Amplified PCR duplicate distribution:
     ampl_clone_size_distrib = get_library_clone_size_distribution(opts.pcr_c)
     print('\n{} - Generated amplified clone size distribution'.format(elapsed()))
+    sys.stdout.flush()
+
+    # Log convert amplified clone size distribution
+    base = math.sqrt(2)
+    log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, base)
+    print('\n{} - Log converted amplified clone size distribution'.format(elapsed()))
     sys.stdout.flush()
 
     # PCR error distribution
