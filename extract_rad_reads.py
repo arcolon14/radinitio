@@ -195,6 +195,7 @@ def log_convert_ampl_clone_dist(ampl_clone_size_distrib, base):
 # Function to determine the clone sizes within a clone class
 # log_i = is the log-transform of a clone size
 def get_sizes_in_clone_class(log_i, base):
+    assert log_i >= 0
     clones_in_class = []
     # ID of the clone class of interest
     class_id = round(math.pow(base, log_i))
@@ -204,7 +205,7 @@ def get_sizes_in_clone_class(log_i, base):
     prev_class = round(math.pow(base, log_i-1))
     # Iterate over the boundaries
     for i in range(prev_class, next_class+1):
-        lg =  round(math.log(i, base))
+        lg = round(math.log(i, base))
         bi = round(math.pow(base, lg))
         # check if clones are equal to our clone class id
         if bi == class_id:
