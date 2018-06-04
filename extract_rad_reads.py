@@ -329,8 +329,8 @@ def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
 #   Structure: { clone_size0 : [ p0 ],
 #                clone_size1 : [ p0, p1 ], ...,
 #                clone_sizen : [ p0, p1, p2, ..., pn ] }
-#          n = largest_clone size.
-def adjust_dist_of_ampl_errors(clone_no_error_log_prob, mut_node_log_dist):
+#          n = largest_clone size class
+def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
     adj_error_dist = {}
     for clone_size in mut_node_dist:
         # Probabililty of no mutation, value for having 0 mutations in that clone
@@ -568,10 +568,12 @@ def main():
     # Log convert of PCR error distribution
     clone_no_error_log_prob = per_clone_no_error_prob_log_dist(opts.rlen, log_ampl_clone_size_distrib, base)
     mut_node_log_dist = generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter=100)
+    print('\n{} - Generated amplified clone error distribution'.format(elapsed()))
+    sys.stdout.flush()
 
     # Adjusted amplified PCR error distribution
     single_adj_error_distrib = adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist)
-    print('\n{} - Generated amplified clone error distribution'.format(elapsed()))
+    print('\n{} - Merged amplified clone error distribution'.format(elapsed()))
     sys.stdout.flush()
 
     # Template molecules in PCR reaction
