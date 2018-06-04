@@ -192,6 +192,27 @@ def log_convert_ampl_clone_dist(ampl_clone_size_distrib, base):
     return log_ampl_clone_size_distrib
 
 #
+# Function to determine the clone sizes within a clone class
+# log_i = is the log-transform of a clone size
+def get_sizes_in_clone_class(log_i, base):
+    clones_in_class = []
+    # ID of the clone class of interest
+    class_id = round(math.pow(base, log_i))
+    # ID of next clone class - upper boundary
+    next_class = round(math.pow(base, log_i+1))
+    # ID of previous clone class - lower boundary
+    prev_class = round(math.pow(base, log_i-1))
+    # Iterate over the boundaries
+    for i in range(prev_class, next_class+1):
+        lg =  round(math.log(i, base))
+        bi = round(math.pow(base, lg))
+        # check if clones are equal to our clone class id
+        if bi == class_id:
+            clones_in_class.append(i)
+    # Return a list if all clone sizes in the class
+    return clones_in_class
+
+#
 # Calculate number of starting templates
 #
 def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=0.001):
