@@ -205,12 +205,13 @@ def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=
 #
 # Total number of amplified molecules obtaining during the PCR amplification process
 #
-def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates):
+def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates, base):
     total_amplified_molecules = 0.0
-    for clone_size, prob in enumerate(ampl_clone_size_distrib):
+    for log_i, prob in enumerate(ampl_clone_size_distrib):
+        clone_size = round(math.pow(base, log_i))
         total_amplified_molecules += clone_size * prob
     total_amplified_molecules *= n_templates
-    return total_amplified_molecules
+    return int(total_amplified_molecules)
 
 #
 # Calculate number of mutated nodes in PCR clone tree
