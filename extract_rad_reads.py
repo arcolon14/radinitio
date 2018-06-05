@@ -231,7 +231,7 @@ def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates, base):
     total_amplified_molecules = 0.0
     for log_i, prob in enumerate(ampl_clone_size_distrib):
         clone_size = math.ceil(np.power(base, log_i))
-        total_amplified_molecules += int(clone_size * prob)
+        total_amplified_molecules += clone_size * prob
     total_amplified_molecules *= n_templates
     return int(total_amplified_molecules)
 
@@ -416,13 +416,15 @@ def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, n_sequenced_reads, 
 # Generate a single distribution containing both PCR error and duplicates by
 # applying the following formula:
 # p(S=s^ES=r) = sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }}
-def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib, base):      
+def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib, base):
     max_s = 100
+    p_lim = 1e-6
     seq_pcr_error_distrib = []
     # precompute the p(S=s|A=a)
+    a_classes = list(range(len(log_ampl_clone_size_distrib)))
     a_max = len(log_ampl_clone_size_distrib) - 1
-    p_s_a = [None for a in range(a_max+1)]
-    for a in range(1, a_max+1):
+    p_s_a = [None for a in a_classes]
+    for a in a_classes:
         clone_class = math.ceil(np.power(base, a))
         p_s_a[a] = poisson.pmf(range(max_s), (n_sequenced_reads * clone_class / total_amplified_molecules))
     del clone_class    
@@ -430,8 +432,8 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
     for s in range(max_s):
         seq_pcr_error_distrib.append([ None for r in range(s+1) ])
         # precompute the p(ES=r|S=s^A=a^EA=e)
-        p_r_sae = [[None for e in range(math.ceil(np.power(base, a)))] if math.ceil(np.power(base, a))>0 else None for a in range(a_max+1)]
-        for a in range(1, a_max+1):
+        p_r_sae = [ [None for e in range(math.ceil(np.power(base, a)))] for a in a_classes ]# if math.ceil(np.power(base, a))>0 else None for a in a_classes ]
+        for a in a_classes:
             clone_class = math.ceil(np.power(base, a))
             for e in range(clone_class):
                 p_r_sae[a][e] = binom.pmf(range(s+1), s, e/clone_class)
@@ -440,7 +442,7 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
         del clone_class
         for r in range(s+1):
             p_sr = 0.0
-            for a in range(1, a_max+1):
+            for a in a_classes:
                 clone_class = math.ceil(np.power(base, a))
                 sum_e = 0.0
                 for e in range(clone_class):
@@ -453,7 +455,7 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
                 seq_pcr_error_distrib[0][0] = 0.0
             else:
                 seq_pcr_error_distrib[s][r] = p_sr / (1 - p_s0)
-        if s > 0 and sum(seq_pcr_error_distrib[s]) < 1e-6:
+        if s > 0 and sum(seq_pcr_error_distrib[s]) < p_lim:
             break
     assert len(seq_pcr_error_distrib) > 1
     return seq_pcr_error_distrib
