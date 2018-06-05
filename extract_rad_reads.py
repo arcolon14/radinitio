@@ -178,17 +178,19 @@ def get_library_clone_size_distribution(pcr_cycles, n_sims=1000):
     clone_histogram = [ clone_histogram[i] / n_sims for i in range(max_size+1) ]
     return clone_histogram
 
-# 
+#
 # Function to log convert the size clases of the amplified clone size distribution
 # Converting the distribution will collapse size classes, decreasing the size of the distribution and improving efficiency
 def log_convert_ampl_clone_dist(ampl_clone_size_distrib, base):
     # generate empy distribution of size x, where x is the log of the biggest clone in the original distribution
-    log_ampl_clone_size_distrib = [ 0.0 for i in range(math.floor(math.log(len(ampl_clone_size_distrib), base))+1) ]
-    for i, prob in enumerate(ampl_clone_size_distrib):
-        if i > 0:
-            log_i = math.floor(math.log(i, base))
-            log_ampl_clone_size_distrib[log_i] += prob
-
+    a_max = len(ampl_clone_size_distrib) - 1
+    log_ampl_clone_size_distrib = [ 0.0 for log_a in range(math.floor(math.log(a_max, base)) + 1) ]
+    for a, prob in enumerate(ampl_clone_size_distrib):
+        if a == 0:
+            continue
+        log_a = math.floor(math.log(a, base))
+        log_ampl_clone_size_distrib[log_a] += prob
+    assert 1.0-1e-9 < sum(log_ampl_clone_size_distrib) < 1.0+1e-9
     return log_ampl_clone_size_distrib
 
 #
@@ -196,29 +198,19 @@ def log_convert_ampl_clone_dist(ampl_clone_size_distrib, base):
 # log_i = is the log-transform of a clone size
 def get_sizes_in_clone_class(log_i, base):
     assert log_i >= 0
-    clones_in_class = []
-    # ID of the clone class of interest
-    class_id = math.ceil(np.power(base, log_i))
-    # ID of next clone class - upper boundary
-    next_class = math.ceil(np.power(base, log_i+1))
-    # ID of previous clone class - lower boundary
-    prev_class = math.ceil(np.power(base, log_i-1))
-    # Iterate over the boundaries
-    for i in range(prev_class, next_class+1):
-        lg = math.floor(math.log(i, base))
-        bi = math.ceil(np.power(base, lg))
-        # check if clones are equal to our clone class id
-        if bi == class_id:
-            clones_in_class.append(i)
-    # Return a list if all clone sizes in the class
-    return clones_in_class
+    clone_class = range(
+        math.ceil(np.power(base, log_i)),
+        math.ceil(np.power(base, log_i+1)))
+    if not clone_class:
+        return None
+    return clone_class
 
 #
 # Calculate number of starting templates
 #
 def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=0.001):
-    # The fraction of "good" RAD molecules when amplifying library. 
-    # Takes into account frequency of cuts, size selection, adapters, etc. 
+    # The fraction of "good" RAD molecules when amplifying library.
+    # Takes into account frequency of cuts, size selection, adapters, etc.
     avog = 6.022e23
     nuc_w = 660
     total_molecules = (( dna_ng * avog ) / ( insert_bp * 1e9 * nuc_w)) * frac_rad_molecules
@@ -230,8 +222,11 @@ def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=
 def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates, base):
     total_amplified_molecules = 0.0
     for log_i, prob in enumerate(ampl_clone_size_distrib):
-        clone_size = math.ceil(np.power(base, log_i))
-        total_amplified_molecules += clone_size * prob
+        clone_class = get_sizes_in_clone_class(log_i, base)
+        if clone_class is None:
+            assert prob == 0.0
+            continue
+        total_amplified_molecules += clone_class[0] * prob
     total_amplified_molecules *= n_templates
     return int(total_amplified_molecules)
 
@@ -240,30 +235,25 @@ def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates, base):
 #
 def mutated_node_freq(n_nodes):
     # 0 and 1 can never have mutations
-    if n_nodes <= 1:
-        return 0
-    else:
-        # List storing the nodes count
-        #   [no_mutations, mutations]
-        nodes_cnt = [0, 0]
-        # edges are the number of sucessful amplification reactions
-        n_edges = n_nodes - 1
-        # Mutations appear on a random edge
-        edge_with_mut = np.random.randint(n_edges)
-        nodes_cnt[1] = 1
-        nodes_cnt[0] = edge_with_mut + 1
-        # Determine if later reactions stem from mutated node
-        while (nodes_cnt[1] + nodes_cnt[0]) < n_nodes:
-            # Prob of new mutated node
-            p = nodes_cnt[1] / (nodes_cnt[1] + nodes_cnt[0])
-            # Prob of new non-mutated node
-            q = 1 - p
-            # Select if new node is mutated (1) or not (0)
-            i = np.random.choice([1, 0], p=[p, q])
-            nodes_cnt[i] += 1 
-
-        # Return number of mutated nodes in the tree
-        return nodes_cnt[1]
+    assert n_nodes >= 2
+    # edges are the number of sucessful amplification reactions
+    n_edges = n_nodes - 1
+    # Mutations appear on a random edge
+    edge_with_mut = np.random.randint(n_edges)
+    # List storing the nodes count
+    #   [no_mutations, mutations]
+    nodes_cnt = [1 + edge_with_mut, 1]
+    # Determine if later reactions stem from mutated node
+    while (nodes_cnt[1] + nodes_cnt[0]) < n_nodes:
+        # Prob of new mutated node
+        p = nodes_cnt[1] / (nodes_cnt[1] + nodes_cnt[0])
+        # Prob of new non-mutated node
+        q = 1 - p
+        # Select if new node is mutated (1) or not (0)
+        i = np.random.choice([1, 0], p=[p, q])
+        nodes_cnt[i] += 1
+    # Return number of mutated nodes in the tree
+    return nodes_cnt[1]
 
 #
 # Calculate the probability of obtaining no mutations in a given clone size
@@ -291,10 +281,12 @@ def per_clone_no_error_prob_dist(read_len, largest_clone,  pol_error=4.4e-7):
 #
 def per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, base, pol_error=4.4e-7):
     # pol_error default is the fidelity of Phusion HF Pol (per bp, per CPR cycle)
-    per_clone_no_error = {}
-    for i in range(len(log_ampl_clone_size_distrib)):
-        clone_size_class = math.ceil(np.power(base, i))
-        per_clone_no_error[i] = prob_pcr_no_error(clone_size_class, read_len, pol_error)
+    per_clone_no_error = [ None for log_a in range(len(log_ampl_clone_size_distrib)) ]
+    for log_a in range(len(log_ampl_clone_size_distrib)):
+        clone_class = get_sizes_in_clone_class(log_a, base)
+        if clone_class is None:
+            continue
+        per_clone_no_error[log_a] = prob_pcr_no_error(clone_class[0], read_len, pol_error)
     # Return dictionary of log of clone sizes classes and their corresponding error probabilities
     return per_clone_no_error
 
@@ -303,7 +295,7 @@ def per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, base
 #   Structure: { clone_size0 : [ p0 ],
 #                clone_size1 : [ p0, p1 ], ...,
 #                clone_sizen : [ p0, p1, p2, ..., pn ] }
-#          n = largest_clone size. 
+#          n = largest_clone size.
 def generate_mut_node_distrib(largest_clone, max_iter):
     # largest clone is the max number of molecules possibly generated in a clone
     # Maximum number of iterations used to generate the distribution
@@ -319,7 +311,7 @@ def generate_mut_node_distrib(largest_clone, max_iter):
         mut_freq = [ clone_error_dist[i]/max_iter for i in range(clone_size + 1) ]
         # Store in mut_node_dist dictionary
         mut_node_dist[clone_size] = mut_freq
-    
+
     return mut_node_dist
 
 #
@@ -330,20 +322,24 @@ def generate_mut_node_distrib(largest_clone, max_iter):
 #          n = largest_clone size.
 def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
     # Empty dictionary to hold the error distributions for all clone size classes
-    mut_node_dist = { log_i : None for log_i in range(len(log_ampl_clone_size_distrib))}
+    mut_node_dist = [ None for log_a in range(len(log_ampl_clone_size_distrib)) ]
     # Iterate over the size classes
-    for i in range(len(log_ampl_clone_size_distrib)):
-        clone_size = math.ceil(np.power(base, i))
+    for log_a in range(len(log_ampl_clone_size_distrib)):
+        clone_class = get_sizes_in_clone_class(log_a, base)
+        if clone_class is None:
+            continue
+        a = clone_class[0]
+        if a < 2:
+            continue
         # Iterate and keep tally of the mutated nodes generated
-        clone_error_dist = { c : 0 for c in range(clone_size + 1) }
-        for rx in range(max_iter):
-            n_mut = mutated_node_freq(clone_size)
+        clone_error_dist = [ 0 for n_mut in range(a + 1) ]
+        for _ in range(max_iter):
+            n_mut = mutated_node_freq(a)
             clone_error_dist[n_mut] += 1
         # Convert tally to frequency list
-        mut_freq = [ clone_error_dist[j]/max_iter for j in range(clone_size + 1) ]
+        mut_freq = [ clone_error_dist[n_mut]/max_iter for n_mut in range(a + 1) ]
         # Store in mut_node_dist dictionary
-        mut_node_dist[i] = mut_freq
-
+        mut_node_dist[log_a] = mut_freq
     return mut_node_dist
 
 #
@@ -354,24 +350,19 @@ def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
 #                clone_sizen : [ p0, p1, p2, ..., pn ] }
 #          n = largest_clone size class
 def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
-    adj_error_dist = {}
-    for clone_size in mut_node_dist:
-        # Probabililty of no mutation, value for having 0 mutations in that clone
-        prob_no_mut = clone_no_error_prob[clone_size]
-
-        # new dist per clone, starts with values of mut_node_dist for that clone
-        per_clone_adj = list()
-        # Iterate over error sizes in that clone
-        for i, freq in enumerate( mut_node_dist[clone_size]):
-            # probability of having zero mutations in clone
-            if i == 0:
-                per_clone_adj.append(prob_no_mut)
-            # Adjust probabilities for cases with errors
-            else:
-                per_clone_adj.append(freq * (1 - prob_no_mut))
-        # Populate the new adjusted distribution
-        adj_error_dist[clone_size] = per_clone_adj
-    
+    assert len(clone_no_error_prob) == len(mut_node_dist)
+    adj_error_dist = [ None for log_a in range(len(clone_no_error_prob)) ]
+    for log_a, prob_no_mut in enumerate(clone_no_error_prob):
+        if prob_no_mut is None:
+            continue
+        if log_a == 0:
+            # a==1; no mutations.
+            adj_error_dist[0] = [1.0, 0.0]
+            continue
+        assert mut_node_dist[log_a][0] == 0.0
+        assert 1.0-1e-9 < sum(mut_node_dist[log_a]) < 1.0+1e-9
+        adj_error_dist[log_a] = [ p_n_mut * (1 - prob_no_mut) for p_n_mut in mut_node_dist[log_a] ]
+        adj_error_dist[log_a][0] = prob_no_mut
     return adj_error_dist
 
 #
@@ -421,13 +412,14 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
     p_lim = 1e-6
     seq_pcr_error_distrib = []
     # precompute the p(S=s|A=a)
-    a_classes = list(range(len(log_ampl_clone_size_distrib)))
+    a_classes = range(len(log_ampl_clone_size_distrib))
     a_max = len(log_ampl_clone_size_distrib) - 1
     p_s_a = [None for log_a in a_classes]
     for log_a in a_classes:
-        clone_class = math.ceil(np.power(base, log_a))
-        p_s_a[log_a] = poisson.pmf(range(max_s), (n_sequenced_reads * clone_class / total_amplified_molecules))
-    del clone_class    
+        clone_class = get_sizes_in_clone_class(log_a, base)
+        if clone_class is None:
+            continue
+        p_s_a[log_a] = poisson.pmf(range(max_s), (n_sequenced_reads * clone_class[0] / total_amplified_molecules))
     p_s0 = None
     for s in range(max_s):
         seq_pcr_error_distrib.append([ None for r in range(s+1) ])
@@ -435,18 +427,19 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
         # p_r_sae = [ [None for e in range(math.ceil(np.power(base, log_a)))] for log_a in a_classes ]
         p_r_sae = [ [None for e in range(math.ceil(np.power(base, log_a)))] if math.ceil(np.power(base, log_a))>0 else None for log_a in a_classes ]
         for log_a in a_classes:
-            clone_class = math.ceil(np.power(base, log_a))
-            for e in range(clone_class):
-                p_r_sae[log_a][e] = binom.pmf(range(s+1), s, e/clone_class)
-        # for P in p_r_sae:
-            # print(P)
-        del clone_class
+            clone_class = get_sizes_in_clone_class(log_a, base)
+            if clone_class is None:
+                continue
+            for e in range(clone_class[0]):
+                p_r_sae[log_a][e] = binom.pmf(range(s+1), s, e/clone_class[0])
         for r in range(s+1):
             p_sr = 0.0
             for log_a in a_classes:
-                clone_class = math.ceil(np.power(base, log_a))
+                clone_class = get_sizes_in_clone_class(log_a, base)
+                if clone_class is None:
+                    continue
                 sum_e = 0.0
-                for e in range(clone_class):
+                for e in range(clone_class[0]):
                     p_e_a = single_adj_error_distrib[log_a][e]
                     sum_e += p_e_a * p_r_sae[log_a][e][r]
                 p_sr += log_ampl_clone_size_distrib[log_a] * p_s_a[log_a][s] * sum_e
@@ -543,7 +536,7 @@ def process_sample(*args):
     #sys.stdout.flush()
     print('{} - Sample \'{}\': simulated {} read pairs'.format(elapsed(), sample, n_sequenced_reads))
     sys.stdout.flush()
-    
+
 #
 # Main.
 #
@@ -609,7 +602,7 @@ def main():
     print('\n{} - Average number of alleles found per sample: {}'.format(elapsed(), avg_n_alleles))
     sys.stdout.flush()
 
-    # 
+    #
     # Process-wide variables
     #
 
@@ -628,7 +621,7 @@ def main():
     sys.stdout.flush()
 
     # Log convert amplified clone size distribution
-    base = math.sqrt(2)
+    base = 2 ** 0.5
     log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, base)
     print('\n{} - Log converted amplified clone size distribution'.format(elapsed()))
     sys.stdout.flush()
@@ -658,8 +651,8 @@ def main():
     n_sequenced_reads = target_reads(avg_n_alleles, opts.cov)
 
     # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
-    seq_pcr_error_distrib = generate_pcr_dups_error_log_distrib(ampl_clone_size_distrib,
-        n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib, base)
+    seq_pcr_error_distrib = generate_pcr_dups_error_log_distrib(
+        ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib, base)
     print('\n{} - Generated sequenced single clone size+error distribution'.format(elapsed()))
     sys.stdout.flush()
 
