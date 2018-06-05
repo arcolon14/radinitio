@@ -183,10 +183,10 @@ def get_library_clone_size_distribution(pcr_cycles, n_sims=1000):
 # Converting the distribution will collapse size classes, decreasing the size of the distribution and improving efficiency
 def log_convert_ampl_clone_dist(ampl_clone_size_distrib, base):
     # generate empy distribution of size x, where x is the log of the biggest clone in the original distribution
-    log_ampl_clone_size_distrib = [ 0.0 for i in range(round(math.log(len(ampl_clone_size_distrib), base))+1) ]
+    log_ampl_clone_size_distrib = [ 0.0 for i in range(math.floor(math.log(len(ampl_clone_size_distrib), base))+1) ]
     for i, prob in enumerate(ampl_clone_size_distrib):
         if i > 0:
-            log_i = round(math.log(i, base))
+            log_i = math.floor(math.log(i, base))
             log_ampl_clone_size_distrib[log_i] += prob
 
     return log_ampl_clone_size_distrib
@@ -198,15 +198,15 @@ def get_sizes_in_clone_class(log_i, base):
     assert log_i >= 0
     clones_in_class = []
     # ID of the clone class of interest
-    class_id = round(math.pow(base, log_i))
+    class_id = math.ceil(math.pow(base, log_i))
     # ID of next clone class - upper boundary
-    next_class = round(math.pow(base, log_i+1))
+    next_class = math.ceil(math.pow(base, log_i+1))
     # ID of previous clone class - lower boundary
-    prev_class = round(math.pow(base, log_i-1))
+    prev_class = math.ceil(math.pow(base, log_i-1))
     # Iterate over the boundaries
     for i in range(prev_class, next_class+1):
-        lg = round(math.log(i, base))
-        bi = round(math.pow(base, lg))
+        lg = math.floor(math.log(i, base))
+        bi = math.ceil(math.pow(base, lg))
         # check if clones are equal to our clone class id
         if bi == class_id:
             clones_in_class.append(i)
@@ -230,7 +230,7 @@ def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=
 def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates, base):
     total_amplified_molecules = 0.0
     for log_i, prob in enumerate(ampl_clone_size_distrib):
-        clone_size = round(math.pow(base, log_i))
+        clone_size = math.ceil(math.pow(base, log_i))
         total_amplified_molecules += clone_size * prob
     total_amplified_molecules *= n_templates
     return int(total_amplified_molecules)
@@ -293,7 +293,7 @@ def per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, log_
     # pol_error default is the fidelity of Phusion HF Pol (per bp, per CPR cycle)
     per_clone_no_error = {}
     for i in range(len(log_ampl_clone_size_distrib)):
-        clone_size_class = round(math.pow(log_base, i))
+        clone_size_class = math.ceil(math.pow(log_base, i))
         per_clone_no_error[i] = prob_pcr_no_error(clone_size_class, read_len, pol_error)
     # Return dictionary of log of clone sizes classes and their corresponding error probabilities
     return per_clone_no_error
@@ -333,7 +333,7 @@ def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
     mut_node_dist = { log_i : None for log_i in range(len(log_ampl_clone_size_distrib))}
     # Iterate over the size classes
     for i in range(len(log_ampl_clone_size_distrib)):
-        clone_size = round(math.pow(base, i))
+        clone_size = math.ceil(math.pow(base, i))
         # Iterate and keep tally of the mutated nodes generated
         clone_error_dist = { c : 0 for c in range(clone_size + 1) }
         for rx in range(max_iter):
@@ -423,7 +423,7 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
     a_max = len(log_ampl_clone_size_distrib) - 1
     p_s_a = [None for a in range(a_max+1)]
     for a in range(1, a_max+1):
-        clone_class = round(math.pow(base, a))
+        clone_class = math.ceil(math.pow(base, a))
         p_s_a[a] = poisson.pmf(range(100), (n_sequenced_reads * clone_class / total_amplified_molecules))
     del clone_class # remove this value for now
     p_s0 = None
@@ -432,13 +432,13 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
         # precompute the p(ES=r|S=s^A=a^EA=e)
         p_r_sae = []
         for a in range(a_max+1):
-            clone_class = round(math.pow(base, a))
+            clone_class = math.ceil(math.pow(base, a))
             if clone_class == 0:
                 p_r_sae.append(None)
             else:
                 p_r_sae.append([ None for e in range(clone_class + 1) ])
         for a in range(1, a_max+1):
-            clone_class = round(math.pow(base, a))
+            clone_class = math.ceil(math.pow(base, a))
             for e in range(clone_class):
                 p_r_sae[a][e] = binom.pmf(range(s+1), s, e/clone_class)
         for r in range(s+1):
