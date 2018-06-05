@@ -423,32 +423,33 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
     # precompute the p(S=s|A=a)
     a_classes = list(range(len(log_ampl_clone_size_distrib)))
     a_max = len(log_ampl_clone_size_distrib) - 1
-    p_s_a = [None for a in a_classes]
-    for a in a_classes:
-        clone_class = math.ceil(np.power(base, a))
-        p_s_a[a] = poisson.pmf(range(max_s), (n_sequenced_reads * clone_class / total_amplified_molecules))
+    p_s_a = [None for log_a in a_classes]
+    for log_a in a_classes:
+        clone_class = math.ceil(np.power(base, log_a))
+        p_s_a[log_a] = poisson.pmf(range(max_s), (n_sequenced_reads * clone_class / total_amplified_molecules))
     del clone_class    
     p_s0 = None
     for s in range(max_s):
         seq_pcr_error_distrib.append([ None for r in range(s+1) ])
         # precompute the p(ES=r|S=s^A=a^EA=e)
-        p_r_sae = [ [None for e in range(math.ceil(np.power(base, a)))] for a in a_classes ]# if math.ceil(np.power(base, a))>0 else None for a in a_classes ]
-        for a in a_classes:
-            clone_class = math.ceil(np.power(base, a))
+        # p_r_sae = [ [None for e in range(math.ceil(np.power(base, log_a)))] for log_a in a_classes ]
+        p_r_sae = [ [None for e in range(math.ceil(np.power(base, log_a)))] if math.ceil(np.power(base, log_a))>0 else None for log_a in a_classes ]
+        for log_a in a_classes:
+            clone_class = math.ceil(np.power(base, log_a))
             for e in range(clone_class):
-                p_r_sae[a][e] = binom.pmf(range(s+1), s, e/clone_class)
+                p_r_sae[log_a][e] = binom.pmf(range(s+1), s, e/clone_class)
         # for P in p_r_sae:
             # print(P)
         del clone_class
         for r in range(s+1):
             p_sr = 0.0
-            for a in a_classes:
-                clone_class = math.ceil(np.power(base, a))
+            for log_a in a_classes:
+                clone_class = math.ceil(np.power(base, log_a))
                 sum_e = 0.0
                 for e in range(clone_class):
-                    p_e_a = single_adj_error_distrib[a][e]
-                    sum_e += p_e_a * p_r_sae[a][e][r]
-                p_sr += log_ampl_clone_size_distrib[a] * p_s_a[a][s] * sum_e
+                    p_e_a = single_adj_error_distrib[log_a][e]
+                    sum_e += p_e_a * p_r_sae[log_a][e][r]
+                p_sr += log_ampl_clone_size_distrib[log_a] * p_s_a[log_a][s] * sum_e
             if s == 0 :
                 assert r == 0
                 p_s0 = p_sr
