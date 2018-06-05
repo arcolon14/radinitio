@@ -198,15 +198,15 @@ def get_sizes_in_clone_class(log_i, base):
     assert log_i >= 0
     clones_in_class = []
     # ID of the clone class of interest
-    class_id = math.ceil(math.pow(base, log_i))
+    class_id = math.ceil(np.power(base, log_i))
     # ID of next clone class - upper boundary
-    next_class = math.ceil(math.pow(base, log_i+1))
+    next_class = math.ceil(np.power(base, log_i+1))
     # ID of previous clone class - lower boundary
-    prev_class = math.ceil(math.pow(base, log_i-1))
+    prev_class = math.ceil(np.power(base, log_i-1))
     # Iterate over the boundaries
     for i in range(prev_class, next_class+1):
         lg = math.floor(math.log(i, base))
-        bi = math.ceil(math.pow(base, lg))
+        bi = math.ceil(np.power(base, lg))
         # check if clones are equal to our clone class id
         if bi == class_id:
             clones_in_class.append(i)
@@ -230,8 +230,8 @@ def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=
 def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates, base):
     total_amplified_molecules = 0.0
     for log_i, prob in enumerate(ampl_clone_size_distrib):
-        clone_size = math.ceil(math.pow(base, log_i))
-        total_amplified_molecules += clone_size * prob
+        clone_size = math.ceil(np.power(base, log_i))
+        total_amplified_molecules += int(clone_size * prob)
     total_amplified_molecules *= n_templates
     return int(total_amplified_molecules)
 
@@ -289,11 +289,11 @@ def per_clone_no_error_prob_dist(read_len, largest_clone,  pol_error=4.4e-7):
 # Generate distribution of per clone probabilities of no error
 #   Structure:  { clone_size0 : error_prob0, clone_size1 : error_prob1, ... }
 #
-def per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, log_base, pol_error=4.4e-7):
+def per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, base, pol_error=4.4e-7):
     # pol_error default is the fidelity of Phusion HF Pol (per bp, per CPR cycle)
     per_clone_no_error = {}
     for i in range(len(log_ampl_clone_size_distrib)):
-        clone_size_class = math.ceil(math.pow(log_base, i))
+        clone_size_class = math.ceil(np.power(base, i))
         per_clone_no_error[i] = prob_pcr_no_error(clone_size_class, read_len, pol_error)
     # Return dictionary of log of clone sizes classes and their corresponding error probabilities
     return per_clone_no_error
@@ -333,7 +333,7 @@ def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
     mut_node_dist = { log_i : None for log_i in range(len(log_ampl_clone_size_distrib))}
     # Iterate over the size classes
     for i in range(len(log_ampl_clone_size_distrib)):
-        clone_size = math.ceil(math.pow(base, i))
+        clone_size = math.ceil(np.power(base, i))
         # Iterate and keep tally of the mutated nodes generated
         clone_error_dist = { c : 0 for c in range(clone_size + 1) }
         for rx in range(max_iter):
@@ -412,40 +412,38 @@ def generate_pcr_dups_error_distrib(ampl_clone_size_distrib, n_sequenced_reads, 
     assert len(seq_pcr_error_distrib) > 1
     return seq_pcr_error_distrib
 
-
 #
 # Generate a single distribution containing both PCR error and duplicates by
 # applying the following formula:
 # p(S=s^ES=r) = sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }}
-def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib, base):
+def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib, base):      
+    max_s = 100
     seq_pcr_error_distrib = []
     # precompute the p(S=s|A=a)
     a_max = len(log_ampl_clone_size_distrib) - 1
     p_s_a = [None for a in range(a_max+1)]
     for a in range(1, a_max+1):
-        clone_class = math.ceil(math.pow(base, a))
-        p_s_a[a] = poisson.pmf(range(100), (n_sequenced_reads * clone_class / total_amplified_molecules))
-    del clone_class # remove this value for now
+        clone_class = math.ceil(np.power(base, a))
+        p_s_a[a] = poisson.pmf(range(max_s), (n_sequenced_reads * clone_class / total_amplified_molecules))
+    del clone_class    
     p_s0 = None
-    for s in range(100):
+    for s in range(max_s):
         seq_pcr_error_distrib.append([ None for r in range(s+1) ])
         # precompute the p(ES=r|S=s^A=a^EA=e)
-        p_r_sae = []
-        for a in range(a_max+1):
-            clone_class = math.ceil(math.pow(base, a))
-            if clone_class == 0:
-                p_r_sae.append(None)
-            else:
-                p_r_sae.append([ None for e in range(clone_class + 1) ])
+        p_r_sae = [[None for e in range(math.ceil(np.power(base, a)))] if math.ceil(np.power(base, a))>0 else None for a in range(a_max+1)]
         for a in range(1, a_max+1):
-            clone_class = math.ceil(math.pow(base, a))
+            clone_class = math.ceil(np.power(base, a))
             for e in range(clone_class):
                 p_r_sae[a][e] = binom.pmf(range(s+1), s, e/clone_class)
+        # for P in p_r_sae:
+            # print(P)
+        del clone_class
         for r in range(s+1):
             p_sr = 0.0
             for a in range(1, a_max+1):
+                clone_class = math.ceil(np.power(base, a))
                 sum_e = 0.0
-                for e in range(a + 1):
+                for e in range(clone_class):
                     p_e_a = single_adj_error_distrib[a][e]
                     sum_e += p_e_a * p_r_sae[a][e][r]
                 p_sr += log_ampl_clone_size_distrib[a] * p_s_a[a][s] * sum_e
@@ -455,7 +453,7 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
                 seq_pcr_error_distrib[0][0] = 0.0
             else:
                 seq_pcr_error_distrib[s][r] = p_sr / (1 - p_s0)
-        if s > 0 and sum(seq_pcr_error_distrib[s]) < 1e-3:
+        if s > 0 and sum(seq_pcr_error_distrib[s]) < 1e-6:
             break
     assert len(seq_pcr_error_distrib) > 1
     return seq_pcr_error_distrib
