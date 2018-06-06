@@ -626,10 +626,6 @@ def main():
     print('\n{} - Log converted amplified clone size distribution'.format(elapsed()))
     sys.stdout.flush()
 
-    # PCR error distribution
-    # clone_no_error_prob = per_clone_no_error_prob_dist(opts.rlen, len(ampl_clone_size_distrib)-1)
-    # mut_node_dist = generate_mut_node_distrib(largest_clone=len(ampl_clone_size_distrib)-1, max_iter=100)
-
     # Log convert of PCR error distribution
     clone_no_error_log_prob = per_clone_no_error_prob_log_dist(opts.rlen, log_ampl_clone_size_distrib, base)
     mut_node_log_dist = generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter=100)
@@ -637,7 +633,7 @@ def main():
     sys.stdout.flush()
 
     # Adjusted amplified PCR error distribution
-    single_adj_error_distrib = adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist)
+    single_adj_error_distrib = adjust_dist_of_ampl_errors(clone_no_error_log_prob, mut_node_log_dist)
     print('\n{} - Merged amplified clone error distribution'.format(elapsed()))
     sys.stdout.flush()
 
@@ -645,14 +641,18 @@ def main():
     n_templates = total_molecules_per_sample(opts.mean, opts.dna_ng, len(samples))
 
     # Amplified pool size in PCR reaction
-    total_amplified_molecules = get_total_amplified_molecules(ampl_clone_size_distrib, n_templates, base)
+    total_amplified_molecules = get_total_amplified_molecules(log_ampl_clone_size_distrib, n_templates, base)
 
     # Average number of sequenced reads across all samples
     n_sequenced_reads = target_reads(avg_n_alleles, opts.cov)
 
     # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
     seq_pcr_error_distrib = generate_pcr_dups_error_log_distrib(
-        ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib, base)
+        log_ampl_clone_size_distrib,
+        n_sequenced_reads,
+        total_amplified_molecules,
+        single_adj_error_distrib,
+        base)
     print('\n{} - Generated sequenced single clone size+error distribution'.format(elapsed()))
     sys.stdout.flush()
 
