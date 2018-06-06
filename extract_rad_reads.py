@@ -610,7 +610,7 @@ def main():
     sys.stdout.flush()
 
     # Log convert amplified clone size distribution
-    base = 2 ** 0.5
+    base = 2 ** 0.1
     log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, base)
     print('\n{} - Log converted amplified clone size distribution'.format(elapsed()))
     sys.stdout.flush()
