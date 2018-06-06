@@ -397,6 +397,53 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
     return seq_pcr_error_distrib
 
 #
+# Convert the sequenced clone/error matrix into two lists (one of values and one of probabilities)
+# Values are (x, y), where x is a sequenced clone size, y is number of molecules with error in that sequenced clone
+def get_seq_pcr_error_lists(seq_pcr_error_distrib):
+    seq_clone_errors_freq = []
+    seq_clone_errors_vals = []
+    for s, probs in enumerate(seq_pcr_error_distrib):
+        for r, p in enumerate(probs):
+            seq_clone_errors_freq.append(p)
+            seq_clone_errors_vals.append((s, r))
+    # Adjust values so sum of probabilities equals 1
+    #   This is product of truncating the distribution for really small values
+    if np.sum(seq_clone_errors_freq) < 1:
+        seq_clone_errors_vals.append((seq_clone_errors_vals[-1][0] + 1, 0))
+        seq_clone_errors_freq.append(1 - np.sum(seq_clone_errors_freq))
+    return seq_clone_errors_freq, seq_clone_errors_vals
+
+#
+# Convert distribution of clone sizes AND errors into clone sizes only
+def get_duplicate_only_distrib(seq_clone_errors_freq, seq_clone_errors_vals):
+    dup_distrib = {}
+    # Iterate over the clone+error distribution and sum all frequencies for a given clone size
+    for i in range(len(seq_clone_errors_freq)):
+        clone_size = seq_clone_errors_vals[i][0]
+        dup_distrib.setdefault(clone_size, 0)
+        dup_distrib[clone_size] += seq_clone_errors_freq[i]
+    dup_distrib = [ dup_distrib[clone_size] for clone_size in sorted(dup_distrib.keys()) ]
+    # Return a list containing the per-sequenced clone size frequencies
+    return dup_distrib
+
+#
+# From the distribution of sequenced clones, calculate the percentage of PCR duplicates
+def calculate_perc_duplicates(dup_distrib):
+    duplicate_per = 0.0
+    for clone_size, prob in enumerate(dup_distrib):
+        # For each clone size, frequency of molecules being thrown away.
+        # Only one is kept per clone
+        dups_in_this_clone = 0
+        if clone_size == 0:
+            dups_in_this_clone = 0
+        else:
+            # dups = n-1/n * p(s=n); for a clone of size n
+            dups_in_this_clone = ( (clone_size-1) / clone_size) * prob
+        duplicate_per += dups_in_this_clone
+    # Percentage of PCR duplicates present in our sequenced clone distribution
+    return duplicate_per
+
+#
 # Sample from the merged sequencing clone size/error distribution and
 # determine the properties of the sequenced clone
 def determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals):
@@ -517,7 +564,7 @@ def main():
         '  Coverage: {}X'.format(opts.cov),
         '  Read Length: {}bp'.format(opts.rlen),
         '  Insert Size: mean={}bp, sd={}bp'.format(opts.mean, opts.stdev),
-        '  Sequencing Error: from {}% to {}%'.format(opts.ierr*100, opts.ferr*100),
+        '  Sequencing Error: from {:.2%} to {:.2%}'.format(opts.ierr, opts.ferr),
         '  PCR cycles: {}'.format(opts.pcr_c),
         '  DNA template for PCR: {}ng'.format(opts.dna_ng),
         sep='\n')
@@ -599,18 +646,12 @@ def main():
     sys.stdout.flush()
 
     # Convert the matrix into two lists (one of values and one of probabilities)
-    seq_clone_errors_freq = []
-    seq_clone_errors_vals = []
-    for s, probs in enumerate(seq_pcr_error_distrib):
-        for r, p in enumerate(probs):
-            seq_clone_errors_freq.append(p)
-            seq_clone_errors_vals.append((s, r))
-    # Adjust values so sum of probabilities equals 1
-    #   This is product of truncating the distribution for really small values
-    if np.sum(seq_clone_errors_freq) < 1:
-        seq_clone_errors_vals.append((seq_clone_errors_vals[-1][0] + 1, 0))
-        seq_clone_errors_freq.append(1 - np.sum(seq_clone_errors_freq))
-    print('\n{} - Formatted final clone duplicate/error distribution'.format(elapsed()))
+    seq_clone_errors_freq, seq_clone_errors_vals = get_seq_pcr_error_lists(seq_pcr_error_distrib)
+
+    # Convert into single list of clone sizes and calculate PCR duplicates
+    dup_distrib = get_duplicate_only_distrib(seq_clone_errors_freq, seq_clone_errors_vals)
+    perc_duplicates = calculate_perc_duplicates(dup_distrib)
+    print('\n{} - Formatted final clone duplicate/error distribution\n  Found {:.2%} of PCR duplicates'.format(elapsed(), perc_duplicates))
     sys.stdout.flush()
 
     # Write Sequenced clone size distribution to a file
