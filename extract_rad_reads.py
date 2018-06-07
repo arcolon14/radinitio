@@ -1,9 +1,10 @@
 #! /usr/bin/env python3
 
-import random, gzip, time, math, sys, optparse, os, multiprocessing
+import random, gzip, time, math, sys, argparse, os, multiprocessing
 import numpy as np
 from scipy.stats import poisson, binom
 
+program_name = os.path.basename(__file__)
 starttime = time.time()
 def elapsed():
     return '{:.2f}'.format(time.time()-starttime)
@@ -473,46 +474,46 @@ def introduce_pcr_mutation(seq, rlen, insert_len):
 def process_sample(*args):
     if len(args) == 1:
         args = args[0]
-    sample, opts, err_probs, seq_clone_errors_freq, seq_clone_errors_vals = args
+    sample, args, err_probs, seq_clone_errors_freq, seq_clone_errors_vals = args
 
     # Open output files.
-    reads1_f = gzip.open('{}/{}.1.fa.gz'.format(opts.out_d, sample), 'wt')
-    reads2_f = gzip.open('{}/{}.2.fa.gz'.format(opts.out_d, sample), 'wt')
+    reads1_f = gzip.open('{}/{}.1.fa.gz'.format(args.out_d, sample), 'wt')
+    reads2_f = gzip.open('{}/{}.2.fa.gz'.format(args.out_d, sample), 'wt')
 
     # Read in the loci.
     loci = [] # [ (header0, seq0), (header1, seq1), ... ]
     header = None
-    for line in gzip.open('{}/{}.fa.gz'.format(opts.loci, sample), 'rt'):
+    for line in gzip.open('{}/{}.fa.gz'.format(args.loci, sample), 'rt'):
         if line[0] == '>':
             header = line[1:-1]
         else:
             loci.append( ( header, line[:-1] ) )
 
     # Determine n_sequenced_reads for this sample
-    n_sequenced_reads = target_reads(len(loci), opts.cov)
+    n_sequenced_reads = target_reads(len(loci), args.cov)
 
     # Loop through number or target reads and generate all reads
     remaining_reads = n_sequenced_reads
     clone_i = 0
     while remaining_reads > 0:
         # Sample a random template to start a clone
-        allele, insert_len = sample_a_template(loci, opts.mean, opts.stdev, opts.rlen)
-        base_name = build_base_template_name(allele, insert_len, opts.rlen, clone_i)
+        allele, insert_len = sample_a_template(loci, args.mean, args.stdev, args.rlen)
+        base_name = build_base_template_name(allele, insert_len, args.rlen, clone_i)
         # Determine size of clone and number of reads with mutations
         clone_size, n_mut_reads = determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
         # iterate over clone size and process sequence into reads
         duplicate_i = 0
         # write sequences without error
         for i in range(clone_size - n_mut_reads):
-            fw_read, rev_read = sequence_read_pair(allele, insert_len, opts.rlen, err_probs)
+            fw_read, rev_read = sequence_read_pair(allele, insert_len, args.rlen, err_probs)
             reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
             reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
             duplicate_i += 1
         # write sequences with error
         if n_mut_reads > 0:
-            mut_allele = (allele[0], introduce_pcr_mutation(allele[1], opts.rlen, insert_len))
+            mut_allele = (allele[0], introduce_pcr_mutation(allele[1], args.rlen, insert_len))
             for i in range(n_mut_reads):
-                fw_read, rev_read = sequence_read_pair(mut_allele, insert_len, opts.rlen, err_probs)
+                fw_read, rev_read = sequence_read_pair(mut_allele, insert_len, args.rlen, err_probs)
                 reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
                 reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
                 duplicate_i += 1
@@ -532,46 +533,69 @@ def process_sample(*args):
 def main():
 
     # Parse command line options.
-    p = optparse.OptionParser()
-    p.add_option('-l', '--loci-dir',   type='str',   dest='loci',     help='output containing simulated RAD loci fasta')
-    p.add_option('-o', '--out-dir',    type='str',   dest='out_d',    help='output directory')
-    p.add_option('-c', '--coverage',   type='int',   dest='cov',      help='average per-locus coverage (X)')
-    p.add_option('-r', '--read-len',   type='int',   dest='rlen',     help='read length (bp)')
-    p.add_option('-m', '--ins-mean',   type='int',   dest='mean',     help='insert length mean (bp)')
-    p.add_option('-d', '--ins-stdv',   type='int',   dest='stdev',    help='insert length standard deviation (bp)')
-    p.add_option('-i', '--init-error', type='float', dest='ierr',     help='sequencing error rate at the beginning (5\') of reads', default=0.001)
-    p.add_option('-f', '--fin-error',  type='float', dest='ferr',     help='sequencing error rate at the end (3\') of reads',       default=0.01)
-    p.add_option('-p', '--pcr-cycles', type='int',   dest='pcr_c',    help='number of PCR cycles',                                  default=0)
-    p.add_option('-n', '--ng-dna-tem', type='float', dest='dna_ng',   help='DNA template (ng) for PCR reaction',                    default=50.0)
-    p.add_option('-t', '--n-threads',  type='int',   dest='nthreads', help='number of threads',                                     default=1)
+    p = argparse.ArgumentParser()
+    p.add_argument('-l', '--loci-dir',   type=str,   dest='loci')
+    p.add_argument('-o', '--out-dir',    type=str,   dest='out_d')
+    p.add_argument('-c', '--coverage',   type=int,   dest='cov')
+    p.add_argument('-r', '--read-len',   type=int,   dest='rlen')
+    p.add_argument('-m', '--ins-mean',   type=int,   dest='mean')
+    p.add_argument('-d', '--ins-stdv',   type=int,   dest='stdev')
+    p.add_argument('-i', '--init-error', type=float, dest='ierr',     default=0.001)
+    p.add_argument('-f', '--fin-error',  type=float, dest='ferr',     default=0.01)
+    p.add_argument('-p', '--pcr-cycles', type=int,   dest='pcr_c',    default=0)
+    p.add_argument('-n', '--ng-dna-tem', type=float, dest='dna_ng',   default=50.0)
+    p.add_argument('-t', '--n-threads',  type=int,   dest='nthreads', default=1)
 
-    p.add_option('--outpath', type='str', dest='out_d') # (For backwards compatibility.)
+    args = p.parse_args()
 
-    opts, args = p.parse_args()
+    # Overwrite the help/usage behavior.
+    p.format_usage = lambda : '''\
+{prog} --loci-dir dir --out-dir dir --coverage int --read-len int --ins-mean int --ins-stdv int [--init-error float] [--fin-error float] [--pcr-cycles int] [--ng-dna-tem float] [--n-threads int]
+
+Input/Output files:
+    -l, --loci-dir: directory containing simulated RAD loci fasta
+    -o, --out-dir: path to an output directory
+
+Library preparation/sequencing:
+    -c, --coverage: average per-locus coverage (X)
+    -r, --read-len: read length (bp)
+    -m, --ins-mean: insert length mean (bp)
+    -d, --ins-stdv: insert length standard deviation (bp)
+
+Additional options:
+    -i, --init-error: sequencing error rate at the beginning (5\') of reads
+    -f, --fin-error: sequencing error rate at the end (3\') of reads
+    -p, --pcr-cycles: number of PCR cycles
+    -n, --ng-dna-tem: DNA template (ng) for PCR reaction
+    -t, --n-threads: number of threads
+
+    '''.format(prog=program_name)
+    p.format_help = p.format_usage
+
     for required in ['loci', 'out_d', 'cov', 'rlen', 'mean', 'stdev']:
-        if opts.__dict__[required] is None:
-            print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
+        if args.__dict__[required] is None:
+            print('Required argument \'{}\' is missing.\n'.format(required), file=sys.stderr)
             p.print_help()
             sys.exit(1)
 
-    opts.loci = opts.loci.rstrip('/')
-    opts.out_d = opts.out_d.rstrip('/')
+    args.loci = args.loci.rstrip('/')
+    args.out_d = args.out_d.rstrip('/')
 
     # Report parameters
     print(' '.join(sys.argv),
         ' ',
         'Extracting RAD Reads with parameters:',
-        '  Coverage: {}X'.format(opts.cov),
-        '  Read Length: {}bp'.format(opts.rlen),
-        '  Insert Size: mean={}bp, sd={}bp'.format(opts.mean, opts.stdev),
-        '  Sequencing Error: from {:.2%} to {:.2%}'.format(opts.ierr, opts.ferr),
-        '  PCR cycles: {}'.format(opts.pcr_c),
-        '  DNA template for PCR: {}ng'.format(opts.dna_ng),
+        '  Coverage: {}X'.format(args.cov),
+        '  Read Length: {}bp'.format(args.rlen),
+        '  Insert Size: mean={}bp, sd={}bp'.format(args.mean, args.stdev),
+        '  Sequencing Error: from {:.2%} to {:.2%}'.format(args.ierr, args.ferr),
+        '  PCR cycles: {}'.format(args.pcr_c),
+        '  DNA template for PCR: {}ng'.format(args.dna_ng),
         sep='\n')
 
     # Find samples.
     samples = []
-    for f in os.listdir(opts.loci):
+    for f in os.listdir(args.loci):
         if f[:3] == 'msp':
             i = f.find('.')
             samples.append(f[:i])
@@ -583,7 +607,7 @@ def main():
     # Calculate average number of loci using 3 random samples
     avg_n_alleles = []
     for i in np.random.randint(0, len(samples), 3):
-        in_file = '{}/{}.fa.gz'.format(opts.loci, samples[i])
+        in_file = '{}/{}.fa.gz'.format(args.loci, samples[i])
         with gzip.open(in_file) as one_sample:
             n_loci = len(one_sample.readlines()) // 2
             avg_n_alleles.append(n_loci)
@@ -600,12 +624,12 @@ def main():
     err_probs = (
         big_int,
         np.array([
-            int( (opts.ierr + (opts.ferr - opts.ierr) / (opts.rlen - 1) * i) * big_int) for i in range(opts.rlen)
+            int( (args.ierr + (args.ferr - args.ierr) / (args.rlen - 1) * i) * big_int) for i in range(args.rlen)
             ], dtype=np.int64)
         )
 
     # Amplified PCR duplicate distribution:
-    ampl_clone_size_distrib = get_library_clone_size_distribution(opts.pcr_c)
+    ampl_clone_size_distrib = get_library_clone_size_distribution(args.pcr_c)
     print('\n{} - Generated amplified clone size distribution'.format(elapsed()))
     sys.stdout.flush()
 
@@ -616,7 +640,7 @@ def main():
     sys.stdout.flush()
 
     # Log convert of PCR error distribution
-    clone_no_error_log_prob = per_clone_no_error_prob_log_dist(opts.rlen, log_ampl_clone_size_distrib, base)
+    clone_no_error_log_prob = per_clone_no_error_prob_log_dist(args.rlen, log_ampl_clone_size_distrib, base)
     mut_node_log_dist = generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter=100)
     print('\n{} - Generated amplified clone error distribution'.format(elapsed()))
     sys.stdout.flush()
@@ -627,13 +651,13 @@ def main():
     sys.stdout.flush()
 
     # Template molecules in PCR reaction
-    n_templates = total_molecules_per_sample(opts.mean, opts.dna_ng, len(samples))
+    n_templates = total_molecules_per_sample(args.mean, args.dna_ng, len(samples))
 
     # Amplified pool size in PCR reaction
     total_amplified_molecules = get_total_amplified_molecules(log_ampl_clone_size_distrib, n_templates, base)
 
     # Average number of sequenced reads across all samples
-    n_sequenced_reads = target_reads(avg_n_alleles, opts.cov)
+    n_sequenced_reads = target_reads(avg_n_alleles, args.cov)
 
     # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
     seq_pcr_error_distrib = generate_pcr_dups_error_log_distrib(
@@ -655,7 +679,7 @@ def main():
     sys.stdout.flush()
 
     # Write Sequenced clone size distribution to a file
-    clone_dist = open('{}/sequenced_clone_distrib.tsv'.format(opts.out_d), 'w')
+    clone_dist = open('{}/sequenced_clone_distrib.tsv'.format(args.out_d), 'w')
     clone_dist.write('clone_size\tn_errors\tprob\n')
     for i in range(len(seq_clone_errors_freq)):
         clone_dist.write('{}\t{}\t{:.6g}\n'.format(seq_clone_errors_vals[i][0],
@@ -665,9 +689,9 @@ def main():
     # Process all samples.
     print('\n{} - Simulating reads...\n'.format(elapsed()))
     sys.stdout.flush()
-    multiprocessing.Pool(opts.nthreads).map(
+    multiprocessing.Pool(args.nthreads).map(
         process_sample,
-        [(sample, opts, err_probs, seq_clone_errors_freq, seq_clone_errors_vals) for sample in samples],
+        [(sample, args, err_probs, seq_clone_errors_freq, seq_clone_errors_vals) for sample in samples],
         chunksize=1
         )
 
