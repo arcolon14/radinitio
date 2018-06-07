@@ -1,30 +1,49 @@
 #!/usr/bin/env python3
 
-import sys, random, re, gzip, optparse, time
+import sys, random, re, gzip, argparse, time, os
 import numpy as np
 
-#
-# set command line variables:
-#
-p = optparse.OptionParser()
-p.add_option('-g', '--genome',  dest='geno', type='str',   help='reference genome (gzipped fasta file)')
-p.add_option('-v', '--vcf-dir', dest='vcfd', type='str',   help='directory of simulated per-chromosome VCFs')
-p.add_option('-o', '--outpath', dest='outp', type='str',   help='output directory for master VCF')
-p.add_option('-i', '--indel_p', dest='indp', type='float', help='probability of variant being an indel')
-opts, args = p.parse_args()
-
+program_name = os.path.basename(__file__)
 starttime = time.time()
 def elapsed():
     return round(time.time()-starttime, 2)
+#
+# set command line variables:
+#
+p = argparse.ArgumentParser()
+p.add_argument('-g', '--genome',  dest='geno', type=str)
+p.add_argument('-v', '--vcf-dir', dest='vcfd', type=str)
+p.add_argument('-o', '--outdir',  dest='outd', type=str)
+p.add_argument('-i', '--indel-p', dest='indp', type=float, default=0.0)
+args = p.parse_args()
 
-if opts.indp == None:
-    indel_p = 0.0
-else:
-    indel_p = opts.indp
+# Overwrite the help/usage behavior.
+p.format_usage = lambda : '''\
+{prog} --genome path --vcf-dir dir --outdir dir --indel-p float
+
+Input/Output files:
+    -g, --genome: path to reference genome (gzipped fasta file)
+    -v, --vcf-dir: directory of simulated per-chromosome VCFs
+    -o, --outdir: path to an output directory
+
+Additional options:
+    -i, --indel-p: probability of variant being an indel
+
+'''.format(prog=program_name)
+p.format_help = p.format_usage
+
+for required in ['geno', 'vcfd', 'outd']:
+    if args.__dict__[required] is None:
+        print('Required argument \'{}\' is missing.\n'.format(required), file=sys.stderr)
+        p.print_help()
+        sys.exit(1)
+
+args.outd = args.outd.rstrip('/')
+
 #
 # function to change nucleotides
 #
-def change_nuc(seq, pos):
+def change_nuc(seq, pos, indel_p):
     ref = seq[pos]
     i = indel_p       # probability of an indel
     s = (1 - i)/3     # probability of a substitution
@@ -71,11 +90,10 @@ def change_nuc(seq, pos):
 print(elapsed(), '- Loading the genome...')
 sys.stdout.flush()
 
-
 GENOME = {}
 seq = []
 head = None
-for line in gzip.open(opts.geno, 'rt'):
+for line in gzip.open(args.geno, 'rt'):
     row = line.strip('\n')
     if row[0] == '>':
         if head != None:
@@ -96,7 +114,7 @@ del seq
 #
 # open output file
 #
-outfile = opts.outp
+outfile = args.outd
 out = gzip.open(outfile, 'wt')
 
 #
@@ -107,22 +125,20 @@ meta = '''##fileformat=VCFv4.2
 ##FILTER=<ID=PASS,Description="All filters passed">'''
 out.write(meta+'\n')
 meta = None
-
-for k in sorted(GENOME.keys()):
-    out.write('##contig=<ID='+str(k)+',length='+str(len(GENOME[k]))+'>'+'\n')
-
+for chrom in sorted(GENOME.keys()):
+    our.write('##contig=<ID={},length={}>\n'.format(chrom,len(GENOME[chrom])))
 out.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
 
 #
 # process master vcf
 #
-for i, k in enumerate(sorted(GENOME.keys())):
+for i, chrom in enumerate(sorted(GENOME.keys())):
 
-    print(elapsed(), '- Processing VCF:', k)
+    print(elapsed(), '- Processing VCF:', chrom)
     sys.stdout.flush()
 
-    vcf_dir = opts.vcfd+k+'-simulated_snps.vcf.gz'
-    seq = GENOME[k]
+    vcf_dir = '{}/{}-simulated_snps.vcf.gz'.format(args.vcfd, chrom)
+    seq = GENOME[chrom]
     prev_pos = 0
     for line in gzip.open(vcf_dir, 'rt'):
 
@@ -139,7 +155,7 @@ for i, k in enumerate(sorted(GENOME.keys())):
                         else:
                             iden.append(f)
                     # determine pad size based on the length of largest sample number        
-                    p = str(len(msp[-1][4:]))
+                    p = len(msp[-1][4:])
                     pad = '0'+p+'d'
                     for m in range(len(msp)):
                         iden.append('msp_'+str(format(m, pad)))
@@ -154,14 +170,14 @@ for i, k in enumerate(sorted(GENOME.keys())):
         if pos >= len(seq):
             break
 
-        fields[0] = k # chromosome ID
+        fields[0] = chrom # chromosome ID
 
         # remove variants if they are overlapping with indel sizes
         if pos <= prev_pos:
             continue
 
         # determine the new sequences of the reference and alternative alleles
-        fields[3], fields[4] = change_nuc(seq, pos)
+        fields[3], fields[4] = change_nuc(seq, pos, args.indp)
 
         # If we are dealing with an indel, increase the prev_pos value.
         if len(fields[3]) > 1 or len(fields[4]) > 1:
