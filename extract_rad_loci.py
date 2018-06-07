@@ -1,26 +1,44 @@
 #!/usr/bin/env python3
 
-import sys, re, gzip, time, optparse
+import sys, re, gzip, time, argparse, os
+program_name = os.path.basename(__file__)
 
 #
 # set command line variables:
 #
-p = optparse.OptionParser()
-p.add_option('-g', '--genome',     dest='geno',  help='reference genome (gzipped fasta file)')
-p.add_option('-v', '--master-vcf', dest='vcfd',  help='master vcf with snps for all chromosomes')
-p.add_option('-o', '--outpath',    dest='outp',  help='output directory for rad loci fasta files')
-p.add_option('-r', '--reference',  dest='ref',   help='basename for RAD reference files (fasta, vcf, distributions)')
-p.add_option('-e', '--enz',        dest='enz',   help='restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)')
+p = argparse.ArgumentParser()
+p.add_argument('-g', '--genome',     dest='geno')
+p.add_argument('-v', '--master-vcf', dest='vcfd')
+p.add_argument('-o', '--outdir',    dest='outd')
+p.add_argument('-r', '--reference',  dest='ref')
+p.add_argument('-e', '--enz',        dest='enz')
 
-opts, args = p.parse_args()
-for required in ['geno', 'vcfd', 'outp', 'ref', 'enz']:
-    if opts.__dict__[required] is None:
-        print('Required argument \'{}\' is missing.'.format(required), file=sys.stderr)
+args = p.parse_args()
+
+# Overwrite the help/usage behavior.
+p.format_usage = lambda : '''\
+{prog} --genome path --master-vcf path --outdir dir --reference path --enz str
+
+Input/Output files:
+    -g, --genome: path to reference genome (gzipped fasta file)
+    -v, --master-vcf: path to master VCF with snps for all chromosomes (gzipped VCF)
+    -o, --outdir: path to an output directory
+    -r, --reference: path and basename for RAD reference files (fasta, VCF, distributions)
+
+Library preparation/sequencing:
+    -e, --enz: restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)
+
+'''.format(prog=program_name)
+p.format_help = p.format_usage
+
+for required in ['geno', 'vcfd', 'outd', 'ref', 'enz']:
+    if args.__dict__[required] is None:
+        print('Required argument \'{}\' is missing.\n'.format(required), file=sys.stderr)
         p.print_help()
         sys.exit(1)
 
-if opts.outp[-1] != '/':
-    opts.outp += '/'
+if args.outd[-1] != '/':
+    args.outd += '/'
 
 # Print usae information
 print(' '.join(sys.argv))
@@ -53,7 +71,7 @@ known_enzymes = dict([ (e.name, e) for e in known_enzymes ])
     # enz.name = enzyme_name
     # enz.cutsite = enzyme_cutsite
     # enz.remainder = enzyme_remainder
-enz = known_enzymes[opts.enz]
+enz = known_enzymes[args.enz]
 
 pattern = '{}|{}'.format(
     enz.cutsite[ : (len(enz.cutsite) - len(enz.remainder)) ],
@@ -129,15 +147,15 @@ print(elapsed(), '- Loading the genome...')
 sys.stdout.flush()
 
 # genome dictionary
-GENOME = genome_dict(opts.geno)
+GENOME = genome_dict(args.geno)
 
 # chromosome list
 # For all of subsequent dictionaries, the keys are the chromome IDs (ex: groupI, groupII, etc) coming from CHROMS
 CHROMS = sorted(GENOME.keys())
 
-vout = gzip.open((opts.ref+'.vcf.gz'), 'wt')
-fa_f = gzip.open((opts.ref+'.fa.gz'), 'wt')
-dist = gzip.open((opts.ref+'.dist.gz'), 'wt')
+vout = gzip.open((args.ref+'.vcf.gz'), 'wt')
+fa_f = gzip.open((args.ref+'.fa.gz'), 'wt')
+dist = gzip.open((args.ref+'.dist.gz'), 'wt')
 
 #
 # find rad loci per chromosome - into RAW_CUTS dictionary
@@ -170,7 +188,7 @@ chrom_snps = None
 chrom_cuts = None
 curr_cut_i = None
 inexistent_cuts = { chrom : set() for chrom in CHROMS }
-for line in gzip.open(opts.vcfd, 'rt'):
+for line in gzip.open(args.vcfd, 'rt'):
     if line[0] == '#':
         # Extract samples and output header to vcf
         if line[1:6] == 'CHROM':
@@ -291,7 +309,7 @@ cut_i = 1000 - len(enz.remainder)
 for sam_i, sam in enumerate(samples):
     print(elapsed(), '- Extracting Sample:', sam_i, flush=True)
 
-    outpath = opts.outp+sam+'.fa.gz'
+    outpath = args.outd+sam+'.fa.gz'
     out = gzip.open(outpath, 'wt')
 
     loc_num = 0                       # Loci number (ID) continuous across all chromosomes
