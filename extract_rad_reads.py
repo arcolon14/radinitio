@@ -209,7 +209,7 @@ def get_sizes_in_clone_class(log_i, base):
 #
 # Calculate number of starting templates
 #
-def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=0.001):
+def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=0.01):
     # The fraction of "good" RAD molecules when amplifying library.
     # Takes into account frequency of cuts, size selection, adapters, etc.
     avog = 6.022e23
