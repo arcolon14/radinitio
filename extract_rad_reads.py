@@ -542,7 +542,7 @@ def main():
     p.add_argument('-d', '--ins-stdv',   type=int,   dest='stdev')
     p.add_argument('-i', '--init-error', type=float, dest='ierr',     default=0.001)
     p.add_argument('-f', '--fin-error',  type=float, dest='ferr',     default=0.01)
-    p.add_argument('-p', '--pcr-cycles', type=int,   dest='pcr_c',    default=0)
+    p.add_argument('-p', '--pcr-cycles', type=int,   dest='pcr_c',    default=None)
     p.add_argument('-n', '--ng-dna-tem', type=float, dest='dna_ng',   default=50.0)
     p.add_argument('-t', '--n-threads',  type=int,   dest='nthreads', default=1)
 
@@ -628,49 +628,56 @@ Additional options:
             ], dtype=np.int64)
         )
 
-    # Amplified PCR duplicate distribution:
-    ampl_clone_size_distrib = get_library_clone_size_distribution(args.pcr_c)
-    print('\n{} - Generated amplified clone size distribution'.format(elapsed()))
-    sys.stdout.flush()
+    # If no PCR cycles, return empty PCR clone distribution, otherwise generate distribution
+    seq_clone_errors_freq = None
+    seq_clone_errors_vals = None
+    if args.pcr_c == None:
+        seq_clone_errors_vals = [(1, 0)]    # Clone size of 1, 0 error
+        seq_clone_errors_freq = [1.0]       # 100% frequency
+    else:  
+        # Amplified PCR duplicate distribution:
+        ampl_clone_size_distrib = get_library_clone_size_distribution(args.pcr_c)
+        print('\n{} - Generated amplified clone size distribution'.format(elapsed()))
+        sys.stdout.flush()
 
-    # Log convert amplified clone size distribution
-    base = 2 ** 0.1
-    log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, base)
-    print('\n{} - Log converted amplified clone size distribution'.format(elapsed()))
-    sys.stdout.flush()
+        # Log convert amplified clone size distribution
+        base = 2 ** 0.1
+        log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, base)
+        print('\n{} - Log converted amplified clone size distribution'.format(elapsed()))
+        sys.stdout.flush()
 
-    # Log convert of PCR error distribution
-    clone_no_error_log_prob = per_clone_no_error_prob_log_dist(args.rlen, log_ampl_clone_size_distrib, base)
-    mut_node_log_dist = generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter=100)
-    print('\n{} - Generated amplified clone error distribution'.format(elapsed()))
-    sys.stdout.flush()
+        # Log convert of PCR error distribution
+        clone_no_error_log_prob = per_clone_no_error_prob_log_dist(args.rlen, log_ampl_clone_size_distrib, base)
+        mut_node_log_dist = generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter=100)
+        print('\n{} - Generated amplified clone error distribution'.format(elapsed()))
+        sys.stdout.flush()
 
-    # Adjusted amplified PCR error distribution
-    single_adj_error_distrib = adjust_dist_of_ampl_errors(clone_no_error_log_prob, mut_node_log_dist)
-    print('\n{} - Merged amplified clone error distribution'.format(elapsed()))
-    sys.stdout.flush()
+        # Adjusted amplified PCR error distribution
+        single_adj_error_distrib = adjust_dist_of_ampl_errors(clone_no_error_log_prob, mut_node_log_dist)
+        print('\n{} - Merged amplified clone error distribution'.format(elapsed()))
+        sys.stdout.flush()
 
-    # Template molecules in PCR reaction
-    n_templates = total_molecules_per_sample(args.mean, args.dna_ng, len(samples))
+        # Template molecules in PCR reaction
+        n_templates = total_molecules_per_sample(args.mean, args.dna_ng, len(samples))
 
-    # Amplified pool size in PCR reaction
-    total_amplified_molecules = get_total_amplified_molecules(log_ampl_clone_size_distrib, n_templates, base)
+        # Amplified pool size in PCR reaction
+        total_amplified_molecules = get_total_amplified_molecules(log_ampl_clone_size_distrib, n_templates, base)
 
-    # Average number of sequenced reads across all samples
-    n_sequenced_reads = target_reads(avg_n_alleles, args.cov)
+        # Average number of sequenced reads across all samples
+        n_sequenced_reads = target_reads(avg_n_alleles, args.cov)
 
-    # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
-    seq_pcr_error_distrib = generate_pcr_dups_error_log_distrib(
-        log_ampl_clone_size_distrib,
-        n_sequenced_reads,
-        total_amplified_molecules,
-        single_adj_error_distrib,
-        base)
-    print('\n{} - Generated sequenced single clone size+error distribution'.format(elapsed()))
-    sys.stdout.flush()
+        # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
+        seq_pcr_error_distrib = generate_pcr_dups_error_log_distrib(
+            log_ampl_clone_size_distrib,
+            n_sequenced_reads,
+            total_amplified_molecules,
+            single_adj_error_distrib,
+            base)
+        print('\n{} - Generated sequenced single clone size+error distribution'.format(elapsed()))
+        sys.stdout.flush()
 
-    # Convert the matrix into two lists (one of values and one of probabilities)
-    seq_clone_errors_freq, seq_clone_errors_vals = get_seq_pcr_error_lists(seq_pcr_error_distrib)
+        # Convert the matrix into two lists (one of values and one of probabilities)
+        seq_clone_errors_freq, seq_clone_errors_vals = get_seq_pcr_error_lists(seq_pcr_error_distrib)
 
     # Convert into single list of clone sizes and calculate PCR duplicates
     dup_distrib = get_duplicate_only_distrib(seq_clone_errors_freq, seq_clone_errors_vals)
