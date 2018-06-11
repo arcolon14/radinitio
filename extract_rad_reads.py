@@ -430,19 +430,17 @@ def get_duplicate_only_distrib(seq_clone_errors_freq, seq_clone_errors_vals):
 #
 # From the distribution of sequenced clones, calculate the percentage of PCR duplicates
 def calculate_perc_duplicates(dup_distrib):
-    duplicate_per = 0.0
+    # duplicates = to 1 - (1 / sum_reads)
+    # sum_reads = 1*p(S=1) + 2*p(S=2) + 3*p(S=3) + ...
+    # 1 - sum_reads is the portion of reads that are kept
+    sum_reads = 0.0
     for clone_size, prob in enumerate(dup_distrib):
-        # For each clone size, frequency of molecules being thrown away.
-        # Only one is kept per clone
-        dups_in_this_clone = 0
         if clone_size == 0:
-            dups_in_this_clone = 0
-        else:
-            # dups = n-1/n * p(s=n); for a clone of size n
-            dups_in_this_clone = ( (clone_size-1) / clone_size) * prob
-        duplicate_per += dups_in_this_clone
-    # Percentage of PCR duplicates present in our sequenced clone distribution
-    return duplicate_per
+            continue
+        # Do n*p(S=n), where n is the clone size
+        sum_reads += (clone_size * prob)
+    # Return 1 - kept_reads
+    return 1 - (1 / sum_reads)
 
 #
 # Sample from the merged sequencing clone size/error distribution and
@@ -632,8 +630,9 @@ Additional options:
     seq_clone_errors_freq = None
     seq_clone_errors_vals = None
     if args.pcr_c == None:
-        seq_clone_errors_vals = [(1, 0)]    # Clone size of 1, 0 error
-        seq_clone_errors_freq = [1.0]       # 100% frequency
+        # If PCR cycles is None, only the (1, 0) clone is possible
+        seq_clone_errors_vals = [(0, 0), (1, 0)]
+        seq_clone_errors_freq = [0.0, 1.0]
     else:  
         # Amplified PCR duplicate distribution:
         ampl_clone_size_distrib = get_library_clone_size_distribution(args.pcr_c)
