@@ -409,9 +409,10 @@ def get_seq_pcr_error_lists(seq_pcr_error_distrib):
             seq_clone_errors_vals.append((s, r))
     # Adjust values so sum of probabilities equals 1
     #   This is product of truncating the distribution for really small values
-    if np.sum(seq_clone_errors_freq) < 1:
-        seq_clone_errors_vals.append((seq_clone_errors_vals[-1][0] + 1, 0))
-        seq_clone_errors_freq.append(1 - np.sum(seq_clone_errors_freq))
+    sum_p = np.sum(seq_clone_errors_freq)
+    if sum_p < 1:
+        seq_clone_errors_freq = [ seq_clone_errors_freq[i]/sum_p for i in range(len(seq_clone_errors_freq)) ]
+    # Return lists of clone values and adjusted frecuency
     return seq_clone_errors_freq, seq_clone_errors_vals
 
 #
