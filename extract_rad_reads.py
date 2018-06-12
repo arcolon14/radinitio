@@ -196,15 +196,20 @@ def log_convert_ampl_clone_dist(ampl_clone_size_distrib, base):
 
 #
 # Function to determine the clone sizes within a clone class
-# log_i = is the log-transform of a clone size
-def get_sizes_in_clone_class(log_i, base):
-    assert log_i >= 0
+# log_a = is the log-transform of a clone size
+def get_sizes_in_clone_class(log_a, base):
+    assert log_a >= 0
     clone_class = range(
-        math.ceil(np.power(base, log_i)),
-        math.ceil(np.power(base, log_i+1)))
+        math.ceil(base ** log_a),
+        math.ceil(base ** (log_a + 1)) )
     if not clone_class:
         return None
     return clone_class
+
+def get_clone_class_representative_value(log_a, base):
+    if get_sizes_in_clone_class(log_a, base) is None:
+        return None
+    return round(base ** (log_a+0.5))
 
 #
 # Calculate number of starting templates
@@ -222,12 +227,12 @@ def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=
 #
 def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates, base):
     total_amplified_molecules = 0.0
-    for log_i, prob in enumerate(ampl_clone_size_distrib):
-        clone_class = get_sizes_in_clone_class(log_i, base)
-        if clone_class is None:
+    for log_a, prob in enumerate(ampl_clone_size_distrib):
+        a = get_clone_class_representative_value(log_a, base)
+        if a is None:
             assert prob == 0.0
             continue
-        total_amplified_molecules += clone_class[0] * prob
+        total_amplified_molecules += a * prob
     total_amplified_molecules *= n_templates
     return int(total_amplified_molecules)
 
@@ -274,10 +279,10 @@ def per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, base
     # pol_error default is the fidelity of Phusion HF Pol (per bp, per CPR cycle)
     per_clone_no_error = [ None for log_a in range(len(log_ampl_clone_size_distrib)) ]
     for log_a in range(len(log_ampl_clone_size_distrib)):
-        clone_class = get_sizes_in_clone_class(log_a, base)
-        if clone_class is None:
+        a = get_clone_class_representative_value(log_a, base)
+        if a is None:
             continue
-        per_clone_no_error[log_a] = prob_pcr_no_error(clone_class[0], read_len, pol_error)
+        per_clone_no_error[log_a] = prob_pcr_no_error(a, read_len, pol_error)
     # Return list of error probabilities for the corresponding clone sizes classes
     return per_clone_no_error
 
@@ -294,10 +299,9 @@ def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
     mut_node_dist = [ None for log_a in range(len(log_ampl_clone_size_distrib)) ]
     # Iterate over the size classes
     for log_a in range(len(log_ampl_clone_size_distrib)):
-        clone_class = get_sizes_in_clone_class(log_a, base)
-        if clone_class is None:
+        a = get_clone_class_representative_value(log_a, base)
+        if a is None:
             continue
-        a = clone_class[0]
         if a < 2:
             continue
         # Iterate and keep tally of the mutated nodes generated
@@ -355,29 +359,29 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
     # precompute the p(S=s|A=a)
     p_s_a = [None for log_a in a_classes]
     for log_a in a_classes:
-        clone_class = get_sizes_in_clone_class(log_a, base)
-        if clone_class is None:
+        a = get_clone_class_representative_value(log_a, base)
+        if a is None:
             continue
-        p_s_a[log_a] = poisson.pmf(range(max_s), (n_sequenced_reads * clone_class[0] / total_amplified_molecules))
+        p_s_a[log_a] = poisson.pmf(range(max_s), (n_sequenced_reads * a / total_amplified_molecules))
     p_s0 = None
     for s in range(max_s):
         seq_pcr_error_distrib.append([ None for r in range(s+1) ])
         # precompute the p(ES=r|S=s^A=a^EA=e)
-        p_r_sae = [ [None for e in range(math.ceil(np.power(base, log_a)))] if math.ceil(np.power(base, log_a))>0 else None for log_a in a_classes ]
+        p_r_sae = [ [None for e in range( round(base ** (log_a + 0.5)) )] if round(base ** (log_a + 0.5)) >0 else None for log_a in a_classes ]
         for log_a in a_classes:
-            clone_class = get_sizes_in_clone_class(log_a, base)
-            if clone_class is None:
+            a = get_clone_class_representative_value(log_a, base)
+            if a is None:
                 continue
-            for e in range(clone_class[0]):
-                p_r_sae[log_a][e] = binom.pmf(range(s+1), s, e/clone_class[0])
+            for e in range(a):
+                p_r_sae[log_a][e] = binom.pmf(range(s+1), s, e/a)
         for r in range(s+1):
             p_sr = 0.0
             for log_a in a_classes:
-                clone_class = get_sizes_in_clone_class(log_a, base)
-                if clone_class is None:
+                a = get_clone_class_representative_value(log_a, base)
+                if a is None:
                     continue
                 sum_e = 0.0
-                for e in range(clone_class[0]):
+                for e in range(a):
                     # p(EA=e|A=a)
                     p_e_a = single_adj_error_distrib[log_a][e]
                     # sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e)
