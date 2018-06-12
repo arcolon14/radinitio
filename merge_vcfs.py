@@ -126,7 +126,7 @@ meta = '''##fileformat=VCFv4.2
 out.write(meta+'\n')
 meta = None
 for chrom in sorted(GENOME.keys()):
-    our.write('##contig=<ID={},length={}>\n'.format(chrom,len(GENOME[chrom])))
+    out.write('##contig=<ID={},length={}>\n'.format(chrom,len(GENOME[chrom])))
 out.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
 
 #
