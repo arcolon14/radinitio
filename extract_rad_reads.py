@@ -344,7 +344,7 @@ def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
 # applying the following formula:
 # p(S=s^ES=r) = sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }}
 def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced_reads,
-        total_amplified_molecules, single_adj_error_distrib, base, no_pcr_error):
+        total_amplified_molecules, base, single_adj_error_distrib=None):
     max_s = 100     # Max size of sequenced clones
     p_lim = 1e-6    # Truncate distribution for values smaller than this
     seq_pcr_error_distrib = []
@@ -368,29 +368,27 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
     for s in range(max_s):
         seq_pcr_error_distrib.append([ None for r in range(s+1) ])
         # precompute the p(ES=r|S=s^A=a^EA=e)
-        p_r_sae = [ [None for e in range( round(base ** (log_a + 0.5)) )] if round(base ** (log_a + 0.5)) >0 else None for log_a in a_classes ]
-        for log_a in a_classes:
-            a = get_clone_class_representative_value(log_a, base)
-            if a is None:
-                continue
-            for e in range(a):
-                p_r_sae[log_a][e] = binom.pmf(range(s+1), s, e/a)
-                if no_pcr_error:
-                    break
+        if single_adj_error_distrib is not None:
+            p_r_sae = [ [None for e in range( round(base ** (log_a + 0.5)) )] if round(base ** (log_a + 0.5)) >0 else None for log_a in a_classes ]
+            for log_a in a_classes:
+                a = get_clone_class_representative_value(log_a, base)
+                if a is None:
+                    continue
+                p_r_sae[log_a][0] = binom.pmf(range(s+1), s, 0.0)
         for r in range(s+1):
             p_sr = 0.0
             for log_a in a_classes:
                 a = get_clone_class_representative_value(log_a, base)
                 if a is None:
                     continue
-                sum_e = 0.0
-                for e in range(a):
-                    # p(EA=e|A=a)
-                    p_e_a = single_adj_error_distrib[log_a][e]
-                    # sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e)
-                    sum_e += p_e_a * p_r_sae[log_a][e][r]
-                    if no_pcr_error:
-                        break
+                if single_adj_error_distrib is None:
+                    sum_e = 1.0 if r == 0 else 0.0
+                else:
+                    sum_e = 0.0
+                    for e in range(a):
+                        # sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e)
+                        p_e_a = single_adj_error_distrib[log_a][e]
+                        sum_e += p_e_a * p_r_sae[log_a][e][r]
                 # sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }} for a given `a`
                 p_sr += log_ampl_clone_size_distrib[log_a] * p_s_a[log_a][s] * sum_e
             if s == 0 :
@@ -681,8 +679,7 @@ Additional options:
             n_sequenced_reads,
             total_amplified_molecules,
             single_adj_error_distrib,
-            base,
-            no_pcr_error=False)
+            base)
         print('\n{} - Generated sequenced single clone size+error distribution'.format(elapsed()))
         sys.stdout.flush()
 
