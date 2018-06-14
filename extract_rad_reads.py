@@ -343,7 +343,8 @@ def adjust_dist_of_ampl_errors(clone_no_error_prob, mut_node_dist):
 # Generate a single distribution containing both PCR error and duplicates by
 # applying the following formula:
 # p(S=s^ES=r) = sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }}
-def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced_reads, total_amplified_molecules, single_adj_error_distrib, base):
+def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced_reads,
+        total_amplified_molecules, single_adj_error_distrib, base, no_pcr_error):
     max_s = 100     # Max size of sequenced clones
     p_lim = 1e-6    # Truncate distribution for values smaller than this
     seq_pcr_error_distrib = []
@@ -374,6 +375,8 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
                 continue
             for e in range(a):
                 p_r_sae[log_a][e] = binom.pmf(range(s+1), s, e/a)
+                if no_pcr_error:
+                    break
         for r in range(s+1):
             p_sr = 0.0
             for log_a in a_classes:
@@ -386,6 +389,8 @@ def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced
                     p_e_a = single_adj_error_distrib[log_a][e]
                     # sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e)
                     sum_e += p_e_a * p_r_sae[log_a][e][r]
+                    if no_pcr_error:
+                        break
                 # sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }} for a given `a`
                 p_sr += log_ampl_clone_size_distrib[log_a] * p_s_a[log_a][s] * sum_e
             if s == 0 :
@@ -676,7 +681,8 @@ Additional options:
             n_sequenced_reads,
             total_amplified_molecules,
             single_adj_error_distrib,
-            base)
+            base,
+            no_pcr_error=False)
         print('\n{} - Generated sequenced single clone size+error distribution'.format(elapsed()))
         sys.stdout.flush()
 
