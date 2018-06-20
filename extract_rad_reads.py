@@ -167,7 +167,7 @@ def simulate_pcr(pcr_cycles):
 #     [ Cp0, Cp1, Cp2, Cp3, Cp4, ... ]
 def get_library_clone_size_distribution(pcr_cycles, n_sims=1e5):
     clone_histogram = {}
-    for i in range(n_sims):
+    for i in range(int(n_sims)):
         clone_size = simulate_pcr(pcr_cycles)
         clone_histogram.setdefault(clone_size, 0)
         clone_histogram[clone_size] += 1
