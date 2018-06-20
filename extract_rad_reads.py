@@ -158,9 +158,7 @@ def simulate_pcr(pcr_cycles):
     while not 0.0 < p < 1.0:
         p = np.random.normal(0.45, 0.2)    # Model from Best et al. 2015 (0.45, 0.2)
     for i in range(pcr_cycles):
-        for x in range(duplicates):
-            copy = np.random.binomial(1, p)
-            duplicates += copy
+        duplicates += np.random.binomial(duplicates, p)
     return duplicates
 
 # Overall distribution of PCR duplicates
