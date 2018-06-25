@@ -151,13 +151,13 @@ def target_reads(n_alleles, coverage):
     return int(n_reads)
 
 # Determine number of per-clone PCR duplicates (size of clone)
-def simulate_pcr(pcr_cycles):
+def simulate_pcr_inherited_efficiency(mu, sigma, n_cycles):
     duplicates = 1
     #p = 0.5       # Probability of duplicating a read
     p = 0.0
     while not 0.0 < p < 1.0:
-        p = np.random.normal(0.45, 0.2)    # Model from Best et al. 2015 (0.45, 0.2)
-    for i in range(pcr_cycles):
+        p = np.random.normal(mu, sigma)
+    for i in range(n_cycles):
         duplicates += np.random.binomial(duplicates, p)
     return duplicates
 
@@ -165,10 +165,10 @@ def simulate_pcr(pcr_cycles):
 #  This will determine clone size and frequency (probability)
 #  Structure: Cpn, where p is the frequency of a clone of size n
 #     [ Cp0, Cp1, Cp2, Cp3, Cp4, ... ]
-def get_library_clone_size_distribution(pcr_cycles, n_sims=1e5):
+def get_library_clone_size_distribution(pcr_model, n_sims=1e5):
     clone_histogram = {}
     for i in range(int(n_sims)):
-        clone_size = simulate_pcr(pcr_cycles)
+        clone_size = pcr_model()
         clone_histogram.setdefault(clone_size, 0)
         clone_histogram[clone_size] += 1
     max_size = max(clone_histogram.keys())
@@ -646,7 +646,8 @@ Additional options:
         seq_clone_errors_freq = [0.0, 1.0]
     else:  
         # Amplified PCR duplicate distribution:
-        ampl_clone_size_distrib = get_library_clone_size_distribution(args.pcr_c)
+        pcr_model = lambda: simulate_pcr_inherited_efficiency(0.45, 0.2, args.pcr_c)
+        ampl_clone_size_distrib = get_library_clone_size_distribution(pcr_model)
         print('\n{} - Generated amplified clone size distribution'.format(elapsed()))
         sys.stdout.flush()
 
