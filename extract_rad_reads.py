@@ -155,7 +155,7 @@ def simulate_pcr_inherited_efficiency(mu, sigma, n_cycles):
     duplicates = 1
     #p = 0.5       # Probability of duplicating a read
     p = 0.0
-    while not 0.0 < p < 1.0:
+    while not 0.0 < p <= 1.0:
         p = np.random.normal(mu, sigma)
     for i in range(n_cycles):
         duplicates += np.random.binomial(duplicates, p)
