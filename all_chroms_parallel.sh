@@ -6,7 +6,7 @@
 merge_vcfs_scr=$(dirname $0)/merge_vcfs.py
 
 # Check python, sem & the genome index.
-python3 -c 'from msprime import check_numpy' || exit
+#python3 -c 'from msprime import check_numpy' || exit
 command -v parallel >/dev/null || { parallel --version; exit; }
 [[ -e "$merge_vcfs_scr" ]] || { ls -L "$merge_vcfs_scr"; exit; }
 
