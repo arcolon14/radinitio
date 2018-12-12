@@ -48,6 +48,7 @@ for i in range(opts.npops):
         growth_rate=0.0)
     pop_conf.append(x)
 
+
 size = 0
 for n in ne_list:
     size += n
