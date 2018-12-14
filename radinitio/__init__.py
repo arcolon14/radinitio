@@ -141,15 +141,16 @@ class ReEnz:
 #         self.ins_mu = insert_mu
 #         self.ins_sig = insert_sigma
 class LibraryOptions:
-    def __init__(self, library_type='baird', renz_1='sbfI', insert_mu=350, insert_sigma=30):
+    def __init__(self, library_type='baird', renz_1='sbfI', insert_mu=350, insert_sigma=30, min_distance=1000):
         self.type = library_type                    # library type (ddRAD, sdRAD (aka baird))
-        self.renz_1 = RestrictionEnzyme(renz_1)  # name of first restriction enzyme
+        self.renz_1 = RestrictionEnzyme(renz_1)     # name of first restriction enzyme
         self.ins_mu = insert_mu                     # insert size mean
         self.ins_sig = insert_sigma                 # insert size standard deviation
+        self.min_dist = min_distance                # mininum inter-locus distance
         # TO DO: add proper assert statements for the classes
 
 #
-# Function to find restriction enzyme cutsites in a chromosome sequence.
+# Function to find RAD loci in a chromosome sequence.
 # Returns a list containing all the cutsite positions for a given sequence
 def find_loci(chrom_name, chrom_sequence, library_options=LibraryOptions(), log_f=None):
     enz = library_options.renz_1
@@ -164,7 +165,7 @@ def find_loci(chrom_name, chrom_sequence, library_options=LibraryOptions(), log_
         forward_last  = forward_first + 1000 - 1
         reverse_last  = cutsite_first + len(enz.remainder) - 1
         reverse_first = reverse_last - 1000 + 1
-        min_distance = 1000
+        min_distance  = library_options.min_dist
         status = None
         # Check if the cutsite is good.
         if reverse_last + 1 <= 1000 or forward_last + 1 >= len(chrom_sequence):
@@ -190,6 +191,8 @@ def find_loci(chrom_name, chrom_sequence, library_options=LibraryOptions(), log_
 
 #
 # Extract reference RAD loci from reference genome
+# Returns dictionary of all loci ID and positions
+# Also writes reference RAD loci fasta and statistics file
 def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOptions()):
     # Check for class types and directories.
     assert type(genome_dict) == dict
@@ -203,14 +206,22 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
     fa_f = gzip.open('{}/reference_rad_loci_{}.fa.gz'.format(out_dir, enz.name), 'wt')
     stats_log = gzip.open('{}/reference_rad_loci_{}.stats.gz'.format(out_dir, enz.name), 'wt')
     stats_log.write('#chrom_id\tcut_pos_start\tcut_pos_end\tcutsite_status\n')
-    # Loop throught chromosomes
+    # Loci ID information
+    cuts_dict = dict()
     loc_num = 0
+    # Loop throught chromosomes
     for chrom in sorted(genome_dict.keys()):
         # Find cutsites in that chromosome.
-        cutsites = find_loci(chrom, genome_dict[chrom], library_options=LibraryOptions(), log_f=stats_log)
-        # TO DO, find all cutsites for all chromosomes first and calculate the number of total cutsites so you can then calculate IDs
+        cuts_dict[chrom] = find_loci(chrom, genome_dict[chrom], library_options=LibraryOptions(), log_f=stats_log)
+    # Determine total number of kept cutsites
+    total_cuts = sum([ len(cuts_dict[chrom]) for chrom in genome_dict.keys() ])
+    # Create dictionary of all reference RAD loci
+    loci_dict = dict()
+    # Loop throught chromosomes again and extract loci
+    for chrom in sorted(genome_dict.keys()):
+        chrom_loci = []   # Loci in this chromosomes.
         # Loop through cutsites and process
-        for i, cut in enumerate(cutsites):
+        for i, cut in enumerate(cuts_dict[chrom]):
             # Define locus boundary variables
             cutsite_first = cut
             cutsite_last  = cutsite_first + len(enz.cutsite) - 1
@@ -218,25 +229,42 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
             forward_last  = forward_first + 1000 - 1
             reverse_last  = cutsite_first + len(enz.remainder) - 1
             reverse_first = reverse_last - 1000 + 1
-            # Write the FASTA file.
-            fa_f.write('>t{:06d}n ref_pos={}:{}-{}\n{}\n'.format(
-                loc_num,
+            # Write information for the reverse locus...
+            # ...into the loci dictionary
+            l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
+            seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
+            this_locus = (l_id, cutsite_first, seq)
+            chrom_loci.append(this_locus)
+            # ...into a fasta file
+            fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
+                l_id,
                 chrom,
                 reverse_first + 1,
                 reverse_last + 1,
-                rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
+                seq
                 ))
-            # 't{{:0{}d}}p ref_pos={{}}:{{}}-{{}}\n{{}}\n'.format(len(str(len(cuts)))).format(loc_num, chrom, forward_first, forward_last, seq)
-            fa_f.write('>t{:06d}p ref_pos={}:{}-{}\n{}\n'.format(
-                loc_num,
+            # Write information for the forward locus...
+            # ...into the loci dictionary
+            l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
+            seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
+            this_locus = (l_id, cutsite_first, seq)
+            chrom_loci.append(this_locus)
+            # ...into a fasta file
+            fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
+                l_id,
                 chrom,
                 forward_first + 1,
                 forward_last + 1,
                 genome_dict[chrom][ forward_first : forward_last + 1 ]
                 ))
             loc_num += 1
+        loci_dict[chrom] = chrom_loci
+    return loci_dict
 
-
+# TO DO
+# Function that from a locus "(id, cutsuite_pos, sequence)" can extract the start-stop position in the genome based on the enzyme
+# Merge VCFs
+# Extract Alleles
 
 
 
