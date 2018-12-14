@@ -13,11 +13,29 @@ def simulate(genome,
     pass
 
 #
+# function to reverse complete sequence. It finds complement and inverts the order
+#
+def rev_comp(seq):
+    rev = []
+    for nt in seq:
+        if nt == 'A':
+            rev.append('T')
+        elif nt == 'C':
+            rev.append('G')
+        elif nt == 'G':
+            rev.append('C')
+        elif nt == 'T':
+            rev.append('A')
+        elif nt not in ['A', 'C', 'G', 'T']:
+            rev.append('N')
+    return ''.join(rev[::-1])
+
+#
 # function to load chromosome list into a set
 # structure:      set('chrom1', 'chrom2', ... )
-def chrom_set(chrom_list_path):
+def chrom_set(chrom_listats_path):
     chrom_s = set()
-    for line in open(chrom_list_path, 'r'):
+    for line in open(chrom_listats_path, 'r'):
         chrom_s.add(line.strip('\n'))
     return chrom_s
 
@@ -54,7 +72,7 @@ def msprime_sim(length, recombination_rate, mutation_rate, population_configurat
         length=length,
         recombination_rate=recombination_rate,
         mutation_rate=mutation_rate,
-        population_configurations=population_configurations,
+        population_configurations=population_configurations, # TO DO: generate popmap
         migration_matrix=migration_matrix)
     return simulation
 
@@ -64,7 +82,7 @@ def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_s
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir) or not os.path.readable(out_dir):
+    elif not os.path.isdir(out_dir):# or not os.path.readable(out_dir):
         sys.exit('oops')
     for chrom in sorted(chrom_lengths.keys()):
         # Run msprime simulation.
@@ -76,6 +94,150 @@ def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_s
         o_vcf_path = '{}/{}.vcf.gz'.format(out_dir, chrom)
         with gzip.open(o_vcf_path, 'wt') as vcf_file:
             simulation.write_vcf(vcf_file, 2)
+    # TO DO: parallelize
+
+# Compatible enzymes
+known_enzymes = { e[0].lower() : e for e in [
+    ('EcoRI',   'G/AATTC'),
+    ('SbfI',    'CC/TGCAGG'),
+    ('PstI',    'C/TGCAG'),
+    ('BamHI',   'G/GATCC'),
+    ('HinDIII', 'A/AGCTT'),
+    ('MspI',    'C/CGG'),
+    ('MseI',    'T/TAA')
+    ]}
+
+class RestrictionEnzyme:
+    def __init__(self, enzyme_name):
+        e = known_enzymes[enzyme_name.lower()]
+        self.name = e[0]
+        self.cutsite = e[1].replace('/', '')
+        remainder_length = max([ len(part) for part in e[1].split('/') ])
+        self.remainder = self.cutsite[len(self.cutsite)-remainder_length:]
+    def olap_len(self):
+        return 2 * len(self.remainder) - len(self.cutsite)
+
+#
+# set the restriction enzyme class and related variables
+class ReEnz:
+    def __init__(self, enzyme_name, enzyme_cutsite, enzyme_remainder):
+        self.name = enzyme_name.lower()
+        self.cutsite = enzyme_cutsite
+        self.remainder = enzyme_remainder
+    def olap_len(self):
+        return 2 * len(self.remainder) - len(self.cutsite)
+
+#
+# set the library options class and related variables
+# class library_opts:
+#     def __init__(self, library_type, renz_1, loci_overlap_bp,
+#             renz_2=None, insert_min=None, insert_max=None, insert_mu=None, insert_sigma=None):
+#         self.type = library_type            # library type (ddRAD, sdRAD)
+#         self.renz_1 = renz_1                # name of first restriction enzyme
+#         self.olap_bp = loci_overlap_bp
+#         self.renz_2 = renz_2
+#         self.ins_min = insert_min
+#         self.ins_max = insert_max
+#         self.ins_mu = insert_mu
+#         self.ins_sig = insert_sigma
+class LibraryOptions:
+    def __init__(self, library_type='baird', renz_1='sbfI', insert_mu=350, insert_sigma=30):
+        self.type = library_type                    # library type (ddRAD, sdRAD (aka baird))
+        self.renz_1 = RestrictionEnzyme(renz_1)  # name of first restriction enzyme
+        self.ins_mu = insert_mu                     # insert size mean
+        self.ins_sig = insert_sigma                 # insert size standard deviation
+        # TO DO: add proper assert statements for the classes
+
+#
+# Function to find restriction enzyme cutsites in a chromosome sequence.
+# Returns a list containing all the cutsite positions for a given sequence
+def find_loci(chrom_name, chrom_sequence, library_options=LibraryOptions(), log_f=None):
+    enz = library_options.renz_1
+    raw_cuts = [ match.start() for match in re.finditer(enz.cutsite, chrom_sequence) ]
+    # Filter cutsites
+    kept_cutsites = []
+    for i, cut in enumerate(raw_cuts):
+        # Define locus boundary variables
+        cutsite_first = cut
+        cutsite_last  = cutsite_first + len(enz.cutsite) - 1
+        forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
+        forward_last  = forward_first + 1000 - 1
+        reverse_last  = cutsite_first + len(enz.remainder) - 1
+        reverse_first = reverse_last - 1000 + 1
+        min_distance = 1000
+        status = None
+        # Check if the cutsite is good.
+        if reverse_last + 1 <= 1000 or forward_last + 1 >= len(chrom_sequence):
+            # too close to chromosome end
+            status = 'rm_chrom_end'
+        elif i > 0 and cutsite_first - raw_cuts[i-1] < min_distance - enz.olap_len():
+            # too close to another cutsite
+            status = 'rm_too_close'
+        elif i < len(raw_cuts) - 1 and raw_cuts[i+1] - cutsite_first < min_distance - enz.olap_len():
+            # too close to another cutsite
+            status = 'rm_too_close'
+        else:
+            status = 'kept'
+            kept_cutsites.append(cut)
+        # Write into log file
+        if log_f is not None:
+            log_f.write('{}\t{}\t{}\t{}\n'.format(
+                chrom_name,
+                cutsite_first,
+                cutsite_last,
+                status))
+    return kept_cutsites
+
+#
+# Extract reference RAD loci from reference genome
+def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOptions()):
+    # Check for class types and directories.
+    assert type(genome_dict) == dict
+    out_dir = out_dir.rstrip('/')
+    if not os.path.exists(out_dir):
+        os.mkdir(out_dir)
+    elif not os.path.isdir(out_dir): # or not os.path.readable(out_dir):
+        sys.exit('oops')
+    # Open output FASTA and stats file.
+    enz = library_options.renz_1
+    fa_f = gzip.open('{}/reference_rad_loci_{}.fa.gz'.format(out_dir, enz.name), 'wt')
+    stats_log = gzip.open('{}/reference_rad_loci_{}.stats.gz'.format(out_dir, enz.name), 'wt')
+    stats_log.write('#chrom_id\tcut_pos_start\tcut_pos_end\tcutsite_status\n')
+    # Loop throught chromosomes
+    loc_num = 0
+    for chrom in sorted(genome_dict.keys()):
+        # Find cutsites in that chromosome.
+        cutsites = find_loci(chrom, genome_dict[chrom], library_options=LibraryOptions(), log_f=stats_log)
+        # TO DO, find all cutsites for all chromosomes first and calculate the number of total cutsites so you can then calculate IDs
+        # Loop through cutsites and process
+        for i, cut in enumerate(cutsites):
+            # Define locus boundary variables
+            cutsite_first = cut
+            cutsite_last  = cutsite_first + len(enz.cutsite) - 1
+            forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
+            forward_last  = forward_first + 1000 - 1
+            reverse_last  = cutsite_first + len(enz.remainder) - 1
+            reverse_first = reverse_last - 1000 + 1
+            # Write the FASTA file.
+            fa_f.write('>t{:06d}n ref_pos={}:{}-{}\n{}\n'.format(
+                loc_num,
+                chrom,
+                reverse_first + 1,
+                reverse_last + 1,
+                rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
+                ))
+            # 't{{:0{}d}}p ref_pos={{}}:{{}}-{{}}\n{{}}\n'.format(len(str(len(cuts)))).format(loc_num, chrom, forward_first, forward_last, seq)
+            fa_f.write('>t{:06d}p ref_pos={}:{}-{}\n{}\n'.format(
+                loc_num,
+                chrom,
+                forward_first + 1,
+                forward_last + 1,
+                genome_dict[chrom][ forward_first : forward_last + 1 ]
+                ))
+            loc_num += 1
+
+
+
 
 
 # def sim_chroms(...)
