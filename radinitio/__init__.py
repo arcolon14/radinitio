@@ -133,7 +133,7 @@ class RestrictionEnzyme:
 #         self.ins_mu = insert_mu
 #         self.ins_sig = insert_sigma
 class LibraryOptions:
-    def __init__(self, library_type='baird', renz_1='sbfI', insert_mu=350, insert_sigma=30, min_distance=1000):
+    def __init__(self, library_type='baird', renz_1='sbfI', insert_mu=350, insert_sigma=30, min_distance=500):
         self.type = library_type                    # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)     # name of first restriction enzyme
         self.ins_mu = insert_mu                     # insert size mean
@@ -252,6 +252,65 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
             loc_num += 1
         loci_dict[chrom] = chrom_loci
     return loci_dict
+
+# Class defining substitution probabilities
+class SubstitutionProbs:
+    def __init__(self, indel_p=0.01):
+        i = indel_p    # Probability of an indel
+        s = (1 - i)/3  # probability of a substitution
+        self.alt_list = ['A', 'C', 'G', 'T', 'I', 'D', 'N']   # All possible alternative alleles
+        self.A =        [0.0,  s,   s,   s,  i/2, i/2, 0.0]   # probabilities for the alternative alles to ref=A
+        self.C =        [ s,  0.0,  s,   s,  i/1, i/2, 0.0]   # probs for ref = C
+        self.G =        [ s,   s,  0.0,  s,  i/2, i/2, 0.0]   # probs for ref = G
+        self.T =        [ s,   s,   s,  0.0, i/2, i/2, 0.0]   # probs for ref = T
+        self.N =        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]   # probs for ref =! ACGT
+        # TO DO: allow for non-even substitution rates
+    def alt_probs(self, ref):
+        mut_probs = None
+        if ref == 'A':
+            mut_probs = self.A
+        elif ref == 'C':
+            mut_probs = self.C
+        elif ref == 'G':
+            mut_probs = self.G
+        elif ref == 'T':
+            mut_probs = self.T
+        elif ref not in [ 'A', 'C', 'G', 'T' ]:
+            mut_probs = self.N
+        return mut_probs
+
+#
+# function to change nucleotides
+#
+def change_nuc(chrom_seq, position, subsitution_model=SubstitutionProbs()):
+    ref = chrom_seq[position]
+    mut_probs = subsitution_model.alt_probs(ref)
+    alt = np.random.choice( subsitution_model.alt_list, p = mut_probs )
+    # If regular substitution
+    if alt in ['A' ,'C', 'G', 'T', 'N']:
+        return ref, alt
+    # If insertion
+    elif alt == 'I':
+        size = 0
+        while size == 0:
+            size = np.random.poisson(lam=1)
+        insert = [ref]
+        for i in range(size):
+            n = random.choice('ACGT')
+            insert.append(n)
+        return ref, ''.join(insert)
+    # If deletion
+    elif alt == 'D':
+        size = 0
+        while size == 0:
+            size = np.random.poisson(lam=1)
+        d_end = pos+size+1
+        if d_end <= len(seq):
+            deletion = seq[pos:d_end]
+            return deletion, ref
+        else:
+            deletion = seq[pos:len(seq)]
+            return deletion, ref
 
 # TO DO
 # Function that from a locus "(id, cutsuite_pos, sequence)" can extract the start-stop position in the genome based on the enzyme
