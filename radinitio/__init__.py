@@ -107,6 +107,8 @@ known_enzymes = { e[0].lower() : e for e in [
     ('MseI',    'T/TAA')
     ]}
 
+#
+# set the restriction enzyme class and related variables
 class RestrictionEnzyme:
     def __init__(self, enzyme_name):
         e = known_enzymes[enzyme_name.lower()]
@@ -114,16 +116,6 @@ class RestrictionEnzyme:
         self.cutsite = e[1].replace('/', '')
         remainder_length = max([ len(part) for part in e[1].split('/') ])
         self.remainder = self.cutsite[len(self.cutsite)-remainder_length:]
-    def olap_len(self):
-        return 2 * len(self.remainder) - len(self.cutsite)
-
-#
-# set the restriction enzyme class and related variables
-class ReEnz:
-    def __init__(self, enzyme_name, enzyme_cutsite, enzyme_remainder):
-        self.name = enzyme_name.lower()
-        self.cutsite = enzyme_cutsite
-        self.remainder = enzyme_remainder
     def olap_len(self):
         return 2 * len(self.remainder) - len(self.cutsite)
 
