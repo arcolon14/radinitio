@@ -253,7 +253,52 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
         loci_dict[chrom] = chrom_loci
     return loci_dict
 
+# Default substitution matrix. Equal probabilities for all substitutions.
+#                            A    C    G    T
+def_substitution_matrix = [[0.0, 1/3, 1/3, 1/3], # A
+                           [1/3, 0.0, 1/3, 1/3], # C
+                           [1/3, 1/3, 0.0, 1/3], # G
+                           [1/3, 1/3, 1/3, 0.0]] # T
+
 # Class defining substitution probabilities
+class MutationModel:
+    def __init__(
+            self,
+            substitution_matrix = def_substitution_matrix,
+            indel_prob = 0.01,                         # 1% indels
+            ins_del_ratio = 1.0,                       # 1:1 insertions and deletions
+            indel_model = lambda: numpy.poisson(...))
+        sub_p = 1 - indel_prob                         # prob of a substitution
+        del_p = indel_prob / (1 + ins_del_ratio)       # prob of a deletion
+        ins_p = indel_prob - del_p                     # prob of an insertion
+        m = substitution_matrix
+        a, c, g, t = m[0], m[1], m[2], m[3]            # per nucleotide probs
+        self.mutation_matrix = [
+            (['C', 'G', 'T', 'I', 'D'],                # for ref = A
+                [a[1]*sub_p, a[2]*sub_p, a[3]*sub_p, ins_p, del_p]),
+            (['A', 'G', 'T', 'I', 'D'],                # for ref = C
+                [c[1]*sub_p, c[2]*sub_p, c[3]*sub_p, ins_p, del_p]),
+            (['A', 'C', 'T', 'I', 'D'],                # for ref = G
+                [g[1]*sub_p, g[2]*sub_p, g[3]*sub_p, ins_p, del_p]),
+            (['A', 'C', 'G', 'I', 'D'],                # for ref = T
+                [t[1]*sub_p, t[2]*sub_p, t[3]*sub_p, ins_p, del_p])]
+        self.indel_model = indel_model
+    def mutate(self, ...):
+        if nt == 'A':
+            mut_pattern = self.mutation_matrix[0]
+            random_choice(mut_pattern[0], mut_pattern[1])
+            ...
+        elif nt == 'C':
+            ...
+        elif nt == 'G':
+            ...
+        elif nt == 'T':
+            ...
+        else:
+            assert nt in 'ACGT'
+
+
+
 class SubstitutionProbs:
     def __init__(self, indel_p=0.01):
         i = indel_p    # Probability of an indel
