@@ -267,7 +267,7 @@ class MutationModel:
             substitution_matrix = def_substitution_matrix,
             indel_prob = 0.01,                         # 1% indels
             ins_del_ratio = 1.0,                       # 1:1 insertions and deletions
-            indel_model = lambda: numpy.poisson(...))
+            indel_model = lambda: np.random.poisson(lam=1) ):
         sub_p = 1 - indel_prob                         # prob of a substitution
         del_p = indel_prob / (1 + ins_del_ratio)       # prob of a deletion
         ins_p = indel_prob - del_p                     # prob of an insertion
@@ -277,85 +277,69 @@ class MutationModel:
             (['C', 'G', 'T', 'I', 'D'],                # for ref = A
                 [a[1]*sub_p, a[2]*sub_p, a[3]*sub_p, ins_p, del_p]),
             (['A', 'G', 'T', 'I', 'D'],                # for ref = C
-                [c[1]*sub_p, c[2]*sub_p, c[3]*sub_p, ins_p, del_p]),
+                [c[0]*sub_p, c[2]*sub_p, c[3]*sub_p, ins_p, del_p]),
             (['A', 'C', 'T', 'I', 'D'],                # for ref = G
-                [g[1]*sub_p, g[2]*sub_p, g[3]*sub_p, ins_p, del_p]),
+                [g[0]*sub_p, g[1]*sub_p, g[3]*sub_p, ins_p, del_p]),
             (['A', 'C', 'G', 'I', 'D'],                # for ref = T
-                [t[1]*sub_p, t[2]*sub_p, t[3]*sub_p, ins_p, del_p])]
-        self.indel_model = indel_model
-    def mutate(self, ...):
-        if nt == 'A':
+                [t[0]*sub_p, t[1]*sub_p, t[2]*sub_p, ins_p, del_p]) ]
+        self.indel_s = indel_model()
+    # Function to mutate reference allele
+    def mutate(variant_position, chrom_sequence, self):
+        nucleotides = ['A', 'C', 'G', 'T']
+        ref = chrom_sequence[variant_position]
+        alt = None
+        if ref == nucleotides[0]:                     # for ref = A
             mut_pattern = self.mutation_matrix[0]
-            random_choice(mut_pattern[0], mut_pattern[1])
-            ...
-        elif nt == 'C':
-            ...
-        elif nt == 'G':
-            ...
-        elif nt == 'T':
-            ...
-        else:
-            assert nt in 'ACGT'
+            alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
+        elif ref == nucleotides[1]:                   # for ref = C
+            mut_pattern = self.mutation_matrix[1]
+            alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
+        elif ref == nucleotides[2]:                   # for ref = G
+            mut_pattern = self.mutation_matrix[2]
+            alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
+        elif ref == nucleotides[3]:                   # for ref = T
+            mut_pattern = self.mutation_matrix[3]
+            alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
+        elif ref not in nucleotides:                  # for ref = N
+            alt = 'N'
+        # Return values for substitutions
+        if alt in nucleotides:
+            return ref, alt
+        # Check for indels in alternative alleles
+        elif alt in ['I', 'D']:
+            # If Insertion
+            if alt == 'I':
+                size = 0
+                # Determine size of insertion
+                while size == 0:
+                    size = self.indel_s
+                insert = [ref]
+                for i in range(size):
+                    insert.append(random.choice('ACGT'))
+                # Return return ref and insertion
+                return ref, ''.join(insert)
+            # If Deletion
+            elif alt == 'D':
+                deletion = None
+                # Determine size of deletion
+                size = 0
+                while size == 0:
+                    size = self.indel_s
+                # Determine position where deletion ends in sequence
+                del_end = variant_position + size + 1
+                # What if the mutation is on the last bp? Change to random substitution. This is unlikely, but its an important fix to have.
+                if variant_position == len(chrom_sequence)-1:
+                    deletion = ref
+                    while ref == deletion:
+                        ref = random.choice(nucleotides)
+                # For all other "normal" cases...
+                if del_end <= len(chrom_sequence):
+                    deletion = chrom_sequence[variant_position:del_end]
+                else:
+                    deletion = chrom_sequence[variant_position:len(chrom_sequence)]
+                # Return deletion and ref
+                return deletion, ref
 
-
-
-class SubstitutionProbs:
-    def __init__(self, indel_p=0.01):
-        i = indel_p    # Probability of an indel
-        s = (1 - i)/3  # probability of a substitution
-        self.alt_list = ['A', 'C', 'G', 'T', 'I', 'D', 'N']   # All possible alternative alleles
-        self.A =        [0.0,  s,   s,   s,  i/2, i/2, 0.0]   # probabilities for the alternative alles to ref=A
-        self.C =        [ s,  0.0,  s,   s,  i/1, i/2, 0.0]   # probs for ref = C
-        self.G =        [ s,   s,  0.0,  s,  i/2, i/2, 0.0]   # probs for ref = G
-        self.T =        [ s,   s,   s,  0.0, i/2, i/2, 0.0]   # probs for ref = T
-        self.N =        [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]   # probs for ref =! ACGT
-        # TO DO: allow for non-even substitution rates
-    def alt_probs(self, ref):
-        mut_probs = None
-        if ref == 'A':
-            mut_probs = self.A
-        elif ref == 'C':
-            mut_probs = self.C
-        elif ref == 'G':
-            mut_probs = self.G
-        elif ref == 'T':
-            mut_probs = self.T
-        elif ref not in [ 'A', 'C', 'G', 'T' ]:
-            mut_probs = self.N
-        return mut_probs
-
-#
-# function to change nucleotides
-#
-def change_nuc(chrom_seq, position, subsitution_model=SubstitutionProbs()):
-    ref = chrom_seq[position]
-    mut_probs = subsitution_model.alt_probs(ref)
-    alt = np.random.choice( subsitution_model.alt_list, p = mut_probs )
-    # If regular substitution
-    if alt in ['A' ,'C', 'G', 'T', 'N']:
-        return ref, alt
-    # If insertion
-    elif alt == 'I':
-        size = 0
-        while size == 0:
-            size = np.random.poisson(lam=1)
-        insert = [ref]
-        for i in range(size):
-            n = random.choice('ACGT')
-            insert.append(n)
-        return ref, ''.join(insert)
-    # If deletion
-    elif alt == 'D':
-        size = 0
-        while size == 0:
-            size = np.random.poisson(lam=1)
-        d_end = pos+size+1
-        if d_end <= len(seq):
-            deletion = seq[pos:d_end]
-            return deletion, ref
-        else:
-            deletion = seq[pos:len(seq)]
-            return deletion, ref
 
 # TO DO
 # Function that from a locus "(id, cutsuite_pos, sequence)" can extract the start-stop position in the genome based on the enzyme
