@@ -287,23 +287,30 @@ class MutationModel:
     def mutate(variant_position, chrom_sequence, self):
         nucleotides = ['A', 'C', 'G', 'T']
         ref = chrom_sequence[variant_position]
-        alt = None
+        assert ref != None
+        alt = 0 #None
         if ref == nucleotides[0]:                     # for ref = A
             mut_pattern = self.mutation_matrix[0]
             alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
+            assert alt != None
         elif ref == nucleotides[1]:                   # for ref = C
             mut_pattern = self.mutation_matrix[1]
             alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
+            assert alt != None
         elif ref == nucleotides[2]:                   # for ref = G
             mut_pattern = self.mutation_matrix[2]
             alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
+            assert alt != None
         elif ref == nucleotides[3]:                   # for ref = T
             mut_pattern = self.mutation_matrix[3]
             alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
+            assert alt != None
         elif ref not in nucleotides:                  # for ref = N
             alt = 'N'
         # Return values for substitutions
         if alt in nucleotides:
+            assert ref != None
+            assert alt != None
             return ref, alt
         # Check for indels in alternative alleles
         elif alt in ['I', 'D']:
@@ -317,10 +324,11 @@ class MutationModel:
                 for i in range(size):
                     insert.append(random.choice('ACGT'))
                 # Return return ref and insertion
+                assert ''.join(insert) != None
                 return ref, ''.join(insert)
             # If Deletion
             elif alt == 'D':
-                deletion = None
+                deletion = 0#None
                 # Determine size of deletion
                 size = 0
                 while size == 0:
@@ -339,6 +347,73 @@ class MutationModel:
                     deletion = chrom_sequence[variant_position:len(chrom_sequence)]
                 # Return deletion and ref
                 return deletion, ref
+
+#
+# Function to merge msprime VCFs into master VCF
+#
+def merge_vcf(genome_dict,                       # Genome dictionary
+              msp_vcf_dir,                       # Directory containing msprime VCFs
+              out_dir,                           # Directory to save master VCF
+              mutation_model=MutationModel() ):  # Mutation model class
+    msp_vcf_dir = msp_vcf_dir.rstrip('/')
+    out_dir = out_dir.rstrip('/')
+    if not os.path.exists(out_dir):
+        os.mkdir(out_dir)
+    elif not os.path.isdir(out_dir):# or not os.path.readable(out_dir):
+        sys.exit('oops')
+    # open output file
+    out_f = gzip.open('{}/ri_master.vcf.gz'.format(out_dir), 'wt')
+    # work on the vcf header
+    out_f.write('##fileformat=VCFv4.2\n##source=RADinitio - merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n')
+    for chrom in sorted(genome_dict.keys()):
+        out_f.write('##contig=<ID={},length={}>\n'.format(chrom,len(genome_dict[chrom])))
+    out_f.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
+    # Loop throught chromosomes
+    for chr_i, chrom in enumerate(sorted(genome_dict.keys())):
+        print(chrom)
+        # Extract working sequence
+        seq = genome_dict[chrom]
+        prev_pos = 0
+        # Open msprime VCF
+        for line in gzip.open('{}/{}.vcf.gz'.format(msp_vcf_dir, chrom), 'rt'):
+            # Extract vcf header
+            msp = []
+            iden = []
+            # Process sample IDs
+            if line[0] == '#':
+                if line[0:6] == '#CHROM' and chr_i == 0:
+                    fields = line.strip('\n').split('\t')
+                    for f in fields:
+                        if f[0:3] == 'msp':
+                            msp.append(f)
+                        else:
+                            iden.append(f)
+                    # determine pad size based on the length of largest sample number        
+                    pad = '0{}d'.format(len(msp[-1][4:]))
+                    for m in range(len(msp)):
+                        iden.append('msp_' + str(format(m, pad)))
+                    out_f.write('\t'.join(iden)+'\n')
+                continue
+            # Process alleles
+            fields = line.strip('\n').split('\t')
+            print('\t'.join(fields[0:6]))
+            pos = int(fields[1]) - 1 # 0-based position of the SNP in the reference sequence
+            # in case any simulated positions are larger than the reference chromosome...
+            if pos >= len(seq):
+                break
+            fields[0] = chrom # chromosome ID
+            # remove variants if they are overlapping with indel sizes
+            if pos <= prev_pos:
+                continue
+            # determine the new sequences of the reference and alternative alleles
+            print(MutationModel.mutate(pos, seq, mutation_model))
+            # fields[3], fields[4] = MutationModel.mutate(pos, seq, mutation_model)
+            # If we are dealing with an indel, increase the prev_pos value.
+            if len(fields[3]) > 1 or len(fields[4]) > 1:
+                prev_pos = pos + len(fields[3])
+            # write new VCF line
+            out_f.write('\t'.join(fields)+'\n')
+
 
 
 # TO DO
