@@ -4,9 +4,9 @@ from scipy.stats import poisson, binom
 import msprime
 
 def simulate(genome,
-    msprime_args,
-    indel_rate=0.01,
-    pcr_opts=None):
+        msprime_args,
+        indel_rate=0.01,
+        pcr_opts=None):
 
     assert type(genome) == dict
     assert type(msprime_args) == dict
@@ -225,7 +225,8 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
             # ...into the loci dictionary
             l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
             seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
-            this_locus = (l_id, cutsite_first, seq)
+            this_locus = (l_id, chrom, cutsite_first, seq)
+            # TODO: turn this into a global list 
             chrom_loci.append(this_locus)
             # ...into a fasta file
             fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
@@ -300,6 +301,8 @@ class MutationModel:
         elif ref == nucleotides[3]:                   # for ref = T
             mut_pattern = self.mutation_matrix[3]
             alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
+        # else:
+        #     assert False
         elif ref not in nucleotides:                  # for ref = N
             alt = 'N'
             return 'N','N'
@@ -412,6 +415,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
 #
 # Set the Variant class and related variables
 # Structure: (chrom1, 50125, A, T, 1101100010)
+# TODO: change chrom to locus id
 class Variant:
     def __init__(self, chromosome, position_bp, ref_allele, alt_allele, genotypes):
         self.chrom = chromosome
@@ -429,8 +433,11 @@ class Variant:
 # Function to find and filter the RAD variants based on cutsite information
 def filter_rad_variants(loci_dict, m_vcf_dir, library_opts=LibraryOptions()):
     m_vcf_pdir = m_vcf_pdir.rstrip('/')
-    curr_chrom = None
+    # TODO: record all loci positions from the loci dict/dict, define all the RAD positions
+    # TODO: create dictionary for all the positions in the chromosome { chromomes : { position : [locus_id] } } Beware cutsites
+    # TODO: ignore allele dropout
     # Open master VCF
+    curr_chrom = None
     for line in gzip.open('{}/ri_master.vcf.gz'.format(m_vcf_pdir), 'rt'):
         if line[0] == '#':
             # Skip comment and metadata lines
@@ -438,15 +445,20 @@ def filter_rad_variants(loci_dict, m_vcf_dir, library_opts=LibraryOptions()):
             continue
         else:
             fields = line.strip('\n').split('\t')
-            curr_chrom = fields[0]
-            # TODO: filter SNPs based on the cutsites
+            chrom = fields[0]
+            pos = int(fields[1]) - 1
+            # if chrom not in dict or pos not in dict[chrom]
+            #     continue
+            # Extract locus ID and convert pos to RAD based
+            # TODO: filter SNPs based on the cutsites (check above)
             genotypes = []
             for i in range(9, len(fields)):
                 genotypes.append(fields[i][0])
                 genotypes.append(fields[i][2])
             # (chrom, pos1, A, T, gt1gt2gt3gt4)
-            variant = Variant(curr_chrom,
-                              int(field[0]),
+            # TODO: change chrom to locus id
+            variant = Variant(chrom,
+                              int(field[1]),
                               fields[3],
                               fields[4],
                               ''.join(genotypes))
