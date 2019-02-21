@@ -287,30 +287,25 @@ class MutationModel:
     def mutate(variant_position, chrom_sequence, self):
         nucleotides = ['A', 'C', 'G', 'T']
         ref = chrom_sequence[variant_position]
-        assert ref != None
-        alt = 0 #None
+        alt = None
         if ref == nucleotides[0]:                     # for ref = A
             mut_pattern = self.mutation_matrix[0]
             alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
-            assert alt != None
         elif ref == nucleotides[1]:                   # for ref = C
             mut_pattern = self.mutation_matrix[1]
             alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
-            assert alt != None
         elif ref == nucleotides[2]:                   # for ref = G
             mut_pattern = self.mutation_matrix[2]
             alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
-            assert alt != None
         elif ref == nucleotides[3]:                   # for ref = T
             mut_pattern = self.mutation_matrix[3]
             alt = np.random.choice(mut_pattern[0], p = mut_pattern[1])
-            assert alt != None
         elif ref not in nucleotides:                  # for ref = N
             alt = 'N'
+            return 'N','N'
         # Return values for substitutions
         if alt in nucleotides:
-            assert ref != None
-            assert alt != None
+            assert ref != None or alt != None
             return ref, alt
         # Check for indels in alternative alleles
         elif alt in ['I', 'D']:
@@ -324,11 +319,11 @@ class MutationModel:
                 for i in range(size):
                     insert.append(random.choice('ACGT'))
                 # Return return ref and insertion
-                assert ''.join(insert) != None
+                assert ''.join(insert) != None or len(''.join(insert)) >= 1
                 return ref, ''.join(insert)
             # If Deletion
             elif alt == 'D':
-                deletion = 0#None
+                deletion = None
                 # Determine size of deletion
                 size = 0
                 while size == 0:
@@ -370,7 +365,6 @@ def merge_vcf(genome_dict,                       # Genome dictionary
     out_f.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
     # Loop throught chromosomes
     for chr_i, chrom in enumerate(sorted(genome_dict.keys())):
-        print(chrom)
         # Extract working sequence
         seq = genome_dict[chrom]
         prev_pos = 0
@@ -388,7 +382,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
                             msp.append(f)
                         else:
                             iden.append(f)
-                    # determine pad size based on the length of largest sample number        
+                    # Determine pad size based on the length of largest sample number
                     pad = '0{}d'.format(len(msp[-1][4:]))
                     for m in range(len(msp)):
                         iden.append('msp_' + str(format(m, pad)))
@@ -396,22 +390,23 @@ def merge_vcf(genome_dict,                       # Genome dictionary
                 continue
             # Process alleles
             fields = line.strip('\n').split('\t')
-            print('\t'.join(fields[0:6]))
             pos = int(fields[1]) - 1 # 0-based position of the SNP in the reference sequence
-            # in case any simulated positions are larger than the reference chromosome...
+            # In case any simulated positions are larger than the reference chromosome...
             if pos >= len(seq):
                 break
             fields[0] = chrom # chromosome ID
-            # remove variants if they are overlapping with indel sizes
+            # Remove variants if they are overlapping with indel sizes
             if pos <= prev_pos:
                 continue
             # determine the new sequences of the reference and alternative alleles
-            print(MutationModel.mutate(pos, seq, mutation_model))
-            # fields[3], fields[4] = MutationModel.mutate(pos, seq, mutation_model)
+            fields[3], fields[4] = MutationModel.mutate(pos, seq, mutation_model)
             # If we are dealing with an indel, increase the prev_pos value.
             if len(fields[3]) > 1 or len(fields[4]) > 1:
                 prev_pos = pos + len(fields[3])
-            # write new VCF line
+            # Remove Ns
+            if fields[3] == 'N':
+                continue
+            # Write new VCF line
             out_f.write('\t'.join(fields)+'\n')
 
 
