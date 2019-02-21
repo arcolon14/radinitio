@@ -282,7 +282,7 @@ class MutationModel:
                 [g[0]*sub_p, g[1]*sub_p, g[3]*sub_p, ins_p, del_p]),
             (['A', 'C', 'G', 'I', 'D'],                # for ref = T
                 [t[0]*sub_p, t[1]*sub_p, t[2]*sub_p, ins_p, del_p]) ]
-        self.indel_s = indel_model()
+        self.indel_s = indel_model
     # Function to mutate reference allele
     def mutate(variant_position, chrom_sequence, self):
         nucleotides = ['A', 'C', 'G', 'T']
@@ -314,7 +314,7 @@ class MutationModel:
                 size = 0
                 # Determine size of insertion
                 while size == 0:
-                    size = self.indel_s
+                    size = self.indel_s()
                 insert = [ref]
                 for i in range(size):
                     insert.append(random.choice('ACGT'))
@@ -327,7 +327,7 @@ class MutationModel:
                 # Determine size of deletion
                 size = 0
                 while size == 0:
-                    size = self.indel_s
+                    size = self.indel_s()
                 # Determine position where deletion ends in sequence
                 del_end = variant_position + size + 1
                 # What if the mutation is on the last bp? Change to random substitution. This is unlikely, but its an important fix to have.
