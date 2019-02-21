@@ -410,6 +410,66 @@ def merge_vcf(genome_dict,                       # Genome dictionary
             out_f.write('\t'.join(fields)+'\n')
 
 #
+# Set the Variant class and related variables
+# Structure: (chrom1, 50125, A, T, 1101100010)
+class Variant:
+    def __init__(self, chromosome, position_bp, ref_allele, alt_allele, genotypes):
+        self.chrom = chromosome
+        self.pos  = position_bp
+        self.ref  = ref_allele
+        self.alt  = alt_allele
+        self.geno = genotypes
+        # Function to extract specific genotype from 'geno' string
+        def get_genotype(self, sample_i, allele_n):
+            assert allele_n in [0, 1]
+            return int(self.geno[ (sample_i * 2) + allele_n ])
+
+
+#
+# Function to find and filter the RAD variants based on cutsite information
+def filter_rad_variants(loci_dict, m_vcf_dir, library_opts=LibraryOptions()):
+    m_vcf_pdir = m_vcf_pdir.rstrip('/')
+    curr_chrom = None
+    # Open master VCF
+    for line in gzip.open('{}/ri_master.vcf.gz'.format(m_vcf_pdir), 'rt'):
+        if line[0] == '#':
+            # Skip comment and metadata lines
+            # TODO: some extra information might be extracted later
+            continue
+        else:
+            fields = line.strip('\n').split('\t')
+            curr_chrom = fields[0]
+            # TODO: filter SNPs based on the cutsites
+            genotypes = []
+            for i in range(9, len(fields)):
+                genotypes.append(fields[i][0])
+                genotypes.append(fields[i][2])
+            # (chrom, pos1, A, T, gt1gt2gt3gt4)
+            variant = Variant(curr_chrom,
+                              int(field[0]),
+                              fields[3],
+                              fields[4],
+                              ''.join(genotypes))
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#
 # Function to extract RAD loci
 cut_i = 1000 - len(enz.remainder)
 for sam_i, sam in enumerate(samples):
