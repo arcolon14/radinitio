@@ -94,7 +94,6 @@ def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_s
         o_vcf_path = '{}/{}.vcf.gz'.format(out_dir, chrom)
         with gzip.open(o_vcf_path, 'wt') as vcf_file:
             simulation.write_vcf(vcf_file, 2)
-    # TODO: parallelize
 
 # Compatible enzymes
 known_enzymes = { e[0].lower() : e for e in [
@@ -185,6 +184,7 @@ def find_loci(chrom_name, chrom_sequence, library_options=LibraryOptions(), log_
 # Extract reference RAD loci from reference genome
 # Returns dictionary of all loci ID and positions
 # Also writes reference RAD loci fasta and statistics file
+# TODO: parallelize
 def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOptions()):
     # Check for class types and directories.
     assert type(genome_dict) == dict
@@ -211,7 +211,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
     loci_dict = dict()
     # Loop throught chromosomes again and extract loci
     for chrom in sorted(genome_dict.keys()):
-        chrom_loci = []   # Loci in this chromosome.
+        chrom_loci = dict()   # Loci in this chromosome.
         # Loop through cutsites and process
         for i, cut in enumerate(cuts_dict[chrom]):
             # Define locus boundary variables
@@ -225,9 +225,8 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
             # ...into the loci dictionary
             l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
             seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
-            this_locus = (l_id, chrom, cutsite_first, reverse_first, reverse_last, seq)
-            # TODO: turn this into a global list 
-            chrom_loci.append(this_locus)
+            this_locus = (chrom, cutsite_first, reverse_first, reverse_last, seq)
+            chrom_loci[l_id] = this_locus
             # ...into a fasta file
             fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
                 l_id,
@@ -240,8 +239,8 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
             # ...into the loci dictionary
             l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
             seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
-            this_locus = (l_id, chrom, cutsite_first, forward_first, forward_last, seq)
-            chrom_loci.append(this_locus)
+            this_locus = (chrom, cutsite_first, forward_first, forward_last, seq)
+            chrom_loci[l_id] = this_locus
             # ...into a fasta file
             fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
                 l_id,
@@ -412,6 +411,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
             # Write new VCF line
             out_f.write('\t'.join(fields)+'\n')
 
+#
 # Function to create a RAD position set dictionary for variant filtering
 # Input is the 'loci_dict' from 'extract_reference_rad_loci()'
 def create_rad_pos_set_dict(loci_dict):
@@ -421,13 +421,14 @@ def create_rad_pos_set_dict(loci_dict):
     for chrom in sorted(loci_dict.keys()):
         curr_chrom_dict = dict()
         # Iterate over the chromosome's loci
-        for locus in loci_dict[chrom]:
-            loc_id = locus[0]
+        for locus in sorted(loci_dict[chrom].keys()):
+            # Select data currect locus
+            l_sta = loci_dict[chrom][locus][2]
+            l_end = loci_dict[chrom][locus][3] + 1
             # iterate over range in locus
-            for bp in range(locus[3], locus[4]+1):
-                curr_chrom_dict.setdefault(bp, []).append(loc_id)
+            for bp in range(l_sta, l_end):
+                curr_chrom_dict.setdefault(bp, []).append(locus)
         pos_set_dict[chrom] = curr_chrom_dict
-    # TODO: this works, but likely needs to be made more efficient
     return pos_set_dict
 
 #
@@ -449,12 +450,10 @@ class Variant:
 # Function to find and filter the RAD variants based on cutsite information
 def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=LibraryOptions()):
     m_vcf_pdir = m_vcf_dir.rstrip('/')
-    # TODO: ignore allele dropout
     # Open master VCF
     for line in gzip.open('{}/ri_master.vcf.gz'.format(m_vcf_dir), 'rt'):
         if line[0] == '#':
             # Skip comment and metadata lines
-            # TODO: some extra information might be extracted later
             continue
         else:
             fields = line.strip('\n').split('\t')
@@ -467,32 +466,25 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
                 continue
             elif len(which_locus) > 1:
                 # This means the position is shared across multiple loci
-                # TODO: removed for now, decide what to do later
                 continue
             else:
+                # Process the variants
                 print('\t'.join(fields[0:5]), which_locus[0], sep='\t')
-
-            # # if chrom not in dict or pos not in dict[chrom]
-            # #     continue
-            # # Extract locus ID and convert pos to RAD based
-            # # TODO: filter SNPs based on the cutsites (check above)
-            # genotypes = []
-            # for i in range(9, len(fields)):
-            #     genotypes.append(fields[i][0])
-            #     genotypes.append(fields[i][2])
-            # # (chrom, pos1, A, T, gt1gt2gt3gt4)
-            # # TODO: change chrom to locus id
-            # variant = Variant(chrom,
-            #                   int(fields[1]),
-            #                   fields[3],
-            #                   fields[4],
-            #                   ''.join(genotypes))
+                genotypes = []
+                for i in range(9, len(fields)):
+                    genotypes.append(fields[i][0])
+                    genotypes.append(fields[i][2])
+                # (chrom, pos1, A, T, gt1gt2gt3gt4)
+                variant = Variant(chrom,
+                              int(fields[1]),
+                              fields[3],
+                              fields[4],
+                              ''.join(genotypes))
 
 
 
 
 
-# TODO: Extract Alleles
 
 
 
