@@ -225,7 +225,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
             # ...into the loci dictionary
             l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
             seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
-            this_locus = (l_id, chrom, cutsite_first, seq)
+            this_locus = (l_id, chrom, cutsite_first, reverse_first, reverse_last, seq)
             # TODO: turn this into a global list 
             chrom_loci.append(this_locus)
             # ...into a fasta file
@@ -240,7 +240,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
             # ...into the loci dictionary
             l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
             seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
-            this_locus = (l_id, cutsite_first, seq)
+            this_locus = (l_id, chrom, cutsite_first, forward_first, forward_last, seq)
             chrom_loci.append(this_locus)
             # ...into a fasta file
             fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
@@ -412,13 +412,30 @@ def merge_vcf(genome_dict,                       # Genome dictionary
             # Write new VCF line
             out_f.write('\t'.join(fields)+'\n')
 
+# Function to create a RAD position set dictionary for variant filtering
+# Input is the 'loci_dict' from 'extract_reference_rad_loci()'
+def create_rad_pos_set_dict(loci_dict):
+    # Create empty output dictionary
+    pos_set_dict = dict()
+    # iterate over chroms in loci_dict
+    for chrom in sorted(loci_dict.keys()):
+        curr_chrom_dict = dict()
+        # Iterate over the chromosome's loci
+        for locus in loci_dict[chrom]:
+            loc_id = locus[0]
+            # iterate over range in locus
+            for bp in range(locus[3], locus[4]+1):
+                curr_chrom_dict.setdefault(bp, []).append(loc_id)
+        pos_set_dict[chrom] = curr_chrom_dict
+    # TODO: this works, but likely needs to be made more efficient
+    return pos_set_dict
+
 #
 # Set the Variant class and related variables
-# Structure: (chrom1, 50125, A, T, 1101100010)
-# TODO: change chrom to locus id
+# Structure: (locus_id, bp, A, T, 1101100010)
 class Variant:
-    def __init__(self, chromosome, position_bp, ref_allele, alt_allele, genotypes):
-        self.chrom = chromosome
+    def __init__(self, locus_id, position_bp, ref_allele, alt_allele, genotypes):
+        self.loc = locus_id
         self.pos  = position_bp
         self.ref  = ref_allele
         self.alt  = alt_allele
@@ -427,7 +444,6 @@ class Variant:
         def get_genotype(self, sample_i, allele_n):
             assert allele_n in [0, 1]
             return int(self.geno[ (sample_i * 2) + allele_n ])
-
 
 #
 # Function to find and filter the RAD variants based on cutsite information
@@ -467,332 +483,7 @@ def filter_rad_variants(loci_dict, m_vcf_dir, library_opts=LibraryOptions()):
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-#
-# Function to extract RAD loci
-cut_i = 1000 - len(enz.remainder)
-for sam_i, sam in enumerate(samples):
-    print(elapsed(), '- Extracting Sample:', sam_i, flush=True)
-
-    outpath = args.outd+sam+'.fa.gz'
-    out = gzip.open(outpath, 'wt')
-
-    loc_num = 0                       # Loci number (ID) continuous across all chromosomes
-    for chrom in CHROMS:
-        curr_snps = []                # List of current snps (in loci)
-        csnps_index = 0               # Index of the current SNP in the list
-        cuts = CUTS[chrom]            # Contains the list of cut sites for that chromosome
-        seq = GENOME[chrom]           # Contains sequence for that chromosome
-        variants = SNPS[chrom]        # Contains the list of variants for that chromosome
-
-        for cuts_i, cut in enumerate(cuts):
-            #
-            # Define locus boundary variables
-            #
-            cutsite_first = cut
-            cutsite_last  = cutsite_first + len(enz.cutsite) - 1
-            forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
-            forward_last  = forward_first + 1000 - 1
-            reverse_last  = cutsite_first + len(enz.remainder) - 1
-            reverse_first = reverse_last - 1000 + 1
-
-            # skip loci if the reference contains Ns
-            if 'N' in seq[ reverse_first : forward_last + 1 ]:
-                continue
-
-            # remove SNPs from previous loci from list
-            while len(curr_snps) > 0 and curr_snps[0][0] < reverse_first:
-                curr_snps = curr_snps[1:]
-
-            # go over new snps
-            while csnps_index < len(variants) and variants[csnps_index][0] < reverse_first:
-                csnps_index += 1
-            while csnps_index < len(variants) and variants[csnps_index][0] < forward_last + 1:
-                curr_snps.append(variants[csnps_index])
-                csnps_index += 1
-
-            #
-            # If this is the first sample, write to the RAD-seq FASTA & VCF files.
-            #
-            if sam_i == 0:
-
-                # Write the FASTA file.
-                fa_f.write('>t{:05d}n ref_pos={}:{}-{}\n{}\n'.format(
-                    loc_num,
-                    chrom,
-                    reverse_first + 1,
-                    reverse_last + 1,
-                    rev_comp(seq[ reverse_first : reverse_last + 1 ])
-                    ))
-
-                fa_f.write('>t{:05d}p ref_pos={}:{}-{}\n{}\n'.format(
-                    loc_num,
-                    chrom,
-                    forward_first + 1,
-                    forward_last + 1,
-                    seq[ forward_first : forward_last + 1 ]
-                    ))
-
-                # Write the VCF file.
-                # VCF format is:
-                # CHROM  POS  ID  REF  ALT  QUAL  FILTER  INFO  FORMAT  sam_0  sam_1  sam_2  ...
-
-                # Find variants that modify the cutsite, if any.
-                cutsite_gts = None
-                cutsite_variants = []
-                for snp in curr_snps:
-                    if snp[0] >= cutsite_first and snp[0] < cutsite_last + 1:
-                        cutsite_variants.append(snp)
-                    elif snp[0] < cutsite_first and snp[0] + len(snp[1]) > cutsite_first:
-                        # deletion upstream of the cutsite
-                        cutsite_variants.append(snp)
-                if cutsite_variants:
-                    cutsite_gts = ['0' for i in range(len(cutsite_variants[0][3]))]
-                    for v in cutsite_variants:
-                        for i, allele in enumerate(v[3]):
-                            if allele != '0':
-                                assert allele == '1'
-                                cutsite_gts[i] = '1'
-                    cutsite_gts = ''.join(cutsite_gts)
-
-                # Negative-strand locus.
-                if cutsite_gts:
-                    # Write a <DEL> variant.
-                    vout.write('t{loc:05d}n\t1\t.\t{ref}\t<DEL>\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
-                        loc = loc_num,
-                        ref = seq[reverse_last],
-                        chr = chrom,
-                        pos = reverse_last + 1    # (This is actually the position of the locus.)
-                        ))
-                    for i, gt in enumerate(cutsite_gts):
-                        if i % 2 == 0:
-                            vout.write('\t{}|{}'.format(gt, cutsite_gts[i+1]))
-                    vout.write('\n')
-
-                for snp in curr_snps[::-1]:
-                    if snp[0] >= cutsite_first or snp[0] + len(snp[1]) - 1 >= cutsite_first:
-                        # This variant is in the positive locus or affects the cutsite; skip it.
-                        continue
-
-                    # Reverse complement ref & alt.
-                    pos = snp[0]
-                    ref = snp[1]
-                    alt = snp[2]
-                    if len(ref) > 1:
-                        # deletion
-                        assert len(alt) == 1
-                        pos += len(ref)
-                        ref = ref[1:] + seq[snp[0] + len(ref)]
-                    elif len(alt) > 1:
-                        # insertion
-                        pos += 1
-                        alt = alt[1:] + seq[snp[0] + 1]
-                    ref = rev_comp(ref)
-                    alt = rev_comp(alt)
-
-                    # Add the 'downstream of deletion' i.e. 'dropout' allele (if the cutsite varies).
-                    if cutsite_gts:
-                        alt += ',*'
-
-                    vout.write('t{loc:05d}n\t{col}\t.\t{ref}\t{alt}\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
-                        loc = loc_num,
-                        col = reverse_last - pos + 1,
-                        ref = ref,
-                        alt = alt,
-                        chr = chrom,
-                        pos = pos + 1
-                        ))
-                    for i, gt in enumerate(snp[3]):
-                        if i % 2 == 0:
-                            if not cutsite_gts or cutsite_gts[i:i+2] == '00':
-                                gt = '\t{}|{}'.format(gt,snp[3][i+1]) # N.B. len(snp[3]) should be even.
-                            elif cutsite_gts[i:i+2] == '01':
-                                gt = '\t{}|2'.format(gt)
-                            elif cutsite_gts[i:i+2] == '10':
-                                gt = '\t2|{}'.format(snp[3][i+1])
-                            else:
-                                assert cutsite_gts[i:i+2] == '11'
-                                gt = '\t2|2'
-                            vout.write(gt)
-                    vout.write('\n')
-
-                # Positive-strand locus.
-                # Same as for the negative-strand locus, except the offsets are simpler.
-                if cutsite_gts:
-                    vout.write('t{loc:05d}p\t1\t.\t{ref}\t<DEL>\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
-                        loc = loc_num,
-                        ref = seq[forward_first],
-                        chr = chrom,
-                        pos = forward_first + 1
-                        ))
-                    for i, gt in enumerate(cutsite_gts):
-                        if i % 2 == 0:
-                            vout.write('\t{}|{}'.format(gt, cutsite_gts[i+1]))
-                    vout.write('\n')
-
-                for snp in curr_snps:
-                    if snp[0] < cutsite_last + 1:
-                        continue
-
-                    vout.write('t{loc:05d}p\t{col}\t.\t{ref}\t{alt}\t.\tPASS\tref_pos={chr}:{pos}\tGT'.format(
-                        loc = loc_num,
-                        col = snp[0] - forward_first + 1,
-                        ref = snp[1],
-                        alt = (snp[2] + ',*') if cutsite_gts else snp[2],
-                        chr = chrom,
-                        pos = snp[0] + 1
-                        ))
-                    for i, gt in enumerate(snp[3]):
-                        if i % 2 == 0:
-                            if not cutsite_gts or cutsite_gts[i:i+2] == '00':
-                                gt = '\t{}|{}'.format(gt,snp[3][i+1]) # N.B. len(snp[3]) should be even.
-                            elif cutsite_gts[i:i+2] == '01':
-                                gt = '\t{}|2'.format(gt)
-                            elif cutsite_gts[i:i+2] == '10':
-                                gt = '\t2|{}'.format(snp[3][i+1])
-                            else:
-                                assert cutsite_gts[i:i+2] == '11'
-                                gt = '\t2|2'
-                            vout.write(gt)
-                    vout.write('\n')
-
-            #
-            # Write both alleles.
-            #
-            for allele in [0, 1]:
-
-                # create copy of the locus
-                copy = list(seq[ reverse_first : forward_last + 1 ])
-                cut_shift = 0             # cutsite position shift after indels
-
-                ref_l = len(copy)         # length of reference sequence (for CIGAR purposes)
-                mat_l = 0                 # last match position (for CIGAR purposes)
-                cigar = []                # list containing the CIGAR operations
-
-                for s_i, snp in enumerate(curr_snps):
-                    geno = int(snp[3][ (sam_i * 2) + allele ])
-                    pos = snp[0] - reverse_first
-                    ref = snp[1]
-                    alt = snp[2]
-                    if geno == 1:
-
-                        mat_s = pos + 1  # start match position (for CIGAR purposes)
-
-                        if len(ref) == 1 and len(alt) == 1:
-                            # substitution
-                            copy[pos] = alt
-
-                        elif len(ref) > 1:
-                            # deletion
-                            if pos < cut_i:
-                                cut_shift -= len(ref) - 1
-                            for r in range(len(ref) - 1):
-                                d_i = pos + r + 1
-                                if d_i < ref_l:
-                                    copy[d_i] = ''
-
-                            # For CIGAR
-                            ind_l = len(ref) - 1
-                            cigar.append('{:d}M'.format(mat_s - mat_l))
-                            cigar.append('{:d}D'.format(ind_l))
-                            mat_l = mat_s + ind_l
-
-                        elif len(alt) > 1:
-                            # insertion
-                            copy[pos] = alt
-                            if pos < cut_i:
-                                cut_shift += len(alt) - 1
-
-                            # For CIGAR
-                            ind_l = len(alt) - 1
-                            cigar.append('{:d}M'.format(mat_s - mat_l))
-                            cigar.append('{:d}I'.format(ind_l))
-                            mat_l = mat_s
-
-                # fill the rest of the CIGAR
-                if mat_l != ref_l:
-                    cigar.append('{:d}M'.format(ref_l - mat_l))
-
-                # remove allele if it has mutations in the cut site
-                new = ''.join(copy)
-                seq_cutsite = new[ cut_i + cut_shift : cut_i + cut_shift + len(enz.cutsite) ]
-                if seq_cutsite != enz.cutsite:
-                    continue
-
-                # check CIGAR operations at the cutsite and create CIGAR for forward and reverse locus
-                cig_f = []                      # cigar for forward locus
-                cig_r = []                      # cigar for reverse locus
-                cnt = 0
-                split = False                   # check if cigar has been split
-                discard = False                 # check if locus needs to be discarded
-                for cig in cigar:
-                    size = int(cig[:-1])
-                    cig_operation = cig[-1]
-                    # do not count size of indels
-                    if cig_operation != 'I':
-                        cnt += size
-                    # if before the split (cutsite)
-                    if cnt <= cut_i:
-                        cig_r.append(cig)
-                    # if after the split (cutsite)
-                    elif cnt > cut_i:
-                        # check the integrity of the cutsite
-                        if split == False:
-                            if cnt < (cut_i + 1 + 7):
-                                # if the operation does not cover the whole cutsite
-                                discard = True
-                                break
-
-                            if cig_operation != 'M':
-                                # if the operation is not a match
-                                discard = True
-                                break
-
-                            # if cutsite is intact, split CIGAR
-                            cig_f.append('{:d}{}'.format(
-                                ((cnt - cut_i) - (len(enz.cutsite) - len(enz.remainder)) ),
-                                cig_operation))
-                            cig_r.append('{:d}{}'.format(
-                                (size - (cnt - cut_i) + len(enz.remainder) ),
-                                cig_operation))
-                            split = True
-                        # add the other matches into the forward cigar
-                        elif split == True:
-                            cig_f.append(cig)
-
-                if discard == True:
-                    continue
-
-                # split into forward and reverse locus
-                f_locus = new[ cut_i + cut_shift + (len(enz.cutsite) - len(enz.remainder)) : ]
-                r_locus = rev_comp(new[ : cut_i + cut_shift + len(enz.remainder) ])
-
-                # print RAD loci with changed SNPs - forward locus
-                out.write('>t{:05d}p:{}:a{:d} cig={}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_f)))
-                out.write('{}\n'.format(f_locus))
-
-                # print RAD loci with changed SNPs - reverse locus
-                out.write('>t{:05d}n:{}:a{:d} cig={}\n'.format(loc_num, sam, (allele + 1), ''.join(cig_r[::-1])))
-                out.write('{}\n'.format(r_locus))
-
-            loc_num += 1
-
-# TO DO
-# Function that from a locus "(id, cutsuite_pos, sequence)" can extract the start-stop position in the genome based on the enzyme
-# Extract Alleles
+# TODO: Extract Alleles
 
 
 
