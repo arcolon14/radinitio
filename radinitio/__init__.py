@@ -447,14 +447,11 @@ class Variant:
 
 #
 # Function to find and filter the RAD variants based on cutsite information
-def filter_rad_variants(loci_dict, m_vcf_dir, library_opts=LibraryOptions()):
-    m_vcf_pdir = m_vcf_pdir.rstrip('/')
-    # TODO: record all loci positions from the loci dict/dict, define all the RAD positions
-    # TODO: create dictionary for all the positions in the chromosome { chromomes : { position : [locus_id] } } Beware cutsites
+def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=LibraryOptions()):
+    m_vcf_pdir = m_vcf_dir.rstrip('/')
     # TODO: ignore allele dropout
     # Open master VCF
-    curr_chrom = None
-    for line in gzip.open('{}/ri_master.vcf.gz'.format(m_vcf_pdir), 'rt'):
+    for line in gzip.open('{}/ri_master.vcf.gz'.format(m_vcf_dir), 'rt'):
         if line[0] == '#':
             # Skip comment and metadata lines
             # TODO: some extra information might be extracted later
@@ -463,21 +460,33 @@ def filter_rad_variants(loci_dict, m_vcf_dir, library_opts=LibraryOptions()):
             fields = line.strip('\n').split('\t')
             chrom = fields[0]
             pos = int(fields[1]) - 1
-            # if chrom not in dict or pos not in dict[chrom]
-            #     continue
-            # Extract locus ID and convert pos to RAD based
-            # TODO: filter SNPs based on the cutsites (check above)
-            genotypes = []
-            for i in range(9, len(fields)):
-                genotypes.append(fields[i][0])
-                genotypes.append(fields[i][2])
-            # (chrom, pos1, A, T, gt1gt2gt3gt4)
-            # TODO: change chrom to locus id
-            variant = Variant(chrom,
-                              int(field[1]),
-                              fields[3],
-                              fields[4],
-                              ''.join(genotypes))
+            # Verify is variant is in RAD loci
+            which_locus = pos_set_dict.get(chrom, dict()).get(pos)
+            if which_locus == None:
+                # Means pos is NOT in rad loci
+                continue
+            elif len(which_locus) > 1:
+                # This means the position is shared across multiple loci
+                # TODO: removed for now, decide what to do later
+                continue
+            else:
+                print('\t'.join(fields[0:5]), which_locus[0], sep='\t')
+
+            # # if chrom not in dict or pos not in dict[chrom]
+            # #     continue
+            # # Extract locus ID and convert pos to RAD based
+            # # TODO: filter SNPs based on the cutsites (check above)
+            # genotypes = []
+            # for i in range(9, len(fields)):
+            #     genotypes.append(fields[i][0])
+            #     genotypes.append(fields[i][2])
+            # # (chrom, pos1, A, T, gt1gt2gt3gt4)
+            # # TODO: change chrom to locus id
+            # variant = Variant(chrom,
+            #                   int(fields[1]),
+            #                   fields[3],
+            #                   fields[4],
+            #                   ''.join(genotypes))
 
 
 
