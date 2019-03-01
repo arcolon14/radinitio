@@ -208,6 +208,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
     # Determine total number of kept cutsites
     total_cuts = sum([ len(cuts_dict[chrom]) for chrom in genome_dict.keys() ])
     # Create dictionary of all reference RAD loci
+    # TODO: have this be a reference loci class
     loci_dict = dict()
     # Loop throught chromosomes again and extract loci
     for chrom in sorted(genome_dict.keys()):
@@ -466,20 +467,41 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
                 continue
             elif len(which_locus) > 1:
                 # This means the position is shared across multiple loci
+                # TODO: decice what to do for shared variants
                 continue
             else:
                 # Process the variants
-                print('\t'.join(fields[0:5]), which_locus[0], sep='\t')
+                loc_id = which_locus[0]
+                loc_info = loci_dict[chrom][loc_id]
+                column = 0.0
+                ref_a = fields[3]
+                alt_a = fields[4]
                 genotypes = []
                 for i in range(9, len(fields)):
                     genotypes.append(fields[i][0])
                     genotypes.append(fields[i][2])
+                genotypes = ''.join(genotypes)
+                # Process negative loci
+                if loc_id[-1] == 'n':
+                    # TODO: check that indels are rev_comp correctly
+                    ref_a = rev_comp(ref_a)
+                    alt_a = rev_comp(alt_a)
+                    column = int(loc_info[3]) - pos + 1
+                     # TODO: reverse positions for neg loci
+                    # col = reverse_last - pos + 1
+                # Process positive loci
+                else: # if which_locus[-1] == 'p':
+                    # readjust from bp to col
+                    column = pos - int(loc_info[2]) + 1
+                    # print(loc_id, loc_info[0:4], '|', '\t'.join(fields[0:5]), '|', column, sep='\t')
+                print(loc_id, column, ref_a, alt_a, genotypes, '|', '\t'.join(fields[0:5]), '|', loc_info[0:4], sep='\t')
+                # print('\t'.join(fields[0:5]), genotypes, loc_id, sep='\t')
                 # (chrom, pos1, A, T, gt1gt2gt3gt4)
                 variant = Variant(chrom,
                               int(fields[1]),
                               fields[3],
                               fields[4],
-                              ''.join(genotypes))
+                              genotypes)
 
 
 
