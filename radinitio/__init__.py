@@ -99,7 +99,7 @@ def msprime_sim(length, recombination_rate, mutation_rate, population_configurat
 
 #
 # Function to do msprime simulations for all chromosomes
-def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_simulate_args, popmap_file):
+def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_simulate_args, popmap_file, ploidity=2):
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
@@ -114,7 +114,7 @@ def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_s
         # Write simulation output as VCF
         o_vcf_path = '{}/{}.vcf.gz'.format(out_dir, chrom)
         with gzip.open(o_vcf_path, 'wt') as vcf_file:
-            simulation.write_vcf(vcf_file, 2)
+            simulation.write_vcf(vcf_file, ploidity)
         # TODO: Parallelize per chromosome
     # Generate popmap
     write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
@@ -522,8 +522,23 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
 
 #
 # Function to extract alleles
-# def extract_rad_alleles(loci_dict, rad_variants_dict, library_opts=LibraryOptions())
-
+def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, library_opts=LibraryOptions()):
+    # Check output directory
+    out_dir = out_dir.rstrip('/')
+    if not os.path.exists(out_dir):
+        os.mkdir(out_dir)
+    elif not os.path.isdir(out_dir): # or not os.path.readable(out_dir):
+        sys.exit('oops')
+    # generate a sample list from popmap
+    samples = []
+    for sample in open(popmap_file, 'r'):
+        samples.append(sample.strip('\n').split('\t')[0])
+    # set restriction enzyme
+    enz = library_opts.renz_1
+    # Iterate over the samples
+    for sample in samples:
+        # create an output file for the sample
+        al_fasta = gzip.open('{}/{}.{}_alleles.fa.gz'.format(out_dir, sample, enz.name), 'wt')
 
 
 
