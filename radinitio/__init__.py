@@ -67,14 +67,14 @@ def load_genome(fasta_f, chrom_selection=None):
     return genome_dict
 
 # Function to generate the popmap from msprime model
-def write_popmap(popmap_file, population_configurations, ploidy = 2):
+def write_popmap(popmap_file, population_configurations, ploidity = 2):
     popmap = open(popmap_file, 'w')
     sample = 0
     sam_list = []
     # parse the population configurations and count samples
     for i, pop in enumerate(population_configurations):
-        assert pop.sample_size % ploidy == 0
-        for _ in range(pop.sample_size // ploidy):
+        assert pop.sample_size % ploidity == 0
+        for _ in range(pop.sample_size // ploidity):
             sam_list.append( (sample, i) )
             sample += 1
     # determine padding for samples and populations
@@ -477,6 +477,14 @@ class Variant:
         def get_genotype(self, sample_i, allele_n):
             assert allele_n in [0, 1]
             return int(self.geno[ (sample_i * 2) + allele_n ])
+        # Set the different types of variants
+        self.type = None
+        if len(self.ref) == len(self.alt):
+            self.type == 'substitution'
+        elif len(self.ref) > 1:
+            self.type == 'deletion'
+        elif len(self.alt) > 1:
+            self.type == 'insertion'
 
 #
 # Function to find and filter the RAD variants based on cutsite information
@@ -535,7 +543,7 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
 
 #
 # Function to extract alleles
-def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, library_opts=LibraryOptions()):
+def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, library_opts=LibraryOptions(), ploidity = 2):
     # Check output directory
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
@@ -549,13 +557,43 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     # set restriction enzyme
     enz = library_opts.renz_1
     # Iterate over the samples
-    for sample in samples:
+    for s_i, sample in enumerate(samples):
         # create an output file for the sample
         al_fasta = gzip.open('{}/{}.{}_alleles.fa.gz'.format(out_dir, sample, enz.name), 'wt')
         # iterate over the loci dictionary
         for chrom in sorted(loci_dict.keys()):
             for loc_id in sorted(loci_dict[chrom].keys()):
+                # Set sequence and variant info for the current locus
                 curr_locus = loci_dict[chrom][loc_id]
+                curr_vars = rad_variants_dict[curr_locus.id]
+                # Iterate over the number of alleles
+                for allele in range(ploidity):
+                    # Create copy of the locus
+                    seq_copy = list(curr_locus.seq)
+                    # Iterate over the variants
+                    for var in curr_vars:
+                        # Check genotype
+                        if var.get_genotype(s_i, allele) == 1:
+                            # For substitutions
+                            if var.type == 'substitution':
+                                seq_copy[var.pos] = var.alt
+                            # For insertions
+                            elif var.type == 'insertion':
+                                seq_copy[var.pos] = var.alt
+                            # For deletions
+                            elif var.type == 'deletion':
+                                for bp in range(len(var.ref) - 1):
+                                    # in deletions, you delete the nucleotides AFTER the variant position
+                                    d_i = var.pos + bp + 1
+                                    seq_copy[d_i] = ''
+                    # TODO: Check cutsite
+                    # TODO: Extract sequence
+
+
+
+
+
+
 
 
 
