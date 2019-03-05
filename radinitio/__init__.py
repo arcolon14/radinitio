@@ -65,6 +65,27 @@ def load_genome(fasta_f, chrom_selection=None):
     if name in chrom_selection or chrom_selection is None:
         genome_dict[name] = ''.join(seq)
     return genome_dict
+
+# Function to generate the popmap from msprime model
+def write_popmap(popmap_file, population_configurations, ploidy = 2):
+    popmap = open(popmap_file, 'w')
+    sample = 0
+    sam_list = []
+    # parse the population configurations and count samples
+    for i, pop in enumerate(population_configurations):
+        assert pop.sample_size % ploidy == 0
+        for _ in range(pop.sample_size // ploidy):
+            sam_list.append( (sample, i) )
+            sample += 1
+    # determine padding for samples and populations
+    pad_s = '0{}d'.format(len(str(sam_list[-1][0])))
+    pad_p = '0{}d'.format(len(str(sam_list[-1][1])))
+    # Write popmap from sample list
+    for s in sam_list:
+        sam = 'msp_' + str(format(s[0], pad_s))
+        pop = 'pop'  + str(format(s[1], pad_p))
+        popmap.write('{}\t{}\n'.format(sam, pop))
+
 #
 # Functions for individual msprime simulation
 def msprime_sim(length, recombination_rate, mutation_rate, population_configurations, migration_matrix):
@@ -72,13 +93,13 @@ def msprime_sim(length, recombination_rate, mutation_rate, population_configurat
         length=length,
         recombination_rate=recombination_rate,
         mutation_rate=mutation_rate,
-        population_configurations=population_configurations, # TO DO: generate popmap
+        population_configurations=population_configurations,
         migration_matrix=migration_matrix)
     return simulation
 
 #
 # Function to do msprime simulations for all chromosomes
-def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_simulate_args):
+def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_simulate_args, popmap_file):
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
@@ -94,6 +115,9 @@ def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_s
         o_vcf_path = '{}/{}.vcf.gz'.format(out_dir, chrom)
         with gzip.open(o_vcf_path, 'wt') as vcf_file:
             simulation.write_vcf(vcf_file, 2)
+        # TODO: Parallelize per chromosome
+    # Generate popmap
+    write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
 
 # Compatible enzymes
 known_enzymes = { e[0].lower() : e for e in [
@@ -326,7 +350,7 @@ class MutationModel:
                 # Determine position where deletion ends in sequence
                 del_end = variant_position + size + 1
                 # What if the mutation is on the last bp? Change to random substitution. This is unlikely, but its an important fix to have.
-                if variant_position == len(chrom_sequence)-1:
+                if variant_position == len(chrom_sequence) - 1:
                     deletion = ref
                     while ref == deletion:
                         ref = random.choice(nucleotides)
@@ -496,6 +520,9 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
             # TODO: parallelize per chromosome?
     return rad_variants_dict
 
+#
+# Function to extract alleles
+# def extract_rad_alleles(loci_dict, rad_variants_dict, library_opts=LibraryOptions())
 
 
 
