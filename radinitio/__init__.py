@@ -118,19 +118,6 @@ class RestrictionEnzyme:
     def olap_len(self):
         return 2 * len(self.remainder) - len(self.cutsite)
 
-#
-# set the library options class and related variables
-# class library_opts:
-#     def __init__(self, library_type, renz_1, loci_overlap_bp,
-#             renz_2=None, insert_min=None, insert_max=None, insert_mu=None, insert_sigma=None):
-#         self.type = library_type            # library type (ddRAD, sdRAD)
-#         self.renz_1 = renz_1                # name of first restriction enzyme
-#         self.olap_bp = loci_overlap_bp
-#         self.renz_2 = renz_2
-#         self.ins_min = insert_min
-#         self.ins_max = insert_max
-#         self.ins_mu = insert_mu
-#         self.ins_sig = insert_sigma
 class LibraryOptions:
     def __init__(self, library_type='baird', renz_1='sbfI', insert_mu=350, insert_sigma=30, min_distance=500):
         self.type = library_type                    # library type (ddRAD, sdRAD (aka baird))
@@ -138,7 +125,9 @@ class LibraryOptions:
         self.ins_mu = insert_mu                     # insert size mean
         self.ins_sig = insert_sigma                 # insert size standard deviation
         self.min_dist = min_distance                # mininum inter-locus distance
-        # TO DO: add proper assert statements for the classes
+        # TODO: add proper assert statements for the classes
+        # TODO: add ddRAD parameters
+        self.ins_len = lambda: np.random.normal(self.ins_mu, self.ins_sig)
 
 #
 # Function to find RAD loci in a chromosome sequence.
@@ -490,8 +479,8 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
                 # Process negative loci
                 if loc_id[-1] == 'n':
                     # TODO: check that indels are rev_comp correctly (I see some weird behavior)
-                    ref_a = rev_comp(ref_a)
-                    alt_a = rev_comp(alt_a)
+                    ref_a = rev_comp(ref_a)[::-1] # these are necessary for indels (double check)
+                    alt_a = rev_comp(alt_a)[::-1]
                     # convert bp to reverse col 5'->3'
                     column = int(loc_info[3]) - pos - 1  # TODO: extra testing on this
                 # Process positive loci
@@ -500,7 +489,7 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
                     column = pos - int(loc_info[2]) + 1
                 # print(loc_id, column, ref_a, alt_a, genotypes, '|', '\t'.join(fields[0:5]), '|', loc_info[0:4], sep='\t')
                 # (loci_id, pos1, A, T, gt1gt2gt3gt4)
-                variant = Variant(loc_id, pos, ref_a, alt_a, genotypes)
+                variant = Variant(loc_id, column, ref_a, alt_a, genotypes)
                 # add to variant dictionary
                 rad_variants_dict.setdefault(loc_id, []).append(variant)
             # TODO: produce RAD VCF including dropped alleles
