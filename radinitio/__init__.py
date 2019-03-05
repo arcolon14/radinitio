@@ -154,6 +154,21 @@ class LibraryOptions:
         self.ins_len = lambda: np.random.normal(self.ins_mu, self.ins_sig)
 
 #
+# Reference Locus Class
+class ReferenceLocus:
+    def __init__(self, id, chromosome, cutsite_bp, start_bp, end_bp, sequence):
+        self.id = id
+        self.chrom = chromosome
+        self.cut = cutsite_bp
+        self.sta = start_bp
+        self.end = end_bp
+        self.seq = sequence
+        self.dir = None
+        if id[-1] == 'p':
+            self.dir = 'positive'
+        elif id[-1] == 'n':
+            self.dir = 'negative'
+#
 # Function to find RAD loci in a chromosome sequence.
 # Returns a list containing all the cutsite positions for a given sequence
 def find_loci(chrom_name, chrom_sequence, library_options=LibraryOptions(), log_f=None):
@@ -223,9 +238,9 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
     # Create dictionary of all reference RAD loci
     # TODO: have this be a reference loci class
     loci_dict = dict()
-    # loci_dict = { chrom1 : { loc1 : (chrom, cut, start, end), loc2 : (chrom, cut, start, end) },
-    #               chrom2 : { loc3 : (chrom, cut, start, end), loc4 : (chrom, cut, start, end) } }
-    # TODO: change this structure into a locus class
+    # Each locus is a ReferenceLocus() class object
+    # loci_dict = { chrom1 : { loc1 : RefLoc1, loc2 : RefLoc2 },
+    #               chrom2 : { loc3 : RefLoc3, loc4 : RefLoc4 } }
     # Loop throught chromosomes again and extract loci
     for chrom in sorted(genome_dict.keys()):
         chrom_loci = dict()   # Loci in this chromosome.
@@ -242,30 +257,29 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
             # ...into the loci dictionary
             l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
             seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
-            this_locus = (chrom, cutsite_first, reverse_first, reverse_last, seq)
+            this_locus = ReferenceLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq)
             chrom_loci[l_id] = this_locus
             # ...into a fasta file
             fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                l_id,
-                chrom,
-                reverse_first + 1,
-                reverse_last + 1,
-                seq
-                ))
+                this_locus.id,
+                this_locus.chrom,
+                this_locus.sta + 1,
+                this_locus.end + 1,
+                this_locus.seq ))
+
             # Write information for the forward locus...
             # ...into the loci dictionary
             l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
             seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
-            this_locus = (chrom, cutsite_first, forward_first, forward_last, seq)
+            this_locus = ReferenceLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq)
             chrom_loci[l_id] = this_locus
             # ...into a fasta file
             fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                l_id,
-                chrom,
-                forward_first + 1,
-                forward_last + 1,
-                genome_dict[chrom][ forward_first : forward_last + 1 ]
-                ))
+                this_locus.id,
+                this_locus.chrom,
+                this_locus.sta + 1,
+                this_locus.end + 1,
+                this_locus.seq ))
             loc_num += 1
         loci_dict[chrom] = chrom_loci
     return loci_dict
@@ -439,9 +453,10 @@ def create_rad_pos_set_dict(loci_dict):
         curr_chrom_dict = dict()
         # Iterate over the chromosome's loci
         for locus in sorted(loci_dict[chrom].keys()):
+            curr_locus = loci_dict[chrom][locus]
             # Select data currect locus
-            l_sta = loci_dict[chrom][locus][2]
-            l_end = loci_dict[chrom][locus][3] + 1
+            l_sta = curr_locus.sta
+            l_end = curr_locus.end + 1
             # iterate over range in locus
             for bp in range(l_sta, l_end):
                 curr_chrom_dict.setdefault(bp, []).append(locus)
@@ -490,8 +505,7 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
                 continue
             else:
                 # Process the variants
-                loc_id = which_locus[0]
-                loc_info = loci_dict[chrom][loc_id]
+                curr_locus = loci_dict[chrom][which_locus[0]]
                 column = 0.0
                 ref_a = fields[3]
                 alt_a = fields[4]
@@ -501,21 +515,20 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
                     genotypes.append(fields[i][2])
                 genotypes = ''.join(genotypes)
                 # Process negative loci
-                if loc_id[-1] == 'n':
+                if curr_locus.dir == 'negative':
                     # TODO: check that indels are rev_comp correctly (I see some weird behavior)
                     ref_a = rev_comp(ref_a)[::-1] # these are necessary for indels (double check)
                     alt_a = rev_comp(alt_a)[::-1]
                     # convert bp to reverse col 5'->3'
-                    column = int(loc_info[3]) - pos - 1  # TODO: extra testing on this
+                    column = curr_locus.end - pos - 1  # TODO: extra testing on this
                 # Process positive loci
-                else: # if which_locus[-1] == 'p':
+                elif curr_locus.dir == 'positive':
                     # readjust from bp to col
-                    column = pos - int(loc_info[2]) + 1
-                # print(loc_id, column, ref_a, alt_a, genotypes, '|', '\t'.join(fields[0:5]), '|', loc_info[0:4], sep='\t')
+                    column = pos - curr_locus.sta + 1
                 # (loci_id, pos1, A, T, gt1gt2gt3gt4)
-                variant = Variant(loc_id, column, ref_a, alt_a, genotypes)
+                variant = Variant(curr_locus.id, column, ref_a, alt_a, genotypes)
                 # add to variant dictionary
-                rad_variants_dict.setdefault(loc_id, []).append(variant)
+                rad_variants_dict.setdefault(curr_locus.id, []).append(variant)
             # TODO: produce RAD VCF including dropped alleles
             # TODO: parallelize per chromosome?
     return rad_variants_dict
@@ -539,6 +552,10 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     for sample in samples:
         # create an output file for the sample
         al_fasta = gzip.open('{}/{}.{}_alleles.fa.gz'.format(out_dir, sample, enz.name), 'wt')
+        # iterate over the loci dictionary
+        for chrom in sorted(loci_dict.keys()):
+            for loc_id in sorted(loci_dict[chrom].keys()):
+                curr_locus = loci_dict[chrom][loc_id]
 
 
 
