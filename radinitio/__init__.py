@@ -210,6 +210,9 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
     # Create dictionary of all reference RAD loci
     # TODO: have this be a reference loci class
     loci_dict = dict()
+    # loci_dict = { chrom1 : { loc1 : (chrom, cut, start, end), loc2 : (chrom, cut, start, end) },
+    #               chrom2 : { loc3 : (chrom, cut, start, end), loc4 : (chrom, cut, start, end) } }
+    # TODO: change this structure into a locus class
     # Loop throught chromosomes again and extract loci
     for chrom in sorted(genome_dict.keys()):
         chrom_loci = dict()   # Loci in this chromosome.
@@ -451,6 +454,9 @@ class Variant:
 # Function to find and filter the RAD variants based on cutsite information
 def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=LibraryOptions()):
     m_vcf_pdir = m_vcf_dir.rstrip('/')
+    # create empty rad variant_dictonary
+    # rad_variants_dict = { loc1 : [var1, var2, ...] , loc2 : [var1], loc3 : [] }
+    rad_variants_dict = dict()
     # Open master VCF
     for line in gzip.open('{}/ri_master.vcf.gz'.format(m_vcf_dir), 'rt'):
         if line[0] == '#':
@@ -487,18 +493,19 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
                     ref_a = rev_comp(ref_a)
                     alt_a = rev_comp(alt_a)
                     # convert bp to reverse col 5'->3'
-                    column = int(loc_info[3]) - pos - 1
+                    column = int(loc_info[3]) - pos - 1  # TODO: extra testing on this
                 # Process positive loci
                 else: # if which_locus[-1] == 'p':
                     # readjust from bp to col
                     column = pos - int(loc_info[2]) + 1
-                print(loc_id, column, ref_a, alt_a, genotypes, '|', '\t'.join(fields[0:5]), '|', loc_info[0:4], sep='\t')
-                # (chrom, pos1, A, T, gt1gt2gt3gt4)
-                variant = Variant(chrom,
-                              int(fields[1]),
-                              fields[3],
-                              fields[4],
-                              genotypes)
+                # print(loc_id, column, ref_a, alt_a, genotypes, '|', '\t'.join(fields[0:5]), '|', loc_info[0:4], sep='\t')
+                # (loci_id, pos1, A, T, gt1gt2gt3gt4)
+                variant = Variant(loc_id, pos, ref_a, alt_a, genotypes)
+                # add to variant dictionary
+                rad_variants_dict.setdefault(loc_id, []).append(variant)
+            # TODO: produce RAD VCF including dropped alleles
+            # TODO: parallelize per chromosome?
+    return rad_variants_dict
 
 
 
@@ -507,6 +514,5 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
 
 
 
-# def sim_chroms(...)
 # def extract_loci(...)
 # def sim_reads(...)
