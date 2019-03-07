@@ -473,19 +473,20 @@ class Variant:
         self.ref  = ref_allele
         self.alt  = alt_allele
         self.geno = genotypes
-        # Function to extract specific genotype from 'geno' string
-        def get_genotype(self, sample_i, allele_n):
-            assert allele_n in [0, 1]
-            return int(self.geno[ (sample_i * 2) + allele_n ])
         # Set the different types of variants
         self.type = None
         if len(self.ref) == len(self.alt):
-            self.type == 'substitution'
+            self.type = 'substitution'
         elif len(self.ref) > 1:
-            self.type == 'deletion'
+            self.type = 'deletion'
         elif len(self.alt) > 1:
-            self.type == 'insertion'
-
+            self.type = 'insertion'
+    # Function to extract specific genotype from 'geno' string
+    def get_genotype(self, sample_i, allele_n):
+        assert allele_n in [0, 1]
+        genotype = int(self.geno[ (sample_i * 2) + allele_n ])
+        assert genotype in [0, 1]
+        return genotype
 #
 # Function to find and filter the RAD variants based on cutsite information
 def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=LibraryOptions()):
@@ -565,7 +566,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
             for loc_id in sorted(loci_dict[chrom].keys()):
                 # Set sequence and variant info for the current locus
                 curr_locus = loci_dict[chrom][loc_id]
-                curr_vars = rad_variants_dict[curr_locus.id]
+                curr_vars = rad_variants_dict.get(curr_locus.id, [])
                 # Iterate over the number of alleles
                 for allele in range(ploidity):
                     # Create copy of the locus
@@ -573,10 +574,13 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                     # Iterate over the variants
                     for var in curr_vars:
                         # Check genotype
+                        print(var.loc, var.pos, var.ref, var.alt, var.type, var.geno)
+                        print(var.get_genotype(s_i, allele))
                         if var.get_genotype(s_i, allele) == 1:
                             # For substitutions
                             if var.type == 'substitution':
-                                seq_copy[var.pos] = var.alt
+                                # seq_copy[var.pos] = var.alt
+                                seq_copy[var.pos] = 'X'
                             # For insertions
                             elif var.type == 'insertion':
                                 seq_copy[var.pos] = var.alt
@@ -588,6 +592,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                                     seq_copy[d_i] = ''
                     # TODO: Check cutsite
                     # TODO: Extract sequence
+                    al_fasta.write('{}-a{}\t{}\n'.format(curr_locus.id, allele+1, ''.join(seq_copy)))
 
 
 
