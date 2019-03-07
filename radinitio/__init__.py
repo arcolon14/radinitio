@@ -454,7 +454,7 @@ def create_rad_pos_set_dict(loci_dict):
         # Iterate over the chromosome's loci
         for locus in sorted(loci_dict[chrom].keys()):
             curr_locus = loci_dict[chrom][locus]
-            # Select data currect locus
+            # Select data current locus
             l_sta = curr_locus.sta
             l_end = curr_locus.end + 1
             # iterate over range in locus
@@ -510,7 +510,7 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
                 continue
             elif len(which_locus) > 1:
                 # This means the position is shared across multiple loci
-                # TODO: decice what to do for shared variants
+                # TODO: decice what to do for shared variants. Most of these will be on the cutsite
                 continue
             else:
                 # Process the variants
@@ -529,11 +529,11 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
                     ref_a = rev_comp(ref_a)[::-1] # these are necessary for indels (double check)
                     alt_a = rev_comp(alt_a)[::-1]
                     # convert bp to reverse col 5'->3'
-                    column = curr_locus.end - pos - 1  # TODO: extra testing on this
+                    column = curr_locus.end - pos # TODO: extra testing on this
                 # Process positive loci
                 elif curr_locus.dir == 'positive':
                     # readjust from bp to col
-                    column = pos - curr_locus.sta + 1
+                    column = pos - curr_locus.sta
                 # (loci_id, pos1, A, T, gt1gt2gt3gt4)
                 variant = Variant(curr_locus.id, column, ref_a, alt_a, genotypes)
                 # add to variant dictionary
@@ -566,21 +566,22 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
             for loc_id in sorted(loci_dict[chrom].keys()):
                 # Set sequence and variant info for the current locus
                 curr_locus = loci_dict[chrom][loc_id]
-                curr_vars = rad_variants_dict.get(curr_locus.id, [])
+                curr_vars = rad_variants_dict.get(curr_locus.id, []) # In case there are loci with no variants
                 # Iterate over the number of alleles
                 for allele in range(ploidity):
+                    # Check if cutsite needs to be discarded
+                    discard = False
                     # Create copy of the locus
                     seq_copy = list(curr_locus.seq)
                     # Iterate over the variants
                     for var in curr_vars:
+                        # TODO: set the CIGARs
+                        # print(var.loc, var.pos, var.ref, var.alt, var.type, var.geno)
                         # Check genotype
-                        print(var.loc, var.pos, var.ref, var.alt, var.type, var.geno)
-                        print(var.get_genotype(s_i, allele))
                         if var.get_genotype(s_i, allele) == 1:
                             # For substitutions
                             if var.type == 'substitution':
-                                # seq_copy[var.pos] = var.alt
-                                seq_copy[var.pos] = 'X'
+                                seq_copy[var.pos] = var.alt
                             # For insertions
                             elif var.type == 'insertion':
                                 seq_copy[var.pos] = var.alt
@@ -590,9 +591,17 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                                     # in deletions, you delete the nucleotides AFTER the variant position
                                     d_i = var.pos + bp + 1
                                     seq_copy[d_i] = ''
-                    # TODO: Check cutsite
-                    # TODO: Extract sequence
-                    al_fasta.write('{}-a{}\t{}\n'.format(curr_locus.id, allele+1, ''.join(seq_copy)))
+                    allele_seq = ''.join(seq_copy)
+                    # Check cutsite
+                    if allele_seq[:len(enz.remainder)] != enz.remainder:
+                        discard = True
+                        print('not the same', allele_seq[:len(enz.remainder)], enz.remainder, sample, curr_locus.id, allele+1)
+                    # Remove if needed
+                    if discard == True:
+                        continue
+                    # Save sequences into output file
+                    # TODO: print cigar
+                    al_fasta.write('>{}:{}:a{:d}\n{}\n'.format(curr_locus.id, sample,  allele+1, allele_seq))
 
 
 
