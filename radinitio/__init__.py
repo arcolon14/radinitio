@@ -316,7 +316,15 @@ class MutationModel:
             (['A', 'C', 'G', 'I', 'D'],                # for ref = T
                 [t[0]*sub_p, t[1]*sub_p, t[2]*sub_p, ins_p, del_p]) ]
         self.indel_s = indel_model
-    # Function to mutate reference allele
+    # Function to generate random mutations, like in PCR or sequencing error
+    def random_mutation(self, ref):
+        mutations_comb = {
+            'A' : ['C','G','T'],
+            'C' : ['A','G','T'],
+            'G' : ['A','C','T'],
+            'T' : ['A','C','G']}
+        return mutations_comb[ref][np.random.randint(3)]
+    # Function to mutate reference allele for simulated variants
     def mutate(variant_position, chrom_sequence, self):
         nucleotides = ['A', 'C', 'G', 'T']
         ref = chrom_sequence[variant_position]
@@ -368,8 +376,8 @@ class MutationModel:
                 # What if the mutation is on the last bp? Change to random substitution. This is unlikely, but its an important fix to have.
                 if variant_position == len(chrom_sequence) - 1:
                     deletion = ref
-                    while ref == deletion:
-                        ref = random.choice(nucleotides)
+                    ref = self.random_mutation(deletion)
+
                 # For all other "normal" cases...
                 if del_end <= len(chrom_sequence):
                     deletion = chrom_sequence[variant_position:del_end]
@@ -597,13 +605,13 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                     # Check cutsite
                     if allele_seq[:len(enz.remainder)] != enz.remainder:
                         discard = True
-                        print('not the same', allele_seq[:len(enz.remainder)], enz.remainder, sample, curr_locus.id, allele+1)
                     # Remove if needed
                     if discard == True:
                         continue
                     # Save sequences into output file
                     # TODO: print cigar
-                    al_fasta.write('>{}:{}:a{:d}\n{}\n'.format(curr_locus.id, sample,  allele+1, allele_seq))
+                    cig = '1000M'
+                    al_fasta.write('>{}:{}:a{:d} cig={}\n{}\n'.format(curr_locus.id, sample,  allele+1, cig, allele_seq))
 
 # def sim_reads(...)
 
@@ -620,7 +628,7 @@ def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions())
     alleles_list = []
     header = None
     # Open file and read
-    alleles_fa = '{}/{}.{}_alleles.fa.gz'.(alleles_dir, sample_name, enz.name)
+    alleles_fa = '{}/{}.{}_alleles.fa.gz'.format(alleles_dir, sample_name, enz.name)
     for line in gzip.open(allele_fa, 'wt'):
         if line[0] == '>':
             header = line[1:-1]
@@ -641,51 +649,139 @@ def sample_a_template(alleles_list, library_opts=LibraryOptions()):
         insert_len = library_opts.ins_len()
     return allele, insert_len
 
-
-
-
+# Split CIGAR string into CIGAR list
+def split_cigar_str(cigar):
+    splitcig = []
+    prev = 0
+    for i, c in enumerate(cigar):
+        if c in ('M', 'I', 'D'):
+            splitcig.append(cigar[prev:i+1])
+            prev=i+1
+    return splitcig
 
 #
-# Iterate over a sample and simulate all reads
-#
-def process_sample(*args):
-    if len(args) == 1:
-        args = args[0]
-    sample, args, err_probs, seq_clone_errors_freq, seq_clone_errors_vals = args
+# Extracts a read CIGAR from its locus CIGAR.
+def extract_read_cigar(cigar, start, read_len, allele_seq):
+    # Convert CIGAR from CIGAR string to CIGAR list
+    cig_l = split_cigar_str(cigar)
+    cig_n = []
+    ref_consumed = 0
+    ref_len = len(allele_seq)
+    read_consumed = 0
+    # Check CIGAR operations
+    for op in cig_l:
+        type = op[-1]
+        if not type in ('M','D','I'):
+            raise Exception('MDI')
+        size = int(op[:-1])
+        # Fast forward to the read region.
+        if len(cig_n) == 0:
+            # For Matches
+            if type == 'M':
+                if ref_consumed + size <= start:
+                    ref_consumed += size
+                    continue
+                elif ref_consumed < start:
+                    consume = start - ref_consumed
+                    ref_consumed += consume
+                    size -= consume
+            # For Deletions
+            if type == 'D':
+                start += size
+                ref_consumed += size
+                continue
+            # For Insertions
+            elif type == 'I':
+                start -= size
+                if ref_consumed <= start:
+                    continue
+                else:
+                    size = ref_consumed - start
+            # For Clipped regions at the end
+            if ref_consumed > 0:
+                cig_n.append('{}H'.format(ref_consumed))
+        # Write the cigar operations within the reads.
+        if type == 'M': # For Match
+            consume = min(size, read_len - read_consumed)
+            cig_n.append('{}M'.format(consume))
+            read_consumed += consume
+            ref_consumed += consume
+        elif type == 'D': # For Dels
+            cig_n.append(op)
+            ref_consumed += size
+        elif type == 'I': # For Ins
+            consume = min(size, read_len - read_consumed)
+            cig_n.append('{}I'.format(consume))
+            read_consumed += consume
+        # Break after the read.
+        if read_consumed == read_len:
+            if ref_consumed < ref_len:
+                cig_n.append('{}H'.format(ref_len - ref_consumed))
+            break
+        else:
+            assert read_consumed < read_len
+    # Return new CIGAR string for the read
+    return cig_n
 
-    # Open output files.
-    reads1_f = gzip.open('{}/{}.1.fa.gz'.format(args.out_d, sample), 'wt')
-    reads2_f = gzip.open('{}/{}.2.fa.gz'.format(args.out_d, sample), 'wt')
+# generate new name for a sampled template
+def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOptions()):
+    # produce read name
+    fields = allele[0].split(' ')
+    # TODO: Process CIGAR
+    # assert fields[1].startswith('cig=')
+    # cigar = fields[1][len('cig='):]
+    # fw_read_cig = ''.join( extract_read_cigar(cigar, 0, library_opts.rlen, allele[1]) )
+    # rev_read_cig = ''.join( extract_read_cigar(cigar, (insert_len - library_opts.rlen), library_opts.rlen, allele[1])[::-1] )
+    fw_read_cig = 'CIG1'
+    rev_read_cig = 'CIG2'
+    name = '{}:cig1={}:cig2={}:{}'.format(fields[0], fw_read_cig, rev_read_cig, clone_i + 1)
+    return name
 
-    # Determine n_sequenced_reads for this sample
-    n_sequenced_reads = target_reads(len(loci), args.cov)
 
-    # Loop through number or target reads and generate all reads
-    remaining_reads = n_sequenced_reads
-    clone_i = 0
-    while remaining_reads > 0:
-        # Sample a random template to start a clone
-        allele, insert_len = sample_a_template(loci, args.mean, args.stdev, args.rlen)
-        base_name = build_base_template_name(allele, insert_len, args.rlen, clone_i)
-        # Determine size of clone and number of reads with mutations
-        clone_size, n_mut_reads = determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
-        # iterate over clone size and process sequence into reads
-        duplicate_i = 0
-        # write sequences without error
-        for i in range(clone_size - n_mut_reads):
-            fw_read, rev_read = sequence_read_pair(allele, insert_len, args.rlen, err_probs)
-            reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
-            reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
-            duplicate_i += 1
-        # write sequences with error
-        if n_mut_reads > 0:
-            mut_allele = (allele[0], introduce_pcr_mutation(allele[1], args.rlen, insert_len))
-            for i in range(n_mut_reads):
-                fw_read, rev_read = sequence_read_pair(mut_allele, insert_len, args.rlen, err_probs)
-                reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
-                reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
-                duplicate_i += 1
-        # Increate count of used clones
-        clone_i += 1
-        # Consume remaining reads
-        remaining_reads -= clone_size
+
+
+# exit()
+# #
+# # Iterate over a sample and simulate all reads
+# #
+# def process_sample(*args):
+#     if len(args) == 1:
+#         args = args[0]
+#     sample, args, err_probs, seq_clone_errors_freq, seq_clone_errors_vals = args
+
+#     # Open output files.
+#     reads1_f = gzip.open('{}/{}.1.fa.gz'.format(args.out_d, sample), 'wt')
+#     reads2_f = gzip.open('{}/{}.2.fa.gz'.format(args.out_d, sample), 'wt')
+
+#     # Determine n_sequenced_reads for this sample
+#     n_sequenced_reads = target_reads(len(loci), args.cov)
+
+#     # Loop through number or target reads and generate all reads
+#     remaining_reads = n_sequenced_reads
+#     clone_i = 0
+#     while remaining_reads > 0:
+#         # Sample a random template to start a clone
+#         allele, insert_len = sample_a_template(loci, args.mean, args.stdev, args.rlen)
+#         base_name = build_base_template_name(allele, insert_len, args.rlen, clone_i)
+#         # Determine size of clone and number of reads with mutations
+#         clone_size, n_mut_reads = determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
+#         # iterate over clone size and process sequence into reads
+#         duplicate_i = 0
+#         # write sequences without error
+#         for i in range(clone_size - n_mut_reads):
+#             fw_read, rev_read = sequence_read_pair(allele, insert_len, args.rlen, err_probs)
+#             reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
+#             reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
+#             duplicate_i += 1
+#         # write sequences with error
+#         if n_mut_reads > 0:
+#             mut_allele = (allele[0], introduce_pcr_mutation(allele[1], args.rlen, insert_len))
+#             for i in range(n_mut_reads):
+#                 fw_read, rev_read = sequence_read_pair(mut_allele, insert_len, args.rlen, err_probs)
+#                 reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
+#                 reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
+#                 duplicate_i += 1
+#         # Increate count of used clones
+#         clone_i += 1
+#         # Consume remaining reads
+#         remaining_reads -= clone_size
