@@ -723,6 +723,13 @@ def extract_read_cigar(cigar, start, read_len, allele_seq):
     # Return new CIGAR string for the read
     return cig_n
 
+class SequencingError:
+    def __init__(self, ierr=0.001, ferr=0.01, big_int=1e9):
+        self.ierr = ierr      # 5' error
+        self.ferr = ferr      # 3' error
+        self.bint = big_int   # scale value for the mutations
+    #def err_probs(self, )
+
 # generate new name for a sampled template
 def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOptions()):
     # produce read name
