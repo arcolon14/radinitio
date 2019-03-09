@@ -578,6 +578,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     # set restriction enzyme
     enz = library_opts.renz_1
     # Iterate over the samples
+    # TODO: split this into smaller function for parallelization
     for s_i, sample in enumerate(samples):
         # create an output file for the sample
         al_fasta = gzip.open('{}/{}.{}_alleles.fa.gz'.format(out_dir, sample, enz.name), 'wt')
@@ -798,7 +799,7 @@ def determine_seq_clone_size_error(seq_clone_errors_freq = [0.0, 1.0],
 
 #
 # Extract reads from a sample
-def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_model=None):
+def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=None):
     # Open output files
     reads1_fa = gzip.open('{}/{}.1.fa.gz'.format(out_dir, sample_n), 'wt')
     reads2_fa = gzip.open('{}/{}.2.fa.gz'.format(out_dir, sample_n), 'wt')
@@ -812,6 +813,7 @@ def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions
         allele, insert_len = sample_a_template(alleles_list, library_opts)
         base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
         # Determine size of clone and number of reads with mutations
+        # TODO: This needs to connect with the rest of the PCR functions. Right now hardcoded at 0 dups
         clone_size, n_mut_reads = determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
         # iterate over clone size and process sequence into reads
         duplicate_i = 0
@@ -833,4 +835,13 @@ def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions
         clone_i += 1
         # Consume remaining reads
         remaining_reads -= clone_size
+
+# Sequence library
+def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=None):
+    # Generate output file
+    # read all samples
+    # for sample in samples
+    #   open sample alleles
+    #   sequence_sample(sample)
+    # TODO parallelize
 
