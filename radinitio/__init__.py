@@ -747,6 +747,17 @@ def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOp
     return name
 
 #
+# Generate new sequence with a PCR mutation
+def introduce_pcr_mutation(seq, insert_len, library_opts=LibraryOptions(), mutation_model=MutationModel()):
+    # Define forward and reverse read intervals within the sequence
+    read_regions = list(range(0, library_opts.rlen)) + list(range((insert_len - library_opts.rlen), insert_len))
+    # Choose a random position in sequence within the read regions
+    pos = random.choice(read_regions)
+    # Find alternative nucleotide for that position
+    nuc = mutation_model.random_mutation[seq[pos]]
+    return seq[:pos] + nuc + seq[pos+1:]
+
+#
 # Function to add sequencing errors to a sequence.
 # `err_probs` as defined by LibraryOptions classs
 def seq_error(seq, err_probs, mutation_model=MutationModel()):
@@ -760,49 +771,66 @@ def seq_error(seq, err_probs, mutation_model=MutationModel()):
             lseq[i] = mutation_model.random_mutation[lseq[i]]
     return ''.join(lseq)
 
+# function to generate template molecule (sheared allele sequence)
+# Simulate sequencing process for a given read pair
+def sequence_read_pair(allele, insert_len, library_opts=LibraryOptions()):
+    fw_read = seq_error(allele[1][:library_opts.rlen], library_opts.err_probs)
+    rv_read = rev_comp(seq_error(allele[1][(insert_len - library_opts.rlen):insert_len], library_opts.err_probs))
+    return fw_read, rv_read
 
-# exit()
-# #
-# # Iterate over a sample and simulate all reads
-# #
-# def process_sample(*args):
-#     if len(args) == 1:
-#         args = args[0]
-#     sample, args, err_probs, seq_clone_errors_freq, seq_clone_errors_vals = args
+#
+# PCR Model
+#
 
-#     # Open output files.
-#     reads1_f = gzip.open('{}/{}.1.fa.gz'.format(args.out_d, sample), 'wt')
-#     reads2_f = gzip.open('{}/{}.2.fa.gz'.format(args.out_d, sample), 'wt')
+#
+# Sample from the merged sequencing clone size/error distribution and
+# determine the properties of the sequenced clone
+def determine_seq_clone_size_error(seq_clone_errors_freq = [0.0, 1.0],
+        seq_clone_errors_vals = [(0, 0), (1, 0)] ):
+    value_index = list(range(len(seq_clone_errors_vals)))
+    seq_clone_index = np.random.choice(value_index, p=seq_clone_errors_freq)
+    # First value is size of the clone
+    clone_size = seq_clone_errors_vals[seq_clone_index][0]
+    # Second value is number of mutated molecules in clone
+    clone_error = seq_clone_errors_vals[seq_clone_index][1]
+    return clone_size, clone_error
 
-#     # Determine n_sequenced_reads for this sample
-#     n_sequenced_reads = target_reads(len(loci), args.cov)
 
-#     # Loop through number or target reads and generate all reads
-#     remaining_reads = n_sequenced_reads
-#     clone_i = 0
-#     while remaining_reads > 0:
-#         # Sample a random template to start a clone
-#         allele, insert_len = sample_a_template(loci, args.mean, args.stdev, args.rlen)
-#         base_name = build_base_template_name(allele, insert_len, args.rlen, clone_i)
-#         # Determine size of clone and number of reads with mutations
-#         clone_size, n_mut_reads = determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
-#         # iterate over clone size and process sequence into reads
-#         duplicate_i = 0
-#         # write sequences without error
-#         for i in range(clone_size - n_mut_reads):
-#             fw_read, rev_read = sequence_read_pair(allele, insert_len, args.rlen, err_probs)
-#             reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
-#             reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
-#             duplicate_i += 1
-#         # write sequences with error
-#         if n_mut_reads > 0:
-#             mut_allele = (allele[0], introduce_pcr_mutation(allele[1], args.rlen, insert_len))
-#             for i in range(n_mut_reads):
-#                 fw_read, rev_read = sequence_read_pair(mut_allele, insert_len, args.rlen, err_probs)
-#                 reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
-#                 reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rev_read))
-#                 duplicate_i += 1
-#         # Increate count of used clones
-#         clone_i += 1
-#         # Consume remaining reads
-#         remaining_reads -= clone_size
+#
+# Extract reads from a sample
+def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_model=None):
+    # Open output files
+    reads1_fa = gzip.open('{}/{}.1.fa.gz'.format(out_dir, sample_n), 'wt')
+    reads2_fa = gzip.open('{}/{}.2.fa.gz'.format(out_dir, sample_n), 'wt')
+    # Determine the number of reads to generate
+    n_sequenced_reads = target_reads(len(alleles_list), library_opts.cov)
+    # Loop over target reads and sequence each iteration
+    remaining_reads = n_sequenced_reads
+    clone_i = 0
+    while remaining_reads > 0:
+        # Sample random template to start a clone
+        allele, insert_len = sample_a_template(alleles_list, library_opts)
+        base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
+        # Determine size of clone and number of reads with mutations
+        clone_size, n_mut_reads = determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
+        # iterate over clone size and process sequence into reads
+        duplicate_i = 0
+        # write sequences without error
+        for i in range(clone_size - n_mut_reads):
+            fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
+            reads1_fa.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
+            reads2_fa.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rv_read))
+            duplicate_i += 1
+        # write sequences with PCR error
+        if n_mut_reads > 0:
+            mut_allele = (allele[0], introduce_pcr_mutation(allele[1], insert_len, library_opts, mutation_model))
+            for i in range(n_mut_reads):
+                fw_read, rv_read = sequence_read_pair(mut_allele, insert_len, library_opts)
+                reads1_f.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
+                reads2_f.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rv_read))
+                duplicate_i += 1
+        # Increate count of used clones
+        clone_i += 1
+        # Consume remaining reads
+        remaining_reads -= clone_size
+
