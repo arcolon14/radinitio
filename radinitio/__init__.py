@@ -126,6 +126,7 @@ known_enzymes = { e[0].lower() : e for e in [
     ('PstI',    'C/TGCAG'),
     ('BamHI',   'G/GATCC'),
     ('HinDIII', 'A/AGCTT'),
+    ('NotI',    'GC/GGCCGC')
     ('MspI',    'C/CGG'),
     ('MseI',    'T/TAA')
     ]}
@@ -143,7 +144,8 @@ class RestrictionEnzyme:
         return 2 * len(self.remainder) - len(self.cutsite)
 
 class LibraryOptions:
-    def __init__(self, library_type='baird', renz_1='sbfI', insert_mu=350, insert_sigma=30, min_distance=500, coverage=20, read_len=150):
+    def __init__(self, library_type='baird', renz_1='sbfI', insert_mu=350, insert_sigma=30,
+            min_distance=500, coverage=20, read_len=150, ierr=0.001, ferr=0.01):
         self.type = library_type                    # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)     # name of first restriction enzyme
         self.ins_mu = insert_mu                     # insert size mean
@@ -152,8 +154,16 @@ class LibraryOptions:
         self.cov = coverage                         # per-locus sequencing coverage
         self.rlen = read_len                        # read length in bp
         # TODO: add proper assert statements for the classes
-        # TODO: add ddRAD parameters
-        self.ins_len = lambda: np.random.normal(self.ins_mu, self.ins_sig)
+        # TODO: add ddRAD parameters (ins_min = 250, ins_max = 500, renz_2)
+        self.ins_len = lambda: int(np.random.normal(self.ins_mu, self.ins_sig))
+        # Sequencing error parameters
+        self.ierr = ierr                           # 5' error
+        self.ferr = ferr                           # 3' error
+        big_int = 1e6
+        self.err_probs = (big_int,
+            np.array([
+                int( (self.ierr + (self.ferr - self.ierr) / (self.rlen - 1) * i) * big_int) for i in range(self.rlen)
+                ], dtype=np.int64) )
 
 #
 # Reference Locus Class
@@ -325,7 +335,7 @@ class MutationModel:
             'T' : ['A','C','G']}
         return mutations_comb[ref][np.random.randint(3)]
     # Function to mutate reference allele for simulated variants
-    def mutate(variant_position, chrom_sequence, self):
+    def mutate(self, variant_position, chrom_sequence):
         nucleotides = ['A', 'C', 'G', 'T']
         ref = chrom_sequence[variant_position]
         alt = None
@@ -442,7 +452,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
             if pos <= prev_pos:
                 continue
             # determine the new sequences of the reference and alternative alleles
-            fields[3], fields[4] = MutationModel.mutate(pos, seq, mutation_model)
+            fields[3], fields[4] = mutation_model.mutate(pos, seq)
             # If we are dealing with an indel, increase the prev_pos value.
             if len(fields[3]) > 1 or len(fields[4]) > 1:
                 prev_pos = pos + len(fields[3])
@@ -613,8 +623,6 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                     cig = '1000M'
                     al_fasta.write('>{}:{}:a{:d} cig={}\n{}\n'.format(curr_locus.id, sample,  allele+1, cig, allele_seq))
 
-# def sim_reads(...)
-
 #
 # Function to load the alleles of a single sample
 def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions()):
@@ -723,12 +731,6 @@ def extract_read_cigar(cigar, start, read_len, allele_seq):
     # Return new CIGAR string for the read
     return cig_n
 
-class SequencingError:
-    def __init__(self, ierr=0.001, ferr=0.01, big_int=1e9):
-        self.ierr = ierr      # 5' error
-        self.ferr = ferr      # 3' error
-        self.bint = big_int   # scale value for the mutations
-    #def err_probs(self, )
 
 # generate new name for a sampled template
 def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOptions()):
@@ -744,7 +746,19 @@ def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOp
     name = '{}:cig1={}:cig2={}:{}'.format(fields[0], fw_read_cig, rev_read_cig, clone_i + 1)
     return name
 
-
+#
+# Function to add sequencing errors to a sequence.
+# `err_probs` as defined by LibraryOptions classs
+def seq_error(seq, err_probs, mutation_model=MutationModel()):
+    # Make sure size of errors is the same as the read length
+    assert len(err_probs[1]) == len(seq)
+    lseq = list(seq)
+    # Generate random integer list and compare agains err_probs
+    rdm = np.random.randint(err_probs[0], size=len(seq))
+    for i in range(len(seq)):
+        if rdm[i] < err_probs[1][i]:
+            lseq[i] = mutation_model.random_mutation[lseq[i]]
+    return ''.join(lseq)
 
 
 # exit()
