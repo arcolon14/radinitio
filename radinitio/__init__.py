@@ -783,6 +783,10 @@ def sequence_read_pair(allele, insert_len, library_opts=LibraryOptions()):
 # PCR Model
 #
 
+# # PCR duplicates class
+# class PCRDups:
+#     def __init__(pcr_c=0, pcr_mod_mu=0.45, pcr_mod_sd=0.2, ratio=1.0, base=(2**0.1)
+
 #
 # Sample from the merged sequencing clone size/error distribution and
 # determine the properties of the sequenced clone
@@ -795,7 +799,6 @@ def determine_seq_clone_size_error(seq_clone_errors_freq = [0.0, 1.0],
     # Second value is number of mutated molecules in clone
     clone_error = seq_clone_errors_vals[seq_clone_index][1]
     return clone_size, clone_error
-
 
 #
 # Extract reads from a sample
@@ -868,4 +871,3 @@ def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOpti
         # Sequence sample
         sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
     # TODO parallelize
-
