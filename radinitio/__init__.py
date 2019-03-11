@@ -126,7 +126,7 @@ known_enzymes = { e[0].lower() : e for e in [
     ('PstI',    'C/TGCAG'),
     ('BamHI',   'G/GATCC'),
     ('HinDIII', 'A/AGCTT'),
-    ('NotI',    'GC/GGCCGC')
+    ('NotI',    'GC/GGCCGC'),
     ('MspI',    'C/CGG'),
     ('MseI',    'T/TAA')
     ]}
@@ -638,7 +638,7 @@ def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions())
     header = None
     # Open file and read
     alleles_fa = '{}/{}.{}_alleles.fa.gz'.format(alleles_dir, sample_name, enz.name)
-    for line in gzip.open(allele_fa, 'wt'):
+    for line in gzip.open(alleles_fa, 'rt'):
         if line[0] == '>':
             header = line[1:-1]
         else:
@@ -769,7 +769,7 @@ def seq_error(seq, err_probs, mutation_model=MutationModel()):
     rdm = np.random.randint(err_probs[0], size=len(seq))
     for i in range(len(seq)):
         if rdm[i] < err_probs[1][i]:
-            lseq[i] = mutation_model.random_mutation[lseq[i]]
+            lseq[i] = mutation_model.random_mutation(lseq[i])
     return ''.join(lseq)
 
 # function to generate template molecule (sheared allele sequence)
@@ -813,8 +813,15 @@ def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions
         allele, insert_len = sample_a_template(alleles_list, library_opts)
         base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
         # Determine size of clone and number of reads with mutations
+        clone_size  = None
+        n_mut_reads = None
         # TODO: This needs to connect with the rest of the PCR functions. Right now hardcoded at 0 dups
-        clone_size, n_mut_reads = determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
+        if pcr_opts is None:
+            clone_size  = 1
+            n_mut_reads = 0
+        else:
+            continue
+            # clone_size, n_mut_reads = determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
         # iterate over clone size and process sequence into reads
         duplicate_i = 0
         # write sequences without error
@@ -838,10 +845,27 @@ def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions
 
 # Sequence library
 def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=None):
-    # Generate output file
-    # read all samples
-    # for sample in samples
-    #   open sample alleles
-    #   sequence_sample(sample)
+    # Check output directory
+    out_dir = out_dir.rstrip('/')
+    if not os.path.exists(out_dir):
+        os.mkdir(out_dir)
+    elif not os.path.isdir(out_dir): # or not os.path.readable(out_dir):
+        sys.exit('oops')
+    # Check alleles directory
+    alleles_dir = alleles_dir.rstrip('/')
+    if not os.path.isdir(alleles_dir):
+        sys.exit('oops')
+    # generate a sample list from popmap
+    samples = []
+    for sample in open(popmap_file, 'r'):
+        samples.append(sample.strip('\n').split('\t')[0])
+    # Define some library variables
+    enz = library_opts.renz_1
+    # Iterate over samples
+    for s_i, sample in enumerate(samples):
+        # Extract sample alleles
+        alleles_list = load_sample_alleles(sample, alleles_dir, library_opts)
+        # Sequence sample
+        sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
     # TODO parallelize
 
