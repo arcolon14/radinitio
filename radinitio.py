@@ -15,7 +15,7 @@ p.add_argument('-l', '--chrom-list', dest='clist')
 p.add_argument('-o', '--outdir',     dest='outd')
 p.add_argument('-p', '--num-pop',    dest='npop',     type=int, default=1)
 p.add_argument('-s', '--num-sam',    dest='nsam',     type=int, default=10)
-p.add_argument('-r', '--enz',        dest='renz',               default='sbfI')
+p.add_argument('-e', '--enz',        dest='renz',               default='sbfI')
 p.add_argument('-t', '--n-threads',  dest='nthreads', type=int, default=1)
 
 args = p.parse_args()
@@ -26,7 +26,7 @@ p.format_usage = lambda : '''\
 
 Input/Output files:
     -g, --genome:     path to reference genome (gzipped fasta file)
-    -v, --chrom-list: file containg a sumbample of chromosomes to simulate. Contains one chromosome id per line
+    -l, --chrom-list: file containg a sumbample of chromosomes to simulate. Contains one chromosome id per line
     -o, --outdir:     path to an output directory
 
 Demographic model (simple island model)
