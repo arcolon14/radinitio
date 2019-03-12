@@ -323,7 +323,10 @@ class MutationModel:
             'C' : ['A','G','T'],
             'G' : ['A','C','T'],
             'T' : ['A','C','G']}
-        return mutations_comb[ref][np.random.randint(3)]
+        if ref == 'N':
+            return 'N'
+        else:
+            return mutations_comb[ref][np.random.randint(3)]
     # Function to mutate reference allele for simulated variants
     def mutate(self, variant_position, chrom_sequence):
         nucleotides = ['A', 'C', 'G', 'T']

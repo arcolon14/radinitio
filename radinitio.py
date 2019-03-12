@@ -16,7 +16,7 @@ p.add_argument('-o', '--outdir',     dest='outd')
 p.add_argument('-p', '--num-pop',    dest='npop',     type=int, default=1)
 p.add_argument('-s', '--num-sam',    dest='nsam',     type=int, default=10)
 p.add_argument('-e', '--enz',        dest='renz',               default='sbfI')
-p.add_argument('-t', '--n-threads',  dest='nthreads', type=int, default=1)
+p.add_argument('-t', '--n-threads',  dest='threads', type=int, default=1)
 
 args = p.parse_args()
 
@@ -52,9 +52,9 @@ for required in ['geno', 'clist', 'outd']:
 # Genome options
 #
 # Generate chromosome set from chromosome list
-chrom_set = set(open(args.clist).read().split())
+chrom_list = open(args.clist).read().split()
 # Generate genome dictionary and other genome variables
-genome_dict = ri.load_genome(args.geno, chrom_set)
+genome_dict = ri.load_genome(args.geno, set(chrom_list))
 # Length dictionary
 length_dict = dict()
 for chrom in chrom_list:
@@ -120,6 +120,6 @@ ri.simulate(genome_dict,
              library_opts,
              muts_opts,
              pcr_opts,
-             threads)
+             threads=args.threads)
 
 
