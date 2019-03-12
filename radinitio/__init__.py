@@ -3,18 +3,8 @@ import numpy as np
 from scipy.stats import poisson, binom
 import msprime
 
-def simulate(genome,
-        msprime_args,
-        indel_rate=0.01,
-        pcr_opts=None):
-
-    assert type(genome) == dict
-    assert type(msprime_args) == dict
-    pass
-
 #
 # function to reverse complete sequence. It finds complement and inverts the order
-#
 def rev_comp(sequence):
     rev = []
     for nt in sequence.upper():
@@ -871,3 +861,42 @@ def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOpti
         # Sequence sample
         sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
     # TODO parallelize
+
+# Main simulation wrapper
+def simulate(genome_dict,
+             chrom_len_dict,
+             recomb_dict,
+             msprime_simulate_args,
+             msprime_vcf_dir,
+             popmap_file,
+             ref_loci_dir,
+             master_vcf_dir,
+             rad_alleles_dir,
+             rad_reads_dir,
+             library_opts=LibraryOptions(),
+             mutation_opts=MutationModel(),
+             pcr_opts=None,
+             threads=1):
+    # Check variables
+    assert type(genome_dict) == dict
+    assert type(chrom_len_dict) == dict
+    assert type(recomb_dict) == dict
+    assert isinstance(library_opts, LibraryOptions)
+    assert isinstance(mutation_opts, MutationModel)
+
+    # Run msprime; generate variants and popmap
+    sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file)
+    # Merge and process variants
+    merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
+    # Extract reference RAD loci and generate loci dictionary
+    ref_loci_dict = extract_reference_rad_loci(genome_dict, ref_loci_dir, library_opts)
+    # Filter RAD variants
+    # 1. Generate loci position set for filtering
+    loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
+    # 2. Filter
+    rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, master_vcf_dir)
+    # Extract RAD alleles
+    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir)
+    # Sequence samples
+    sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
+
