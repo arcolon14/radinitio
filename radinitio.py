@@ -12,10 +12,10 @@ program_name = os.path.basename(__file__)
 p = argparse.ArgumentParser()
 p.add_argument('-g', '--genome',     dest='geno')
 p.add_argument('-l', '--chrom-list', dest='clist')
-p.add_argument('-o', '--outdir',     dest='outd')
-p.add_argument('-p', '--num-pop',    dest='npop',     type=int, default=1)
-p.add_argument('-s', '--num-sam',    dest='nsam',     type=int, default=10)
-p.add_argument('-e', '--enz',        dest='renz',               default='sbfI')
+p.add_argument('-o', '--output',     dest='outd')
+p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=1)
+p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10)
+p.add_argument('-e', '--enz',        dest='renz',              default='sbfI')
 p.add_argument('-t', '--n-threads',  dest='threads', type=int, default=1)
 
 args = p.parse_args()
@@ -25,19 +25,19 @@ p.format_usage = lambda : '''\
 {prog} --genome path --chrom-list path --outdir dir --num-pop int --num-sam int --enz str --threads int
 
 Input/Output files:
-    -g, --genome:     path to reference genome (gzipped fasta file)
-    -l, --chrom-list: file containg a sumbample of chromosomes to simulate. Contains one chromosome id per line
-    -o, --outdir:     path to an output directory
+    -g, --genome:     Path to reference genome (gzipped fasta file)
+    -l, --chrom-list: File containing a sumsample of chromosomes to simulate. Contains one chromosome id per line
+    -o, --outdir:     Path to an output directory where all files will be written
 
 Demographic model (simple island model)
-    -p, --num-pop:    number of populations in the island model
-    -s, --num-sam:    number of samples sampled from each population
+    -p, --num-pop:    Number of populations in the island model
+    -s, --num-sam:    Number of samples sampled from each population
 
 Library preparation/sequencing:
-    -e, --enz:        restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)
+    -e, --enz:        Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)
 
 Other:
-    -t, --n-threads:  number of threads
+    -t, --n-threads:  Number of threads
 '''.format(prog=program_name)
 p.format_help = p.format_usage
 
