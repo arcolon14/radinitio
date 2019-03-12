@@ -10,46 +10,51 @@ program_name = os.path.basename(__file__)
 #
 # set command line variables:
 p = argparse.ArgumentParser()
-p.add_argument('-G', '--genome',          dest='geno')
-p.add_argument('-L', '--chrom-list',      dest='clist')
-p.add_argument('-V', '--msprime-vcf-dir', dest='vcfd')
-p.add_argument('-P', '--msprime-vcf-dir', dest='msvd')
-p.add_argument('-F', '--ref-loci-dir',    dest='refd')
-p.add_argument('-A', '--rad-alleles-dir', dest='rald')
-p.add_argument('-R', '--rad-reads-dir',   dest='rred')
-p.add_argument('-r', '--res-enz',         dest='renz',               default=None)
-
-p.add_argument('-t', '--n-threads',       dest='nthreads', type=int, default=1)
+p.add_argument('-g', '--genome',     dest='geno')
+p.add_argument('-l', '--chrom-list', dest='clist')
+p.add_argument('-o', '--outdir',     dest='outd')
+p.add_argument('-p', '--num-pop',    dest='npop',     type=int, default=1)
+p.add_argument('-s', '--num-sam',    dest='nsam',     type=int, default=10)
+p.add_argument('-r', '--enz',        dest='renz',               default='sbfI')
+p.add_argument('-t', '--n-threads',  dest='nthreads', type=int, default=1)
 
 args = p.parse_args()
 
 # Overwrite the help/usage behavior.
 p.format_usage = lambda : '''\
-{prog} --genome path --master-vcf path --outdir dir --reference path --enz str
+{prog} --genome path --chrom-list path --outdir dir --num-pop int --num-sam int --enz str --threads int
 
 Input/Output files:
-    -g, --genome: path to reference genome (gzipped fasta file)
-    -v, --master-vcf: path to master VCF with snps for all chromosomes (gzipped VCF)
-    -o, --outdir: path to an output directory
-    -r, --reference: path and basename for RAD reference files (fasta, VCF, distributions)
+    -g, --genome:     path to reference genome (gzipped fasta file)
+    -v, --chrom-list: file containg a sumbample of chromosomes to simulate. Contains one chromosome id per line
+    -o, --outdir:     path to an output directory
+
+Demographic model (simple island model)
+    -p, --num-pop:    number of populations in the island model
+    -s, --num-sam:    number of samples sampled from each population
 
 Library preparation/sequencing:
-    -e, --enz: restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)
+    -e, --enz:        restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)
 
+Other:
+    -t, --n-threads:  number of threads
 '''.format(prog=program_name)
 p.format_help = p.format_usage
 
-for required in ['geno', 'vcfd', 'outd', 'ref', 'enz']:
+# Check required arguments
+for required in ['geno', 'clist', 'outd']:
     if args.__dict__[required] is None:
         print('Required argument \'{}\' is missing.\n'.format(required), file=sys.stderr)
         p.print_help()
         sys.exit(1)
 
-chrom_list = open('./group.list').read().split()
-chrom_list = chrom_list[:5]
-
+# 
+# Genome options
+#
+# Generate chromosome set from chromosome list
+chrom_set = set(open(args.clist).read().split())
 # Generate genome dictionary and other genome variables
-genome_dict = ri.load_genome('./test_genome.fa.gz', set(chrom_list))
+genome_dict = ri.load_genome(args.geno, chrom_set)
 # Length dictionary
 length_dict = dict()
 for chrom in chrom_list:
@@ -59,52 +64,47 @@ rec_dict = dict()
 for chrom in chrom_list:
     rec_dict[chrom] = 3e-8
 
-# Msprime variables
-npops = 2
-ne = 750
-samples = 5
+#
+# Msprime parameters
+#
+# General variables
+npops = args.npop
+ne = 2500
+samples = args.nsam
 mig_r = 0.001
 pops = []
+# Population configurations for simple island model
 for i in range(npops):
     pops.append(msprime.PopulationConfiguration(sample_size=samples*2, initial_size=ne, growth_rate=0.0))
-
+# Migration matrix for simple island model
 m = mig_r / (4 * (npops - 1)) # per generation migration rate
 mig_matrix = [ [ 0 if i == j else m
         for j in range(npops) ]
         for i in range(npops) ]
-
+# msprime simulate arguments
 msprime_simulate_args = dict(
     mutation_rate=7e-8,
     population_configurations=pops,
     migration_matrix=mig_matrix)
 
-length_dict = dict()
-for chrom in chrom_list:
-    length_dict[chrom] = len(genome_dict[chrom])
-
-rec_dict = dict()
-for chrom in chrom_list:
-    rec_dict[chrom] = 3e-8
-
-# Merge and process variants
-muts_opts = ri.MutationModel(indel_prob = 0.1)
-
+#
+# RADinito class options
+#
+# Set mutation options
+muts_opts = ri.MutationModel()
 # set library options
-library_opts = ri.LibraryOptions(coverage=10)
-
+library_opts = ri.LibraryOptions(renz_1=args.renz)
 # pcr opts
 pcr_opts = None
 
-# set threads
-threads = 1
-
 # Path variables
-msprime_vcf_dir = './msprime_vcfs'
-popmap_file = './popmap.tsv'
-ref_loci_dir = './ref_loci_vars'
-master_vcf_dir = './ref_loci_vars'
-rad_alleles_dir = './rad_alleles'
-rad_reads_dir = './rad_reads'
+outd = args.outd.rstrip('/')
+msprime_vcf_dir = '{}/msprime_vcfs'.format(outd)
+popmap_file     = '{}/popmap.tsv'.format(outd)
+ref_loci_dir    = '{}/ref_loci_vars'.format(outd)
+master_vcf_dir  = '{}/ref_loci_vars'.format(outd)
+rad_alleles_dir = '{}/rad_alleles'.format(outd)
+rad_reads_dir   = '{}/rad_reads'.format(outd)
 
 # Main simulation wrapper
 ri.simulate(genome_dict,
@@ -121,3 +121,5 @@ ri.simulate(genome_dict,
              muts_opts,
              pcr_opts,
              threads)
+
+
