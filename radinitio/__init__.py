@@ -160,8 +160,16 @@ class RestrictionEnzyme:
         return 2 * len(self.remainder) - len(self.cutsite)
 
 class LibraryOptions:
-    def __init__(self, library_type='baird', renz_1='sbfI', insert_mu=350, insert_sigma=30,
-            min_distance=500, coverage=20, read_len=150, ierr=0.001, ferr=0.01):
+    def __init__(self,
+                 library_type='baird',
+                 renz_1='sbfI',
+                 insert_mu=350,
+                 insert_sigma=30,
+                 min_distance=500,
+                 coverage=20,
+                 read_len=150,
+                 ierr=0.001,
+                 ferr=0.01):
         self.type = library_type                    # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)     # name of first restriction enzyme
         self.ins_mu = insert_mu                     # insert size mean
@@ -173,8 +181,8 @@ class LibraryOptions:
         # TODO: add ddRAD parameters (ins_min = 250, ins_max = 500, renz_2)
         self.ins_len = lambda: int(np.random.normal(self.ins_mu, self.ins_sig))
         # Sequencing error parameters
-        self.ierr = ierr                           # 5' error
-        self.ferr = ferr                           # 3' error
+        self.ierr = ierr                            # 5' error
+        self.ferr = ferr                            # 3' error
         big_int = 1e6
         self.err_probs = (big_int,
             np.array([
@@ -871,6 +879,11 @@ def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=
     return int(total_molecules//n_samples)
 
 #
+# Calculate total number of template molecules based on the template/read ratio
+def total_template_molecules(n_sequenced_reads, ratio):
+    template_n = int(n_sequenced_reads * ratio)
+
+#
 # Total number of amplified molecules obtaining during the PCR amplification process
 def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates, base):
     total_amplified_molecules = 0.0
@@ -1111,20 +1124,6 @@ def determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
     clone_error = seq_clone_errors_vals[seq_clone_index][1]
     return clone_size, clone_error
 
-
-#
-# Sample from the merged sequencing clone size/error distribution and
-# determine the properties of the sequenced clone
-def determine_seq_clone_size_error(seq_clone_errors_freq = [0.0, 1.0],
-        seq_clone_errors_vals = [(0, 0), (1, 0)] ):
-    value_index = list(range(len(seq_clone_errors_vals)))
-    seq_clone_index = np.random.choice(value_index, p=seq_clone_errors_freq)
-    # First value is size of the clone
-    clone_size = seq_clone_errors_vals[seq_clone_index][0]
-    # Second value is number of mutated molecules in clone
-    clone_error = seq_clone_errors_vals[seq_clone_index][1]
-    return clone_size, clone_error
-
 #
 # PCR duplicates class
 class PCRDups:
@@ -1146,8 +1145,9 @@ class PCRDups:
         self.ratio   = temp_ratio
         self.base    = base
         self.max_it  = max_iter
+        self.pol_er  = pol_error
         self.n_reads = n_sequenced_reads
-        self.debug   = None
+        self.n_temps = None
         # If no PCR cycles, return empty PCR clone distribution, otherwise generate distribution
         self.seq_clone_errors_freq = None
         self.seq_clone_errors_vals = None
@@ -1162,10 +1162,33 @@ class PCRDups:
             # Log convert amplified clone size distribution
             log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, self.base)
             # Adjusted amplified PCR error distribution
-            single_adj_error_distrib = adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, library_opts.rlen, self.base, self.max_it)
-            # Average number of sequenced reads across all samples
-            n_sequenced_reads = target_reads(n_alleles, library_opts.cov)
-
+            single_adj_error_distrib = adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, library_opts.rlen, self.base, self.max_it, self.pol_er)
+            # Calculate number of template molecules in the PCR reaction
+            self.n_temps = total_template_molecules(self.n_sequenced_reads, self.ratio)
+            # Amplified pool size in PCR reaction
+            total_amplified_molecules = get_total_amplified_molecules(log_ampl_clone_size_distrib, self.n_temps, self.base)
+            # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
+            seq_pcr_error_distrib = generate_pcr_dups_error_log_distrib(
+                log_ampl_clone_size_distrib,
+                self.n_sequenced_reads,
+                total_amplified_molecules,
+                self.base,
+                single_adj_error_distrib)
+            # Convert the matrix into two lists (one of values and one of probabilities)
+            self.seq_clone_errors_freq, self.seq_clone_errors_vals = get_seq_pcr_error_lists(seq_pcr_error_distrib)
+        # Convert into single list of clone sizes and calculate PCR duplicates
+        dup_distrib = get_duplicate_only_distrib(self.seq_clone_errors_freq, self.seq_clone_errors_vals)
+        self.perc_duplicates = calculate_perc_duplicates(dup_distrib)
+    # Sample from the merged sequencing clone size/error distribution and
+    # determine the properties of the sequenced clone
+    def determine_seq_clone_size_error(self):
+        value_index = list(range(len(self.seq_clone_errors_vals)))
+        seq_clone_index = np.random.choice(value_index, p=self.seq_clone_errors_freq)
+        # First value is size of the clone
+        clone_size = self.seq_clone_errors_vals[seq_clone_index][0]
+        # Second value is number of mutated molecules in clone
+        clone_error = self.seq_clone_errors_vals[seq_clone_index][1]
+        return clone_size, clone_error
 
 #
 # Extract reads from a sample
@@ -1183,15 +1206,7 @@ def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions
         allele, insert_len = sample_a_template(alleles_list, library_opts)
         base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
         # Determine size of clone and number of reads with mutations
-        clone_size  = None
-        n_mut_reads = None
-        # TODO: This needs to connect with the rest of the PCR functions. Right now hardcoded at 0 dups
-        if pcr_opts.debug is None:
-            clone_size  = 1
-            n_mut_reads = 0
-        else:
-            continue
-            # clone_size, n_mut_reads = determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
+        clone_size, n_mut_reads = pcr_opts.determine_seq_clone_size_error()
         # iterate over clone size and process sequence into reads
         duplicate_i = 0
         # write sequences without error
