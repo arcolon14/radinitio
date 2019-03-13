@@ -68,7 +68,7 @@ for required in ['geno', 'clist', 'outd']:
         p.print_help()
         sys.exit(1)
 
-# 
+#
 # Genome options
 #
 # Generate chromosome set from chromosome list
