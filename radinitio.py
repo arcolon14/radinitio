@@ -30,13 +30,13 @@ program_name = os.path.basename(__file__)
 #
 # set command line variables:
 p = argparse.ArgumentParser()
-p.add_argument('-g', '--genome',     dest='geno')
-p.add_argument('-l', '--chrom-list', dest='clist')
-p.add_argument('-o', '--output',     dest='outd')
-p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=1)
-p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10)
-p.add_argument('-e', '--enz',        dest='renz',              default='sbfI')
-p.add_argument('-t', '--n-threads',  dest='threads', type=int, default=1)
+p.add_argument('-g', '--genome',     dest='geno',                              help='Path to reference genome (gzipped fasta file)')
+p.add_argument('-l', '--chrom-list', dest='clist',                             help='File containing a subsample of chromosomes to simulate')
+p.add_argument('-o', '--output',     dest='outd',                              help='Path to an output directory where all files will be written')
+p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=1,      help='Number of populations in the island model')
+p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10,     help='Number of samples sampled from each population')
+p.add_argument('-e', '--enz',        dest='renz',              default='sbfI', help='Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)')
+p.add_argument('-t', '--n-threads',  dest='threads', type=int, default=1,      help='Number of threads')
 
 args = p.parse_args()
 
@@ -46,15 +46,15 @@ p.format_usage = lambda : '''\
 
 Input/Output files:
     -g, --genome:     Path to reference genome (gzipped fasta file)
-    -l, --chrom-list: File containing a sumsample of chromosomes to simulate. Contains one chromosome id per line
+    -l, --chrom-list: File containing a subsample of chromosomes to simulate. Contains one chromosome id per line
     -o, --outdir:     Path to an output directory where all files will be written
 
 Demographic model (simple island model)
-    -p, --num-pop:    Number of populations in the island model
-    -s, --num-sam:    Number of samples sampled from each population
+    -p, --num-pop:    Number of populations in the island model            (default = 1)
+    -s, --num-sam:    Number of samples sampled from each population       (default = 10)
 
 Library preparation/sequencing:
-    -e, --enz:        Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)
+    -e, --enz:        Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)  (default = 'sbfI')
 
 Other:
     -t, --n-threads:  Number of threads
@@ -117,7 +117,9 @@ library_opts = ri.LibraryOptions(renz_1=args.renz)
 # pcr opts
 pcr_opts = None
 
+#
 # Path variables
+#
 outd = args.outd.rstrip('/')
 msprime_vcf_dir = '{}/msprime_vcfs'.format(outd)
 popmap_file     = '{}/popmap.tsv'.format(outd)
@@ -126,20 +128,23 @@ master_vcf_dir  = '{}/ref_loci_vars'.format(outd)
 rad_alleles_dir = '{}/rad_alleles'.format(outd)
 rad_reads_dir   = '{}/rad_reads'.format(outd)
 
+#
 # Main simulation wrapper
+#
+# Run base simulations
 ri.simulate(genome_dict,
-             length_dict,
-             rec_dict,
-             msprime_simulate_args,
-             msprime_vcf_dir,
-             popmap_file,
-             ref_loci_dir,
-             master_vcf_dir,
-             rad_alleles_dir,
-             rad_reads_dir,
-             library_opts,
-             muts_opts,
-             pcr_opts,
-             threads=args.threads)
+            length_dict,
+            rec_dict,
+            msprime_simulate_args,
+            msprime_vcf_dir,
+            popmap_file,
+            ref_loci_dir,
+            master_vcf_dir,
+            rad_alleles_dir,
+            rad_reads_dir,
+            library_opts,
+            muts_opts,
+            pcr_opts,
+            threads=args.threads)
 
 
