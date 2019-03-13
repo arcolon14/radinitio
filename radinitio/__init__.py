@@ -57,7 +57,14 @@ def load_genome(fasta_f, chrom_selection=None):
     genome_dict = dict()
     seq = []
     name = None
-    for line in gzip.open(fasta_f, 'rt'):
+    # Allow reading of unzipped files
+    fh = None
+    if fasta_f[:-3] == '.gz':
+        fh = gzip.open(fasta_f, 'rt')
+    else:
+        fh = open(fasta_f, 'r')
+    # Open and process file handle
+    for line in fh:
         line = line.strip('\n')
         if line[0] == '>':
             if name is not None:
@@ -97,7 +104,7 @@ def write_popmap(popmap_file, population_configurations, ploidity = 2):
 
 #
 # Functions for individual msprime simulation
-def msprime_sim(length, recombination_rate, mutation_rate, population_configurations, migration_matrix):
+def msprime_sim(length, recombination_rate, mutation_rate, population_configurations, migration_matrix=None):
     simulation = msprime.simulate(
         length=length,
         recombination_rate=recombination_rate,

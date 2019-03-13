@@ -30,10 +30,10 @@ program_name = os.path.basename(__file__)
 #
 # set command line variables:
 p = argparse.ArgumentParser()
-p.add_argument('-g', '--genome',     dest='geno',                              help='Path to reference genome (gzipped fasta file)')
+p.add_argument('-g', '--genome',     dest='geno',                              help='Path to reference genome (fasta file)')
 p.add_argument('-l', '--chrom-list', dest='clist',                             help='File containing a subsample of chromosomes to simulate')
 p.add_argument('-o', '--output',     dest='outd',                              help='Path to an output directory where all files will be written')
-p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=1,      help='Number of populations in the island model')
+p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=2,      help='Number of populations in the island model')
 p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10,     help='Number of samples sampled from each population')
 p.add_argument('-e', '--enz',        dest='renz',              default='sbfI', help='Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)')
 p.add_argument('-t', '--n-threads',  dest='threads', type=int, default=1,      help='Number of threads')
@@ -45,12 +45,12 @@ p.format_usage = lambda : '''\
 {prog} --genome path --chrom-list path --outdir dir --num-pop int --num-sam int --enz str --threads int
 
 Input/Output files:
-    -g, --genome:     Path to reference genome (gzipped fasta file)
+    -g, --genome:     Path to reference genome (fasta file)
     -l, --chrom-list: File containing a subsample of chromosomes to simulate. Contains one chromosome id per line
     -o, --outdir:     Path to an output directory where all files will be written
 
 Demographic model (simple island model)
-    -p, --num-pop:    Number of populations in the island model            (default = 1)
+    -p, --num-pop:    Number of populations in the island model            (default = 2)
     -s, --num-sam:    Number of samples sampled from each population       (default = 10)
 
 Library preparation/sequencing:
@@ -96,16 +96,23 @@ pops = []
 # Population configurations for simple island model
 for i in range(npops):
     pops.append(msprime.PopulationConfiguration(sample_size=samples*2, initial_size=ne, growth_rate=0.0))
-# Migration matrix for simple island model
-m = mig_r / (4 * (npops - 1)) # per generation migration rate
-mig_matrix = [ [ 0 if i == j else m
-        for j in range(npops) ]
-        for i in range(npops) ]
-# msprime simulate arguments
-msprime_simulate_args = dict(
+# In case of single population
+msprime_simulate_args = None
+if npops == 1:
+    msprime_simulate_args = dict(
     mutation_rate=7e-8,
-    population_configurations=pops,
-    migration_matrix=mig_matrix)
+    population_configurations=pops)
+else:
+    # Migration matrix for simple island model
+    m = mig_r / (4 * (npops - 1)) # per generation migration rate
+    mig_matrix = [ [ 0 if i == j else m
+            for j in range(npops) ]
+            for i in range(npops) ]
+    # msprime simulate arguments
+    msprime_simulate_args = dict(
+        mutation_rate=7e-8,
+        population_configurations=pops,
+        migration_matrix=mig_matrix)
 
 #
 # RADinito class options
