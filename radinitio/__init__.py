@@ -59,7 +59,7 @@ def load_genome(fasta_f, chrom_selection=None):
     name = None
     # Allow reading of unzipped files
     fh = None
-    if fasta_f[:-3] == '.gz':
+    if fasta_f[-3:] == '.gz':
         fh = gzip.open(fasta_f, 'rt')
     else:
         fh = open(fasta_f, 'r')
