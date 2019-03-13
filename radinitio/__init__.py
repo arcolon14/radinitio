@@ -664,7 +664,9 @@ def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions())
             alleles_list.append( (header, line[:-1]) )
     return alleles_list
 
-# Determine number of desired reads to obtain a coverage
+#
+# Determine number of desired reads from
+# the number of loci and coverage
 def target_reads(n_alleles, coverage, ploidity=2):
     n_reads = (n_alleles // ploidity) * coverage
     return int(n_reads)
@@ -1123,43 +1125,51 @@ def determine_seq_clone_size_error(seq_clone_errors_freq = [0.0, 1.0],
     clone_error = seq_clone_errors_vals[seq_clone_index][1]
     return clone_size, clone_error
 
-# # PCR duplicates class
+#
+# PCR duplicates class
 class PCRDups:
-    def __init__(pcr_c=0,
+    def __init__(self,
+                 pcr_c=0,
+                 n_sequenced_reads=None,
                  pcr_mod_mu=0.45,
                  pcr_mod_sd=0.2,
                  temp_ratio=1.0, 
                  base=(2**0.1),
                  max_iter=100,
+                 pol_error=4.4e-7,
                  library_opts=LibraryOptions()):
         self.pcr_cyc = pcr_c
+        if self.pcr_cyc > 0 and n_sequenced_reads == None:
+            sys.exit('Debug:\tIf performing PCR, a number of target reads is necessary.\n\tCheck `target_reads()` function.')
         self.pcr_mu  = pcr_mod_mu
-        self.pcr_sig = pcr_mod_sig
+        self.pcr_sig = pcr_mod_sd
         self.ratio   = temp_ratio
         self.base    = base
         self.max_it  = max_iter
+        self.n_reads = n_sequenced_reads
+        self.debug   = None
         # If no PCR cycles, return empty PCR clone distribution, otherwise generate distribution
         self.seq_clone_errors_freq = None
         self.seq_clone_errors_vals = None
-        if args.pcr_c == 0:
+        if self.pcr_cyc == 0:
             # If PCR cycles is None, only the (1, 0) clone is possible
             self.seq_clone_errors_vals = [(0, 0), (1, 0)]
             self.seq_clone_errors_freq = [0.0, 1.0]
         else:
             # Amplified PCR duplicate distribution:
             pcr_model = lambda: simulate_pcr_inherited_efficiency(self.pcr_mu, self.pcr_sig, self.pcr_cyc)
-            self.ampl_clone_size_distrib = get_library_clone_size_distribution(pcr_model)
+            ampl_clone_size_distrib = get_library_clone_size_distribution(pcr_model)
             # Log convert amplified clone size distribution
             log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, self.base)
             # Adjusted amplified PCR error distribution
-            single_adj_error_distrib = adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, args.rlen, self.base, self.max_it)
-            print('\n{} - Merged amplified clone error distribution'.format(elapsed()))
-            sys.stdout.flush()
+            single_adj_error_distrib = adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, library_opts.rlen, self.base, self.max_it)
+            # Average number of sequenced reads across all samples
+            n_sequenced_reads = target_reads(n_alleles, library_opts.cov)
 
 
 #
 # Extract reads from a sample
-def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=None):
+def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups()):
     # Open output files
     reads1_fa = gzip.open('{}/{}.1.fa.gz'.format(out_dir, sample_n), 'wt')
     reads2_fa = gzip.open('{}/{}.2.fa.gz'.format(out_dir, sample_n), 'wt')
@@ -1176,7 +1186,7 @@ def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions
         clone_size  = None
         n_mut_reads = None
         # TODO: This needs to connect with the rest of the PCR functions. Right now hardcoded at 0 dups
-        if pcr_opts is None:
+        if pcr_opts.debug is None:
             clone_size  = 1
             n_mut_reads = 0
         else:
@@ -1204,7 +1214,7 @@ def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions
         remaining_reads -= clone_size
 
 # Sequence library
-def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=None):
+def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups()):
     # Check output directory
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
@@ -1242,7 +1252,7 @@ def simulate(genome_dict,
              rad_reads_dir,
              library_opts=LibraryOptions(),
              mutation_opts=MutationModel(),
-             pcr_opts=None,
+             pcr_opts=PCRDups(),
              threads=1):
     # Check variables
     assert type(genome_dict) == dict

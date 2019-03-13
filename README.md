@@ -56,7 +56,7 @@ The simplest way to run **RADinitio** is via the `radinitio.py` wrapper. This sc
 The program options are the following:
 
 ```sh
-radinitio.py --genome path --chrom-list path --outdir dir --num-pop int --num-sam int --enz str --pcr-c int --threads int
+radinitio.py --genome path --chrom-list path --output dir --num-pop int --num-sam int --enz str --pcr-c int --threads int
 ```
 
 #### Input/Output files
@@ -65,7 +65,7 @@ radinitio.py --genome path --chrom-list path --outdir dir --num-pop int --num-sa
 
 `-l`, `--chrom-list` : File containing a subsample of chromosomes to simulate. Contains one chromosome id per line
 
-`-o`, `--outdir` : Path to an output directory where all files will be written
+`-o`, `--output` : Path to an output directory where all files will be written
 
 #### Demographic model (simple island model)
 
@@ -87,7 +87,7 @@ radinitio.py --genome path --chrom-list path --outdir dir --num-pop int --num-sa
 
 ```sh
 radinitio.py --genome ./genome/reference.fa.gz --chrom-list \
-    ./genome/chrom.list --outdir ./simulations/ --num-pop 4 \
+    ./genome/chrom.list --output ./simulations/ --num-pop 4 \
     --num-sam 10 --enz sfbI --pcr-c 12 --threads 6
 ```
 
@@ -102,7 +102,7 @@ chrom_3
 ...
 ```
 
-The `--outdir` is the output directory for the simulations. Inside it series of subdirectories and files will be generated (described bellow).
+The `--output` is the output directory for the simulations. Inside it series of subdirectories and files will be generated (described bellow).
 
 `--num-pop` and `--num-sam` contains the parameters of a simple **msprime** island demographic model. In this example, we are simulating 4 populations from which we sample 10 individuals each. More complex demographic parameters can be generated using additional **RADinitio** functions.
 
@@ -266,7 +266,8 @@ cat chrom.list
 Now that we have the reference genome and the list of chromosomes we can run `radinitio.py`. We will use the stickleback reference genome and our list of selected chromosomes. We will simulate 2 populations, samping 10 individuals each. The library will be prepared using the *SbfI* restriction enzyme and no PCR enrichment. ***Note:*** *Running this command will take around 15 minutes.*
 
 ```sh
-radinitio.py -g Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz -l chrom.list  -o ./ -e sbfI -p 2 -s 10
+radinitio.py --genome Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz --chrom-list chrom.list \
+    --output ./ -enz sbfI --num-pop 2 --num-sam 10
 ```
 
 Once completed, you can check the output directories by running:
@@ -326,6 +327,8 @@ import msprime
 ## Authors
 
 Angel G. Rivera-Colon <angelgr2@illinois.edu>
+
 Nicolas Rochette <rochette@illinois.edu>
+
 Julian Catchen <jcatchen@illinois.edu>
 

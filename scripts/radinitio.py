@@ -36,7 +36,8 @@ p.add_argument('-o', '--output',     dest='outd',                              h
 p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=2,      help='Number of populations in the island model')
 p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10,     help='Number of samples sampled from each population')
 p.add_argument('-e', '--enz',        dest='renz',              default='sbfI', help='Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)')
-p.add_argument('-t', '--n-threads',  dest='threads', type=int, default=1,      help='Number of threads')
+p.add_argument('-c', '--pcr-c',      dest='pcrc',    type=int, default=0,      help='Number of PCR cycles')
+p.add_argument('-t', '--threads',    dest='threads', type=int, default=1,      help='Number of threads')
 
 args = p.parse_args()
 
@@ -47,7 +48,7 @@ p.format_usage = lambda : '''\
 Input/Output files:
     -g, --genome:     Path to reference genome (fasta file)
     -l, --chrom-list: File containing a subsample of chromosomes to simulate. Contains one chromosome id per line
-    -o, --outdir:     Path to an output directory where all files will be written
+    -o, --output:     Path to an output directory where all files will be written
 
 Demographic model (simple island model)
     -p, --num-pop:    Number of populations in the island model            (default = 2)
@@ -55,9 +56,10 @@ Demographic model (simple island model)
 
 Library preparation/sequencing:
     -e, --enz:        Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)  (default = 'sbfI')
+    -c, --pcr-c:      Number of PCR cycles
 
 Other:
-    -t, --n-threads:  Number of threads
+    -t, --threads:  Number of threads
 '''.format(prog=program_name)
 p.format_help = p.format_usage
 
@@ -122,7 +124,7 @@ muts_opts = ri.MutationModel()
 # set library options
 library_opts = ri.LibraryOptions(renz_1=args.renz)
 # pcr opts
-pcr_opts = None
+pcr_opts = ri.PCRDups(pcr_c=args.pcrc)
 
 #
 # Path variables
