@@ -322,3 +322,10 @@ import radinitio as ri
 import msprime
 ...
 ```
+
+## Authors
+
+Angel G. Rivera-Colon <angelgr2@illinois.edu>
+Nicolas Rochette <rochette@illinois.edu>
+Julian Catchen <jcatchen@illinois.edu>
+
