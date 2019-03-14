@@ -119,7 +119,7 @@ def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_s
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir):# or not os.path.readable(out_dir):
+    elif not os.path.isdir(out_dir):
         sys.exit('oops')
     for chrom in sorted(chrom_lengths.keys()):
         # Run msprime simulation.
@@ -146,11 +146,16 @@ known_enzymes = { e[0].lower() : e for e in [
     ('MspI',    'C/CGG'),
     ('MseI',    'T/TAA')
     ]}
+known_enz_names = [ known_enzymes[e][0] for e in sorted(known_enzymes.keys()) ]
+known_enz_set = set([ e.lower() for e in known_enz_names ])
 
 #
 # set the restriction enzyme class and related variables
 class RestrictionEnzyme:
     def __init__(self, enzyme_name):
+        # Check if in available enzymes
+        if enzyme_name.lower() not in known_enz_set:
+            sys.exit('ERROR: \'{}\' is not an available enzyme. Enzymes include: {}'.format(enzyme_name, ' '.join(known_enz_names)))
         e = known_enzymes[enzyme_name.lower()]
         self.name = e[0]
         self.cutsite = e[1].replace('/', '')
@@ -170,6 +175,7 @@ class LibraryOptions:
                  read_len=150,
                  ierr=0.001,
                  ferr=0.01):
+        # TODO: add asserts for inputs
         self.type = library_type                    # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)     # name of first restriction enzyme
         self.ins_mu = insert_mu                     # insert size mean
@@ -256,7 +262,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir): # or not os.path.readable(out_dir):
+    elif not os.path.isdir(out_dir):
         sys.exit('oops')
     # Open output FASTA and stats file.
     enz = library_opts.renz_1
@@ -435,7 +441,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir):# or not os.path.readable(out_dir):
+    elif not os.path.isdir(out_dir):
         sys.exit('oops')
     # open output file
     out_f = gzip.open('{}/ri_master.vcf.gz'.format(out_dir), 'wt')
@@ -597,7 +603,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir): # or not os.path.readable(out_dir):
+    elif not os.path.isdir(out_dir):
         sys.exit('oops')
     # generate a sample list from popmap
     samples = []
@@ -657,7 +663,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
 def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions()):
     # Check input directory
     alleles_dir = alleles_dir.rstrip('/')
-    if not os.path.isdir(alleles_dir): # or not os.path.readable(out_dir):
+    if not os.path.isdir(alleles_dir):
         sys.exit('oops')
     # Set library parameters
     enz = library_opts.renz_1
@@ -1258,7 +1264,7 @@ def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOpti
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir): # or not os.path.readable(out_dir):
+    elif not os.path.isdir(out_dir):
         sys.exit('oops')
     # Check alleles directory
     alleles_dir = alleles_dir.rstrip('/')
@@ -1299,6 +1305,7 @@ def simulate(genome_dict,
     assert type(recomb_dict) == dict
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
+    assert isinstance(pcr_opts, PCRDups)
 
     # Run msprime; generate variants and popmap
     sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file)

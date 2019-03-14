@@ -88,7 +88,7 @@ radinitio.py --genome path --chrom-list path --output dir --num-pop int --num-sa
 ```sh
 radinitio.py --genome ./genome/reference.fa.gz --chrom-list \
     ./genome/chrom.list --output ./simulations/ --num-pop 4 \
-    --num-sam 10 --enz sfbI --pcr-c 12 --threads 6
+    --num-sam 10 --enz sbfI --pcr-c 12 --threads 6
 ```
 
 `reference.fa.gz` is a gzipped genome fasta file. **RADinitio** can simulate using both compressed and uncompressed fasta files.
