@@ -124,7 +124,10 @@ muts_opts = ri.MutationModel()
 # set library options
 library_opts = ri.LibraryOptions(renz_1=args.renz)
 # pcr opts
-pcr_opts = ri.PCRDups(pcr_c=args.pcrc)
+#   Estimate the number of loci for PCR model
+n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts)
+#   Create model
+pcr_opts = ri.PCRDups(pcr_c=args.pcrc, n_sequenced_reads=n_sequenced_reads)
 
 #
 # Path variables
