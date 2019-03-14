@@ -208,8 +208,8 @@ class ReferenceLocus:
 #
 # Function to find RAD loci in a chromosome sequence.
 # Returns a list containing all the cutsite positions for a given sequence
-def find_loci(chrom_name, chrom_sequence, library_options=LibraryOptions(), log_f=None):
-    enz = library_options.renz_1
+def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=None):
+    enz = library_opts.renz_1
     raw_cuts = [ match.start() for match in re.finditer(enz.cutsite, chrom_sequence) ]
     # Filter cutsites
     kept_cutsites = []
@@ -221,7 +221,7 @@ def find_loci(chrom_name, chrom_sequence, library_options=LibraryOptions(), log_
         forward_last  = forward_first + 1000 - 1
         reverse_last  = cutsite_first + len(enz.remainder) - 1
         reverse_first = reverse_last - 1000 + 1
-        min_distance  = library_options.min_dist
+        min_distance  = library_opts.min_dist
         status = None
         # Check if the cutsite is good.
         if reverse_last + 1 <= 1000 or forward_last + 1 >= len(chrom_sequence):
@@ -250,7 +250,7 @@ def find_loci(chrom_name, chrom_sequence, library_options=LibraryOptions(), log_
 # Returns dictionary of all loci ID and positions
 # Also writes reference RAD loci fasta and statistics file
 # TODO: parallelize
-def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOptions()):
+def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions()):
     # Check for class types and directories.
     assert type(genome_dict) == dict
     out_dir = out_dir.rstrip('/')
@@ -259,7 +259,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
     elif not os.path.isdir(out_dir): # or not os.path.readable(out_dir):
         sys.exit('oops')
     # Open output FASTA and stats file.
-    enz = library_options.renz_1
+    enz = library_opts.renz_1
     fa_f = gzip.open('{}/reference_rad_loci_{}.fa.gz'.format(out_dir, enz.name), 'wt')
     stats_log = gzip.open('{}/reference_rad_loci_{}.stats.gz'.format(out_dir, enz.name), 'wt')
     stats_log.write('#chrom_id\tcut_pos_start\tcut_pos_end\tcutsite_status\n')
@@ -269,7 +269,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_options=LibraryOpti
     # Loop throught chromosomes
     for chrom in sorted(genome_dict.keys()):
         # Find cutsites in that chromosome.
-        cuts_dict[chrom] = find_loci(chrom, genome_dict[chrom], library_options=LibraryOptions(), log_f=stats_log)
+        cuts_dict[chrom] = find_loci(chrom, genome_dict[chrom], library_opts, log_f=stats_log)
     # Determine total number of kept cutsites
     total_cuts = sum([ len(cuts_dict[chrom]) for chrom in genome_dict.keys() ])
     # Create dictionary of all reference RAD loci
@@ -1312,7 +1312,7 @@ def simulate(genome_dict,
     # 2. Filter
     rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, master_vcf_dir)
     # Extract RAD alleles
-    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir)
+    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts)
     # Sequence samples
     sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
 
