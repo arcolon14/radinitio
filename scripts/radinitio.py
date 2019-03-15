@@ -71,6 +71,12 @@ for required in ['geno', 'clist', 'outd']:
         p.print_help()
         sys.exit(1)
 
+# Work on log file
+outd = args.outd.rstrip('/')
+# TODO: change this to file handle instead of overwriting stdout
+sys.stdout = open('{}/radinitio.log'.format(outd), "w")
+print('{} log.'.format(program_name))
+
 #
 # Genome options
 #
@@ -133,14 +139,12 @@ pcr_opts = ri.PCRDups(pcr_c=args.pcrc, n_sequenced_reads=n_sequenced_reads)
 #
 # Path variables
 #
-outd = args.outd.rstrip('/')
 msprime_vcf_dir = '{}/msprime_vcfs'.format(outd)
 popmap_file     = '{}/popmap.tsv'.format(outd)
 ref_loci_dir    = '{}/ref_loci_vars'.format(outd)
 master_vcf_dir  = '{}/ref_loci_vars'.format(outd)
 rad_alleles_dir = '{}/rad_alleles'.format(outd)
 rad_reads_dir   = '{}/rad_reads'.format(outd)
-log_dir         = outd
 
 #
 # Main simulation wrapper
@@ -156,7 +160,6 @@ ri.simulate(genome_dict=genome_dict,
             master_vcf_dir=master_vcf_dir,
             rad_alleles_dir=rad_alleles_dir,
             rad_reads_dir=rad_reads_dir,
-            log_dir=log_dir,
             library_opts=library_opts,
             mutation_opts=muts_opts,
             pcr_opts=pcr_opts,

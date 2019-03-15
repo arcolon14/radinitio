@@ -1297,7 +1297,6 @@ def simulate(genome_dict,
              master_vcf_dir,
              rad_alleles_dir,
              rad_reads_dir,
-             log_dir,
              library_opts=LibraryOptions(),
              mutation_opts=MutationModel(),
              pcr_opts=PCRDups(),
@@ -1311,11 +1310,6 @@ def simulate(genome_dict,
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
 
-    # check log dir
-    log_dir = log_dir.rstrip('/')
-    sys.stdout = open('{}/radinitio.log'.format(log_dir), "w")
-    print('RADinitio log.')
-
     # Print library parameters
     print('''\nGenerating RAD library with the following paramters:
     Library type             = {}
@@ -1323,8 +1317,8 @@ def simulate(genome_dict,
     Insert size mean         = {} bp
     Insert size std. dev.    = {} bp
     Read length              = {} bp
-    Sequencing Coverage      = {} X
-    '''.format(library_opts.type,
+    Sequencing Coverage      = {} X'''.format(
+        library_opts.type,
         library_opts.renz_1.name,
         library_opts.renz_1.cutsite,
         library_opts.ins_mu,
@@ -1335,9 +1329,23 @@ def simulate(genome_dict,
     # Print Mutation Options
     print('''\nMutation options:
     Indel probability        = {}
-    Insertion/Deletion ratio = {}
-    '''.format(mutation_opts.indel_p,
+    Insertion/Deletion ratio = {}'''.format(
+        mutation_opts.indel_p,
         mutation_opts.ins_del_ratio))
+
+    # Print PCR options
+    print('''\nPCR model options:
+    PCR cyles                = {}
+    PCR model mu             = {}
+    PCR model sigma          = {}
+    Template/Reads ratio     = {}
+    PCR duplicates           = {:.2%}'''.format(
+        pcr_opts.pcr_cyc,
+        pcr_opts.pcr_mu,
+        pcr_opts.pcr_sig,
+        pcr_opts.ratio,
+        pcr_opts.perc_duplicates
+    ))
 
     # Run msprime; generate variants and popmap
     sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file)
