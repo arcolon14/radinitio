@@ -22,7 +22,8 @@
 import numpy as np
 import msprime, sys, argparse, os
 # This is for testing purposes
-sys.path.insert(0, '/projects/catchenlab/angelgr2/radinitio_package/radinitio_repo/radinitio')
+# sys.path.insert(0, '/home/angelgr2/radsims_pipeline/radinitio')
+#sys.path.insert(0, '/projects/catchenlab/angelgr2/radinitio_package/radinitio_repo/radinitio')
 import radinitio as ri
 
 program_name = os.path.basename(__file__)
@@ -139,24 +140,25 @@ ref_loci_dir    = '{}/ref_loci_vars'.format(outd)
 master_vcf_dir  = '{}/ref_loci_vars'.format(outd)
 rad_alleles_dir = '{}/rad_alleles'.format(outd)
 rad_reads_dir   = '{}/rad_reads'.format(outd)
+log_dir         = outd
 
 #
 # Main simulation wrapper
 #
 # Run base simulations
-ri.simulate(genome_dict,
-            length_dict,
-            rec_dict,
-            msprime_simulate_args,
-            msprime_vcf_dir,
-            popmap_file,
-            ref_loci_dir,
-            master_vcf_dir,
-            rad_alleles_dir,
-            rad_reads_dir,
-            library_opts,
-            muts_opts,
-            pcr_opts,
+ri.simulate(genome_dict=genome_dict,
+            chrom_len_dict=length_dict,
+            recomb_dict=rec_dict,
+            msprime_simulate_args=msprime_simulate_args,
+            msprime_vcf_dir=msprime_vcf_dir,
+            popmap_file=popmap_file,
+            ref_loci_dir=ref_loci_dir,
+            master_vcf_dir=master_vcf_dir,
+            rad_alleles_dir=rad_alleles_dir,
+            rad_reads_dir=rad_reads_dir,
+            log_dir=log_dir,
+            library_opts=library_opts,
+            mutation_opts=muts_opts,
+            pcr_opts=pcr_opts,
             threads=args.threads)
-
 

@@ -1295,10 +1295,12 @@ def simulate(genome_dict,
              master_vcf_dir,
              rad_alleles_dir,
              rad_reads_dir,
+             log_dir,
              library_opts=LibraryOptions(),
              mutation_opts=MutationModel(),
              pcr_opts=PCRDups(),
              threads=1):
+
     # Check variables
     assert type(genome_dict) == dict
     assert type(chrom_len_dict) == dict
@@ -1306,6 +1308,11 @@ def simulate(genome_dict,
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
+
+    # check log dir
+    log_dir = log_dir.rstrip('/')
+    sys.stdout = open('{}/radinitio.log'.format(log_dir), "w")
+    print('RADinitio log.')
 
     # Run msprime; generate variants and popmap
     sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file)
