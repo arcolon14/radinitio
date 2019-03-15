@@ -169,7 +169,7 @@ class LibraryOptions:
                  library_type='baird',
                  renz_1='sbfI',
                  insert_mu=350,
-                 insert_sigma=30,
+                 insert_sigma=35,
                  min_distance=500,
                  coverage=20,
                  read_len=150,
@@ -342,9 +342,11 @@ class MutationModel:
             indel_prob = 0.01,                         # 1% indels
             ins_del_ratio = 1.0,                       # 1:1 insertions and deletions
             indel_model = lambda: np.random.poisson(lam=1) ):
-        sub_p = 1 - indel_prob                         # prob of a substitution
-        del_p = indel_prob / (1 + ins_del_ratio)       # prob of a deletion
-        ins_p = indel_prob - del_p                     # prob of an insertion
+        self.indel_p = indel_prob
+        self.ins_del_ratio = ins_del_ratio
+        sub_p = 1 - self.indel_p                         # prob of a substitution
+        del_p = self.indel_p / (1 + self.ins_del_ratio)       # prob of a deletion
+        ins_p = self.indel_p - del_p                     # prob of an insertion
         m = substitution_matrix
         a, c, g, t = m[0], m[1], m[2], m[3]            # per nucleotide probs
         self.mutation_matrix = [
@@ -1313,6 +1315,29 @@ def simulate(genome_dict,
     log_dir = log_dir.rstrip('/')
     sys.stdout = open('{}/radinitio.log'.format(log_dir), "w")
     print('RADinitio log.')
+
+    # Print library parameters
+    print('''\nGenerating RAD library with the following paramters:
+    Library type             = {}
+    Restriction Enzyme       = {} ({})
+    Insert size mean         = {} bp
+    Insert size std. dev.    = {} bp
+    Read length              = {} bp
+    Sequencing Coverage      = {} X
+    '''.format(library_opts.type,
+        library_opts.renz_1.name,
+        library_opts.renz_1.cutsite,
+        library_opts.ins_mu,
+        library_opts.ins_sig,
+        library_opts.rlen,
+        library_opts.cov))
+
+    # Print Mutation Options
+    print('''\nMutation options:
+    Indel probability        = {}
+    Insertion/Deletion ratio = {}
+    '''.format(mutation_opts.indel_p,
+        mutation_opts.ins_del_ratio))
 
     # Run msprime; generate variants and popmap
     sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file)
