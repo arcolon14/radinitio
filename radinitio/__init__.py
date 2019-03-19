@@ -120,13 +120,23 @@ def msprime_sim(length, recombination_rate, mutation_rate, population_configurat
 
 #
 # Function to do msprime simulations for all chromosomes
-def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_simulate_args, popmap_file, ploidity=2):
+def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_simulate_args, popmap_file, ploidity=2, log=None):
+    if type(chrom_recombination_rates) == float:
+        for chrom in chrom_lengths: # chrom dict
+            continue
+            # make into recombination dictionary
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
     elif not os.path.isdir(out_dir):
         sys.exit('oops')
+    if log is not None:
+        print('\nSimulating over the following chromosomes =\n    (Name  :  Length (bp)  :  Recombination Rate)', file=log)
     for chrom in sorted(chrom_lengths.keys()):
+        # Pring in log (if any)
+        if log is not None:
+            # TODO: make this compatible with rec dictonary
+            print('    {}  :  {} bp  :  {}'.format(chrom, chrom_lengths[chrom], chrom_recombination_rates[chrom]), file=log)
         # Run msprime simulation.
         simulation = msprime_sim(
             length = chrom_lengths[chrom],
@@ -565,17 +575,22 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
             chrom = fields[0]
             pos = int(fields[1]) - 1
             # Verify is variant is in RAD loci
-            which_locus = pos_set_dict.get(chrom, dict()).get(pos)
-            if which_locus == None:
-                # Means pos is NOT in rad loci
+            if chrom not in pos_set_dict:
+                # Chrom in VCF not among the loci
                 continue
-            elif len(which_locus) > 1:
+            if pos not in pos_set_dict[chrom]:
+                # Not a RAD position
+                continue
+            # if position among RAD loci
+            if len(pos_set_dict[chrom][pos]) > 1:
                 # This means the position is shared across multiple loci
+                # This relates to allele dropout
                 # TODO: decice what to do for shared variants. Most of these will be on the cutsite
                 continue
+            # Treat as a regular variant
             else:
                 # Process the variants
-                curr_locus = loci_dict[chrom][which_locus[0]]
+                curr_locus = loci_dict[chrom][pos_set_dict[chrom][pos][0]]
                 column = 0.0
                 ref_a = fields[3]
                 alt_a = fields[4]
@@ -1319,12 +1334,12 @@ def simulate(genome_dict,
     if log_file is not None:
     # Print library parameters
         print('''\nGenerating RAD library with the following paramters:
-        Library type             = {}
-        Restriction Enzyme       = {} ({})
-        Insert size mean         = {} bp
-        Insert size std. dev.    = {} bp
-        Read length              = {} bp
-        Sequencing Coverage      = {} X'''.format(
+    Library type             = {}
+    Restriction Enzyme       = {} ({})
+    Insert size mean         = {} bp
+    Insert size std. dev.    = {} bp
+    Read length              = {} bp
+    Sequencing Coverage      = {} X'''.format(
             library_opts.type,
             library_opts.renz_1.name,
             library_opts.renz_1.cutsite,
@@ -1335,26 +1350,47 @@ def simulate(genome_dict,
 
         # Print Mutation Options
         print('''\nMutation options:
-        Indel probability        = {}
-        Insertion/Deletion ratio = {}'''.format(
+    Indel probability        = {}
+    Insertion/Deletion ratio = {}'''.format(
             mutation_opts.indel_p,
             mutation_opts.ins_del_ratio), file=log_file)
 
         # Print PCR options
-        print('''\nPCR model options:
-        PCR cyles                = {}
-        PCR model mu             = {}
-        PCR model sigma          = {}
-        Template/Reads ratio     = {}
-        PCR duplicates           = {:.2%}'''.format(
+        if pcr_opts.pcr_cyc == 0:
+            print('''\nPCR model options:
+    PCR cyles                = {}
+    PCR duplicates           = {:.2%}'''.format(
+            pcr_opts.pcr_cyc,
+            pcr_opts.perc_duplicates), file=log_file)
+        else:
+            print('''\nPCR model options:
+    PCR cyles                = {}
+    PCR model mu             = {}
+    PCR model sigma          = {}
+    Template/Reads ratio     = {}
+    PCR duplicates           = {:.2%}'''.format(
             pcr_opts.pcr_cyc,
             pcr_opts.pcr_mu,
             pcr_opts.pcr_sig,
             pcr_opts.ratio,
             pcr_opts.perc_duplicates), file=log_file)
 
+        # Print msprime options
+        pop_conf = msprime_simulate_args['population_configurations']
+        print('''\nmsprime model options:
+    Mutation rate            = {}
+    Number of populations    = {}'''.format(msprime_simulate_args['mutation_rate'], len(pop_conf)), file=log_file)
+        for i in range(len(pop_conf)):
+            print('    Pop {} Ne                 = {}'.format(i+1, pop_conf[i].initial_size), file=log_file)
+            print('    Pop {} sample size        = {}'.format(i+1, pop_conf[i].sample_size//2), file=log_file)
+        if len(pop_conf) > 1:
+            print('    Migration matrix         =',  file=log_file)
+            mig_mat = msprime_simulate_args['migration_matrix']
+            for row in mig_mat:
+                print('       ', row,  file=log_file)
+
     # Run msprime; generate variants and popmap
-    sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file)
+    sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file, log=log_file)
     # Merge and process variants
     merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
     # Extract reference RAD loci and generate loci dictionary

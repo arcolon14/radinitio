@@ -36,7 +36,7 @@ p.add_argument('-l', '--chrom-list', dest='clist',                             h
 p.add_argument('-o', '--output',     dest='outd',                              help='Path to an output directory where all files will be written')
 p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=2,      help='Number of populations in the island model')
 p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10,     help='Number of samples sampled from each population')
-p.add_argument('-e', '--enz',        dest='renz',              default='sbfI', help='Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)')
+p.add_argument('-e', '--enz',        dest='renz',              default='SbfI', help='Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)')
 p.add_argument('-c', '--pcr-c',      dest='pcrc',    type=int, default=0,      help='Number of PCR cycles')
 p.add_argument('-t', '--threads',    dest='threads', type=int, default=1,      help='Number of threads')
 
@@ -56,7 +56,7 @@ Demographic model (simple island model)
     -s, --num-sam:    Number of samples sampled from each population       (default = 10)
 
 Library preparation/sequencing:
-    -e, --enz:        Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)  (default = 'sbfI')
+    -e, --enz:        Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)  (default = 'SbfI')
     -c, --pcr-c:      Number of PCR cycles
 
 Other:
