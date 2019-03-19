@@ -20,10 +20,10 @@
 #
 
 import numpy as np
-import msprime, sys, argparse, os
+import msprime, sys, argparse, os, datetime
 # This is for testing purposes
-sys.path.insert(0, '/home/angelgr2/radsims_pipeline/radinitio')
-#sys.path.insert(0, '/projects/catchenlab/angelgr2/radinitio_package/radinitio_repo/radinitio')
+# sys.path.insert(0, '/home/angelgr2/radsims_pipeline/radinitio')
+sys.path.insert(0, '/projects/catchenlab/angelgr2/radinitio_package/radinitio_repo/radinitio')
 import radinitio as ri
 
 program_name = os.path.basename(__file__)
@@ -74,8 +74,8 @@ for required in ['geno', 'clist', 'outd']:
 # Work on log file
 outd = args.outd.rstrip('/')
 # TODO: change this to file handle instead of overwriting stdout
-sys.stdout = open('{}/radinitio.log'.format(outd), "w")
-print('{} log.'.format(program_name))
+log_file = open('{}/radinitio.log'.format(outd), "w")
+print('{} version {} started on {}.'.format(program_name, ri.__version__, datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), file=log_file)
 
 #
 # Genome options
@@ -163,5 +163,6 @@ ri.simulate(genome_dict=genome_dict,
             library_opts=library_opts,
             mutation_opts=muts_opts,
             pcr_opts=pcr_opts,
+            log_file=log_file,
             threads=args.threads)
 

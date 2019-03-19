@@ -1,4 +1,4 @@
-import random, re, gzip, time, sys, argparse, os, multiprocessing, math
+import random, re, gzip, time, sys, argparse, os, multiprocessing, math, pkg_resources
 import numpy as np
 from scipy.stats import poisson, binom
 import msprime
@@ -21,6 +21,11 @@ import msprime
 # You should have received a copy of the GNU General Public License
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
+
+try:
+    __version__ = pkg_resources.get_distribution('radinitio').version
+except Exception:
+    __version__ = 'unknown'
 
 #
 # function to reverse complete sequence. It finds complement and inverts the order
@@ -166,7 +171,7 @@ class RestrictionEnzyme:
 
 class LibraryOptions:
     def __init__(self,
-                 library_type='baird',
+                 library_type='sdRAD',
                  renz_1='sbfI',
                  insert_mu=350,
                  insert_sigma=35,
@@ -1300,6 +1305,7 @@ def simulate(genome_dict,
              library_opts=LibraryOptions(),
              mutation_opts=MutationModel(),
              pcr_opts=PCRDups(),
+             log_file=None,
              threads=1):
 
     # Check variables
@@ -1310,42 +1316,42 @@ def simulate(genome_dict,
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
 
+    if log_file is not None:
     # Print library parameters
-    print('''\nGenerating RAD library with the following paramters:
-    Library type             = {}
-    Restriction Enzyme       = {} ({})
-    Insert size mean         = {} bp
-    Insert size std. dev.    = {} bp
-    Read length              = {} bp
-    Sequencing Coverage      = {} X'''.format(
-        library_opts.type,
-        library_opts.renz_1.name,
-        library_opts.renz_1.cutsite,
-        library_opts.ins_mu,
-        library_opts.ins_sig,
-        library_opts.rlen,
-        library_opts.cov))
+        print('''\nGenerating RAD library with the following paramters:
+        Library type             = {}
+        Restriction Enzyme       = {} ({})
+        Insert size mean         = {} bp
+        Insert size std. dev.    = {} bp
+        Read length              = {} bp
+        Sequencing Coverage      = {} X'''.format(
+            library_opts.type,
+            library_opts.renz_1.name,
+            library_opts.renz_1.cutsite,
+            library_opts.ins_mu,
+            library_opts.ins_sig,
+            library_opts.rlen,
+            library_opts.cov), file=log_file)
 
-    # Print Mutation Options
-    print('''\nMutation options:
-    Indel probability        = {}
-    Insertion/Deletion ratio = {}'''.format(
-        mutation_opts.indel_p,
-        mutation_opts.ins_del_ratio))
+        # Print Mutation Options
+        print('''\nMutation options:
+        Indel probability        = {}
+        Insertion/Deletion ratio = {}'''.format(
+            mutation_opts.indel_p,
+            mutation_opts.ins_del_ratio), file=log_file)
 
-    # Print PCR options
-    print('''\nPCR model options:
-    PCR cyles                = {}
-    PCR model mu             = {}
-    PCR model sigma          = {}
-    Template/Reads ratio     = {}
-    PCR duplicates           = {:.2%}'''.format(
-        pcr_opts.pcr_cyc,
-        pcr_opts.pcr_mu,
-        pcr_opts.pcr_sig,
-        pcr_opts.ratio,
-        pcr_opts.perc_duplicates
-    ))
+        # Print PCR options
+        print('''\nPCR model options:
+        PCR cyles                = {}
+        PCR model mu             = {}
+        PCR model sigma          = {}
+        Template/Reads ratio     = {}
+        PCR duplicates           = {:.2%}'''.format(
+            pcr_opts.pcr_cyc,
+            pcr_opts.pcr_mu,
+            pcr_opts.pcr_sig,
+            pcr_opts.ratio,
+            pcr_opts.perc_duplicates), file=log_file)
 
     # Run msprime; generate variants and popmap
     sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file)
