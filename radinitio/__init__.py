@@ -183,25 +183,38 @@ class LibraryOptions:
     def __init__(self,
                  library_type='sdRAD',
                  renz_1='sbfI',
+                 rens_2='mspI',
                  insert_mu=350,
                  insert_sigma=35,
+                 insert_min=250,
+                 insert_max=550,
                  min_distance=500,
                  coverage=20,
                  read_len=150,
+                 barcode_len=6,
                  ierr=0.001,
                  ferr=0.01):
-        # TODO: add asserts for inputs
+        # Check inputs
+        assert library_type.lower() in ['sdrad', 'ddrad']
+        assert insert_mu < 1000
+        assert insert_mu > read_len
+        assert insert_min < insert_max
+        # General library options
         self.type = library_type                    # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)     # name of first restriction enzyme
-        self.ins_mu = insert_mu                     # insert size mean
-        self.ins_sig = insert_sigma                 # insert size standard deviation
         self.min_dist = min_distance                # mininum inter-locus distance
         self.cov = coverage                         # per-locus sequencing coverage
         self.rlen = read_len                        # read length in bp
+        # sdRAD options
+        self.ins_mu = insert_mu                     # insert size mean
+        self.ins_sig = insert_sigma                 # insert size standard deviation
+        self.ins_len = lambda: int(np.random.normal(self.ins_mu, self.ins_sig))
+        # ddRAD options
+        self.renz_2 = RestrictionEnzyme(renz_2)     # name of second restriction enzyme (for ddRAD)
+        self.ins_min = insert_min                   # insert size min for ddRAD
+        self.ins_max = insert_max                   # insert size max for ddRAD
         # TODO: add proper assert statements for the classes
         # TODO: generate log for the library parameters
-        # TODO: add ddRAD parameters (ins_min = 250, ins_max = 500, renz_2)
-        self.ins_len = lambda: int(np.random.normal(self.ins_mu, self.ins_sig))
         # Sequencing error parameters
         self.ierr = ierr                            # 5' error
         self.ferr = ferr                            # 3' error
