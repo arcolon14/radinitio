@@ -152,14 +152,48 @@ def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_s
 
 # Compatible enzymes
 known_enzymes = { e[0].lower() : e for e in [
-    ('EcoRI',   'G/AATTC'),
-    ('SbfI',    'CC/TGCAGG'),
-    ('PstI',    'C/TGCAG'),
-    ('BamHI',   'G/GATCC'),
-    ('HinDIII', 'A/AGCTT'),
-    ('NotI',    'GC/GGCCGC'),
+    # 4 cutters
+    ('AluI',    'AG/CT'),
+    ('BfaI',    'C/TAG'),
+    ('BfuCI',   '/GATC'),
+    ('Csp6I',   'G/TAC'),
+    ('CviQI',   'G/TAC'),
+    ('DpnII',   '/GATC'),
+    ('HaeIII',  'GG/CC'),
+    ('HinP1I',  'G/CGC'),
+    ('HpaII',   'C/CGG'),
+    ('MluCI',   '/AATT'),
+    ('MseI',    'T/TAA'),
     ('MspI',    'C/CGG'),
-    ('MseI',    'T/TAA')
+    ('NlaIII',  '/GTAC'),
+    ('RsaI',    'GT/AC'),
+    ('Sau3AI',  '/GATC'),
+    ('TaqI',    'T/CGA'),
+    # 6 cutters
+    ('AgeI',    'A/CCGGT'),
+    ('AseI',    'AT/TAAT'),
+    ('BamHI',   'G/GATCC'),
+    ('BglII',   'A/GATCT'),
+    ('BspDI',   'AT/CGAT'),
+    ('ClaI',    'AT/CGAT'),
+    ('EcoRI',   'G/AATTC'),
+    ('EcoRV',   'GAT/ATC'),
+    ('EcoT22I', 'A/TGCAT'),
+    ('HinDIII', 'A/AGCTT'),
+    ('KpnI',    'G/GTACC'),
+    ('NcoI',    'C/CATGG'),
+    ('NdeI',    'CA/TATG'),
+    ('NheI',    'G/CTAGC'),
+    ('NsiI',    'A/TGCAT'),
+    ('PstI',    'C/TGCAG'),
+    ('SacI',    'G/AGCTC'),
+    ('SphI',    'G/CATGC'),
+    ('SpeI',    'A/CTAGT'),
+    ('XbaI',    'T/CTAGA'),
+    ('XhoI',    'C/TCGAG'),
+    # 8 cutters
+    ('NotI',    'GC/GGCCGC'),
+    ('SbfI',    'CC/TGCAGG')
     ]}
 known_enz_names = [ known_enzymes[e][0] for e in sorted(known_enzymes.keys()) ]
 known_enz_set = set([ e.lower() for e in known_enz_names ])
@@ -173,6 +207,7 @@ class RestrictionEnzyme:
             sys.exit('ERROR: \'{}\' is not an available enzyme. Enzymes include: {}'.format(enzyme_name, ' '.join(known_enz_names)))
         e = known_enzymes[enzyme_name.lower()]
         self.name = e[0]
+        self.cut_pattern = e[1]
         self.cutsite = e[1].replace('/', '')
         remainder_length = max([ len(part) for part in e[1].split('/') ])
         self.remainder = self.cutsite[len(self.cutsite)-remainder_length:]
@@ -183,7 +218,7 @@ class LibraryOptions:
     def __init__(self,
                  library_type='sdRAD',
                  renz_1='sbfI',
-                 rens_2='mspI',
+                 renz_2='mspI',
                  insert_mu=350,
                  insert_sigma=35,
                  insert_min=250,
@@ -1355,7 +1390,7 @@ def simulate(genome_dict,
     Sequencing Coverage      = {} X'''.format(
             library_opts.type,
             library_opts.renz_1.name,
-            library_opts.renz_1.cutsite,
+            library_opts.renz_1.cut_pattern,
             library_opts.ins_mu,
             library_opts.ins_sig,
             library_opts.rlen,
