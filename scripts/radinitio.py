@@ -22,11 +22,19 @@
 import numpy as np
 import msprime, sys, argparse, os, datetime
 # This is for testing purposes
-sys.path.insert(0, '/home/angelgr2/radsims_pipeline/radinitio')
-#sys.path.insert(0, '/projects/catchenlab/angelgr2/radinitio_package/radinitio_repo/radinitio')
+# sys.path.insert(0, '/home/angelgr2/radsims_pipeline/radinitio')
+sys.path.insert(0, '/projects/catchenlab/angelgr2/radinitio_package/radinitio_repo/radinitio')
 import radinitio as ri
 
 program_name = os.path.basename(__file__)
+
+library_opts = ri.LibraryOptions(library_type='ddRAD', renz_1='pstI', renz_2='taqI')
+print('\n{}'.format(library_opts))
+
+muts_opts = ri.MutationModel()
+print('\n{}'.format(muts_opts))
+
+exit()
 
 #
 # set command line variables:
@@ -56,7 +64,7 @@ Demographic model (simple island model)
     -s, --num-sam:    Number of samples sampled from each population       (default = 10)
 
 Library preparation/sequencing:
-    -e, --enz:        Restriction enzyme (sbfI, pstI, ecoRI, bamHI, etc.)  (default = 'SbfI')
+    -e, --enz:        Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)  (default = 'SbfI')
     -c, --pcr-c:      Number of PCR cycles
 
 Other:

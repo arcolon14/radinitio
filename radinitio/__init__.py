@@ -213,6 +213,8 @@ class RestrictionEnzyme:
         self.remainder = self.cutsite[len(self.cutsite)-remainder_length:]
     def olap_len(self):
         return 2 * len(self.remainder) - len(self.cutsite)
+    def __str__(self):
+        return '{} ({})'.format(self.name, self.cut_pattern)
 
 class LibraryOptions:
     def __init__(self,
@@ -222,7 +224,7 @@ class LibraryOptions:
                  insert_mu=350,
                  insert_sigma=35,
                  insert_min=250,
-                 insert_max=550,
+                 insert_max=500,
                  min_distance=500,
                  coverage=20,
                  read_len=150,
@@ -235,7 +237,7 @@ class LibraryOptions:
         assert insert_mu > read_len
         assert insert_min < insert_max
         # General library options
-        self.type = library_type                    # library type (ddRAD, sdRAD (aka baird))
+        self.type = library_type.lower()            # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)     # name of first restriction enzyme
         self.min_dist = min_distance                # mininum inter-locus distance
         self.cov = coverage                         # per-locus sequencing coverage
@@ -258,6 +260,38 @@ class LibraryOptions:
             np.array([
                 int( (self.ierr + (self.ferr - self.ierr) / (self.rlen - 1) * i) * big_int) for i in range(self.rlen)
                 ], dtype=np.int64) )
+    def __str__(self):
+        if self.type == 'sdrad':
+            return '''RAD Library Options:
+library type : {}
+restriction enzyme : {} ({})
+insert size mean : {} bp
+insert size std dev : {} bp
+read length : {} bp
+sequencing coverage : {} X'''.format(self.type,
+            self.renz_1.name,
+            self.renz_1.cut_pattern,
+            self.ins_mu,
+            self.ins_sig,
+            self.rlen,
+            self.cov)
+        elif self.type == 'ddrad':
+            return '''RAD Library Options:
+library type : {}
+restriction enzyme 1 : {} ({})
+restriction enzyme 1 : {} ({})
+insert size max : {} bp
+insert size min : {} bp
+read length : {} bp
+sequencing coverage : {} X'''.format(self.type,
+            self.renz_1.name,
+            self.renz_1.cut_pattern,
+            self.renz_2.name,
+            self.renz_2.cut_pattern,
+            self.ins_min,
+            self.ins_max,
+            self.rlen,
+            self.cov)
 
 #
 # Reference Locus Class
@@ -410,7 +444,8 @@ class MutationModel:
         sub_p = 1 - self.indel_p                         # prob of a substitution
         del_p = self.indel_p / (1 + self.ins_del_ratio)       # prob of a deletion
         ins_p = self.indel_p - del_p                     # prob of an insertion
-        m = substitution_matrix
+        self.sub_mat = substitution_matrix
+        m = self.sub_mat
         a, c, g, t = m[0], m[1], m[2], m[3]            # per nucleotide probs
         self.mutation_matrix = [
             (['C', 'G', 'T', 'I', 'D'],                # for ref = A
@@ -494,6 +529,13 @@ class MutationModel:
                     deletion = chrom_sequence[variant_position:len(chrom_sequence)]
                 # Return deletion and ref
                 return deletion, ref
+    # Function to print output to log
+    def __str__(self):
+        return '''Mutation options:
+indel probability : {}
+insertion/deletion ratio : {}'''.format(
+            self.indel_p,
+            self.ins_del_ratio)
 
 #
 # Function to merge msprime VCFs into master VCF
@@ -1381,27 +1423,9 @@ def simulate(genome_dict,
 
     if log_file is not None:
     # Print library parameters
-        print('''\nGenerating RAD library with the following paramters:
-    Library type             = {}
-    Restriction Enzyme       = {} ({})
-    Insert size mean         = {} bp
-    Insert size std. dev.    = {} bp
-    Read length              = {} bp
-    Sequencing Coverage      = {} X'''.format(
-            library_opts.type,
-            library_opts.renz_1.name,
-            library_opts.renz_1.cut_pattern,
-            library_opts.ins_mu,
-            library_opts.ins_sig,
-            library_opts.rlen,
-            library_opts.cov), file=log_file)
-
+        print('\n{}'.format(library_opts), file=log_file)
         # Print Mutation Options
-        print('''\nMutation options:
-    Indel probability        = {}
-    Insertion/Deletion ratio = {}'''.format(
-            mutation_opts.indel_p,
-            mutation_opts.ins_del_ratio), file=log_file)
+        print('\n{}'.format(mutation_opts), file=log_file)
 
         # Print PCR options
         if pcr_opts.pcr_cyc == 0:
