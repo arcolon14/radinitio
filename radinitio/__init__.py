@@ -263,12 +263,12 @@ class LibraryOptions:
     def __str__(self):
         if self.type == 'sdrad':
             return '''RAD Library Options:
-library type : {}
-restriction enzyme : {} ({})
-insert size mean : {} bp
-insert size std dev : {} bp
-read length : {} bp
-sequencing coverage : {} X'''.format(self.type,
+    library type : {}
+    restriction enzyme : {} ({})
+    insert size mean : {} bp
+    insert size std dev : {} bp
+    read length : {} bp
+    sequencing coverage : {} X'''.format(self.type,
             self.renz_1.name,
             self.renz_1.cut_pattern,
             self.ins_mu,
@@ -277,13 +277,13 @@ sequencing coverage : {} X'''.format(self.type,
             self.cov)
         elif self.type == 'ddrad':
             return '''RAD Library Options:
-library type : {}
-restriction enzyme 1 : {} ({})
-restriction enzyme 1 : {} ({})
-insert size max : {} bp
-insert size min : {} bp
-read length : {} bp
-sequencing coverage : {} X'''.format(self.type,
+    library type : {}
+    restriction enzyme 1 : {} ({})
+    restriction enzyme 1 : {} ({})
+    insert size max : {} bp
+    insert size min : {} bp
+    read length : {} bp
+    sequencing coverage : {} X'''.format(self.type,
             self.renz_1.name,
             self.renz_1.cut_pattern,
             self.renz_2.name,
@@ -312,6 +312,8 @@ class ReferenceLocus:
 # Function to find RAD loci in a chromosome sequence.
 # Returns a list containing all the cutsite positions for a given sequence
 def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=None):
+    # Check variables and classes
+    assert isinstance(library_opts, LibraryOptions)
     enz = library_opts.renz_1
     raw_cuts = [ match.start() for match in re.finditer(enz.cutsite, chrom_sequence) ]
     # Filter cutsites
@@ -356,6 +358,7 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
 def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions()):
     # Check for class types and directories.
     assert type(genome_dict) == dict
+    assert isinstance(library_opts, LibraryOptions)
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
@@ -532,8 +535,8 @@ class MutationModel:
     # Function to print output to log
     def __str__(self):
         return '''Mutation options:
-indel probability : {}
-insertion/deletion ratio : {}'''.format(
+    indel probability : {}
+    insertion/deletion ratio : {}'''.format(
             self.indel_p,
             self.ins_del_ratio)
 
@@ -544,6 +547,9 @@ def merge_vcf(genome_dict,                       # Genome dictionary
               msp_vcf_dir,                       # Directory containing msprime VCFs
               out_dir,                           # Directory to save master VCF
               mutation_model=MutationModel() ):  # Mutation model class
+    # Check variables and classes
+    assert type(genome_dict) == dict
+    assert isinstance(mutation_opts, MutationModel)
     msp_vcf_dir = msp_vcf_dir.rstrip('/')
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
@@ -651,6 +657,10 @@ class Variant:
 #
 # Function to find and filter the RAD variants based on cutsite information
 def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=LibraryOptions()):
+    # Check variables and classes
+    assert type(loci_dict) == dict
+    assert type(pos_set_dict) == dict
+    assert isinstance(library_opts, LibraryOptions)
     m_vcf_pdir = m_vcf_dir.rstrip('/')
     # create empty rad variant_dictonary
     # rad_variants_dict = { loc1 : [var1, var2, ...] , loc2 : [var1], loc3 : [] }
@@ -711,6 +721,10 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
 #
 # Function to extract alleles
 def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, library_opts=LibraryOptions(), ploidity = 2):
+    # Check variables and classes
+    assert type(loci_dict) == dict
+    assert type(rad_variants_dict) == dict
+    assert isinstance(library_opts, LibraryOptions)
     # Check output directory
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
@@ -773,6 +787,8 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
 #
 # Function to load the alleles of a single sample
 def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions()):
+    # Check variables and classes
+    assert isinstance(library_opts, LibraryOptions)
     # Check input directory
     alleles_dir = alleles_dir.rstrip('/')
     if not os.path.isdir(alleles_dir):
@@ -796,6 +812,9 @@ def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions())
 # the number of loci and coverage
 # TODO: Make compatible with ddRAD
 def avg_num_reads(genome_dict, library_opts=LibraryOptions()):
+    # Check variables and classes
+    assert type(genome_dict) == dict
+    assert isinstance(library_opts, LibraryOptions)
     # raw number of cuts
     cut_n = 0
     # Iterate over genome dict
@@ -818,6 +837,10 @@ def target_reads(n_alleles, coverage):
 
 # sample and process a template molecule from all available alleles
 def sample_a_template(alleles_list, library_opts=LibraryOptions()):
+    # Check variables and classes
+    assert type(alleles_list) == list
+    assert isinstance(library_opts, LibraryOptions)
+    # Pick alleles
     allele = random.choice(alleles_list)
     insert_len = 0
     while not library_opts.rlen <= insert_len <= len(allele[1]):
@@ -900,6 +923,8 @@ def extract_read_cigar(cigar, start, read_len, allele_seq):
 
 # generate new name for a sampled template
 def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOptions()):
+    # Check variables and classes
+    assert isinstance(library_opts, LibraryOptions)
     # produce read name
     fields = allele[0].split(' ')
     # TODO: Process CIGAR
@@ -913,6 +938,9 @@ def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOp
 #
 # Generate new sequence with a PCR mutation
 def introduce_pcr_mutation(seq, insert_len, library_opts=LibraryOptions(), mutation_model=MutationModel()):
+    # Check variables and classes
+    assert isinstance(library_opts, LibraryOptions)
+    assert isinstance(mutation_opts, MutationModel)
     # Define forward and reverse read intervals within the sequence
     read_regions = list(range(0, library_opts.rlen)) + list(range((insert_len - library_opts.rlen), insert_len))
     # Choose a random position in sequence within the read regions
@@ -925,6 +953,8 @@ def introduce_pcr_mutation(seq, insert_len, library_opts=LibraryOptions(), mutat
 # Function to add sequencing errors to a sequence.
 # `err_probs` as defined by LibraryOptions classs
 def seq_error(seq, err_probs, mutation_model=MutationModel()):
+    # Check variables and classes
+    assert isinstance(mutation_opts, MutationModel)
     # Make sure size of errors is the same as the read length
     assert len(err_probs[1]) == len(seq)
     lseq = list(seq)
@@ -938,6 +968,8 @@ def seq_error(seq, err_probs, mutation_model=MutationModel()):
 # function to generate template molecule (sheared allele sequence)
 # Simulate sequencing process for a given read pair
 def sequence_read_pair(allele, insert_len, library_opts=LibraryOptions()):
+    # Check variables and classes
+    assert isinstance(library_opts, LibraryOptions)
     fw_read = seq_error(allele[1][:library_opts.rlen], library_opts.err_probs)
     rv_read = rev_comp(seq_error(allele[1][(insert_len - library_opts.rlen):insert_len], library_opts.err_probs))
     return fw_read, rv_read
@@ -1278,6 +1310,8 @@ class PCRDups:
                  max_iter=100,
                  pol_error=4.4e-7,
                  library_opts=LibraryOptions()):
+        # Check classes
+        assert isinstance(library_opts, LibraryOptions)
         self.pcr_cyc = pcr_c
         if self.pcr_cyc > 0 and n_sequenced_reads == None:
             sys.exit('\tIf performing PCR, a number of target reads is necessary.\n\tCheck `avg_num_reads()` function.')
@@ -1331,10 +1365,34 @@ class PCRDups:
         # Second value is number of mutated molecules in clone
         clone_error = self.seq_clone_errors_vals[seq_clone_index][1]
         return clone_size, clone_error
+    # Print class properties
+    def __str__(self):
+        if self.pcr_cyc == 0:
+            return '''PCR model options:
+    PCR cyles : {}
+    PCR duplicates : {:.2%}'''.format(
+            self.pcr_cyc,
+            self.perc_duplicates)
+        else:
+            return '''PCR model options:
+    PCR cyles : {}
+    PCR model mu : {}
+    PCR model sigma : {}
+    template/teads ratio : {:0.3f}
+    PCR duplicates : {:.2%}'''.format(
+            self.pcr_cyc,
+            self.pcr_mu,
+            self.pcr_sig,
+            self.ratio,
+            self.perc_duplicates)
 
 #
 # Extract reads from a sample
 def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups()):
+    # Check classes
+    assert isinstance(library_opts, LibraryOptions)
+    assert isinstance(mutation_opts, MutationModel)
+    assert isinstance(pcr_opts, PCRDups)
     # Open output files
     reads1_fa = gzip.open('{}/{}.1.fa.gz'.format(out_dir, sample_n), 'wt')
     reads2_fa = gzip.open('{}/{}.2.fa.gz'.format(out_dir, sample_n), 'wt')
@@ -1372,6 +1430,10 @@ def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions
 
 # Sequence library
 def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups()):
+    # Check variables and classes
+    assert isinstance(library_opts, LibraryOptions)
+    assert isinstance(mutation_opts, MutationModel)
+    assert isinstance(pcr_opts, PCRDups)
     # Check output directory
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
@@ -1413,7 +1475,7 @@ def simulate(genome_dict,
              log_file=None,
              threads=1):
 
-    # Check variables
+    # Check variables and classes
     assert type(genome_dict) == dict
     assert type(chrom_len_dict) == dict
     assert type(recomb_dict) == dict
@@ -1426,26 +1488,8 @@ def simulate(genome_dict,
         print('\n{}'.format(library_opts), file=log_file)
         # Print Mutation Options
         print('\n{}'.format(mutation_opts), file=log_file)
-
         # Print PCR options
-        if pcr_opts.pcr_cyc == 0:
-            print('''\nPCR model options:
-    PCR cyles                = {}
-    PCR duplicates           = {:.2%}'''.format(
-            pcr_opts.pcr_cyc,
-            pcr_opts.perc_duplicates), file=log_file)
-        else:
-            print('''\nPCR model options:
-    PCR cyles                = {}
-    PCR model mu             = {}
-    PCR model sigma          = {}
-    Template/Reads ratio     = {}
-    PCR duplicates           = {:.2%}'''.format(
-            pcr_opts.pcr_cyc,
-            pcr_opts.pcr_mu,
-            pcr_opts.pcr_sig,
-            pcr_opts.ratio,
-            pcr_opts.perc_duplicates), file=log_file)
+        print('\n{}'.format(pcr_opts), file=log_file)
 
         # Print msprime options
         pop_conf = msprime_simulate_args['population_configurations']

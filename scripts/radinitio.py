@@ -34,6 +34,8 @@ print('\n{}'.format(library_opts))
 muts_opts = ri.MutationModel()
 print('\n{}'.format(muts_opts))
 
+pcr_opts = ri.PCRDups(pcr_c=4, n_sequenced_reads=5e4)
+print('\n{}'.format(pcr_opts))
 exit()
 
 #
