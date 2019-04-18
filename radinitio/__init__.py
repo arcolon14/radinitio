@@ -400,29 +400,31 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
             # ...into the loci dictionary
             l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
             seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
-            this_locus = ReferenceLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq)
-            chrom_loci[l_id] = this_locus
-            # ...into a fasta file
-            fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                this_locus.id,
-                this_locus.chrom,
-                this_locus.sta + 1,
-                this_locus.end + 1,
-                this_locus.seq ))
+            if 'N' not in seq:
+                this_locus = ReferenceLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq)
+                chrom_loci[l_id] = this_locus
+                # ...into a fasta file
+                fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
+                    this_locus.id,
+                    this_locus.chrom,
+                    this_locus.sta + 1,
+                    this_locus.end + 1,
+                    this_locus.seq ))
 
             # Write information for the forward locus...
             # ...into the loci dictionary
             l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
             seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
-            this_locus = ReferenceLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq)
-            chrom_loci[l_id] = this_locus
-            # ...into a fasta file
-            fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                this_locus.id,
-                this_locus.chrom,
-                this_locus.sta + 1,
-                this_locus.end + 1,
-                this_locus.seq ))
+            if 'N' not in seq:
+                this_locus = ReferenceLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq)
+                chrom_loci[l_id] = this_locus
+                # ...into a fasta file
+                fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
+                    this_locus.id,
+                    this_locus.chrom,
+                    this_locus.sta + 1,
+                    this_locus.end + 1,
+                    this_locus.seq ))
             loc_num += 1
         loci_dict[chrom] = chrom_loci
     return loci_dict
@@ -546,7 +548,7 @@ class MutationModel:
 def merge_vcf(genome_dict,                       # Genome dictionary
               msp_vcf_dir,                       # Directory containing msprime VCFs
               out_dir,                           # Directory to save master VCF
-              mutation_model=MutationModel() ):  # Mutation model class
+              mutation_opts=MutationModel() ):  # Mutation model class
     # Check variables and classes
     assert type(genome_dict) == dict
     assert isinstance(mutation_opts, MutationModel)
@@ -599,7 +601,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
             if pos <= prev_pos:
                 continue
             # determine the new sequences of the reference and alternative alleles
-            fields[3], fields[4] = mutation_model.mutate(pos, seq)
+            fields[3], fields[4] = mutation_opts.mutate(pos, seq)
             # If we are dealing with an indel, increase the prev_pos value.
             if len(fields[3]) > 1 or len(fields[4]) > 1:
                 prev_pos = pos + len(fields[3])
@@ -719,6 +721,33 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
     return rad_variants_dict
 
 #
+# Function to create allele from template sequence
+def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i):
+    # Convert reference sequence into list for indexing
+    seq_list = list(ref_locus_sequence)
+    # Create base CIGAR
+    cigar = '1000M'
+    # Iterate over the variants
+    for variant in locus_variants:
+        # TODO: set the CIGARs
+        # Check the genotype
+        if variant.get_genotype(sample_i, allele_i) == 1:
+            # For substitutions
+            if variant.type == 'substitution':
+                seq_list[variant.pos] = variant.alt
+            # For insertions
+            elif variant.type == 'insertion':
+                seq_list[variant.pos] = variant.alt
+            # For deletions
+            elif variant.type == 'deletion':
+                for bp in range(len(variant.ref) - 1):
+                    # in deletions, you delete the nucleotides AFTER the variant position
+                    del_i = variant.pos + bp + 1
+                    seq_list[del_i] = ''
+    # Return sequence list containing the new variants and allele CIGAR
+    return seq_list, cigar
+
+#
 # Function to extract alleles
 def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, library_opts=LibraryOptions(), ploidity = 2):
     # Check variables and classes
@@ -739,50 +768,34 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     enz = library_opts.renz_1
     # Iterate over the samples
     # TODO: split this into smaller function for parallelization
-    for s_i, sample in enumerate(samples):
+    for sam_i, sample in enumerate(samples):
         # create an output file for the sample
-        al_fasta = gzip.open('{}/{}.{}_alleles.fa.gz'.format(out_dir, sample, enz.name), 'wt')
+        al_fasta = gzip.open('{}/{}.alleles.fa.gz'.format(out_dir, sample), 'wt')
         # iterate over the loci dictionary
         for chrom in sorted(loci_dict.keys()):
             for loc_id in sorted(loci_dict[chrom].keys()):
                 # Set sequence and variant info for the current locus
                 curr_locus = loci_dict[chrom][loc_id]
-                curr_vars = rad_variants_dict.get(curr_locus.id, []) # In case there are loci with no variants
+                locus_vars = rad_variants_dict.get(curr_locus.id, []) # In case there are loci with no variants
                 # Iterate over the number of alleles
                 for allele in range(ploidity):
                     # Check if cutsite needs to be discarded
                     discard = False
-                    # Create copy of the locus
-                    seq_copy = list(curr_locus.seq)
-                    # Iterate over the variants
-                    for var in curr_vars:
-                        # TODO: set the CIGARs
-                        # print(var.loc, var.pos, var.ref, var.alt, var.type, var.geno)
-                        # Check genotype
-                        if var.get_genotype(s_i, allele) == 1:
-                            # For substitutions
-                            if var.type == 'substitution':
-                                seq_copy[var.pos] = var.alt
-                            # For insertions
-                            elif var.type == 'insertion':
-                                seq_copy[var.pos] = var.alt
-                            # For deletions
-                            elif var.type == 'deletion':
-                                for bp in range(len(var.ref) - 1):
-                                    # in deletions, you delete the nucleotides AFTER the variant position
-                                    d_i = var.pos + bp + 1
-                                    seq_copy[d_i] = ''
-                    allele_seq = ''.join(seq_copy)
+                    # Generate allele sequence
+                    allele_list, allele_cig = create_allele(curr_locus.seq, locus_vars, allele, sam_i)
                     # Check cutsite
-                    if allele_seq[:len(enz.remainder)] != enz.remainder:
+                    cut_1 = ''.join(allele_list[:len(enz.remainder)])
+                    if cut_1 != enz.remainder:
                         discard = True
                     # Remove if needed
                     if discard == True:
                         continue
                     # Save sequences into output file
-                    # TODO: print cigar
-                    cig = '1000M'
-                    al_fasta.write('>{}:{}:a{:d} cig={}\n{}\n'.format(curr_locus.id, sample,  allele+1, cig, allele_seq))
+                    al_fasta.write('>{}:{}:a{:d} cig={}\n{}\n'.format(curr_locus.id,
+                                                                      sample,
+                                                                      allele+1,
+                                                                      allele_cig,
+                                                                      ''.join(allele_list)))
 
 #
 # Function to load the alleles of a single sample
@@ -794,12 +807,12 @@ def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions())
     if not os.path.isdir(alleles_dir):
         sys.exit('oops')
     # Set library parameters
-    enz = library_opts.renz_1
+    #enz = library_opts.renz_1
     # Create allele list
     alleles_list = []
     header = None
     # Open file and read
-    alleles_fa = '{}/{}.{}_alleles.fa.gz'.format(alleles_dir, sample_name, enz.name)
+    alleles_fa = '{}/{}.alleles.fa.gz'.format(alleles_dir, sample_name)
     for line in gzip.open(alleles_fa, 'rt'):
         if line[0] == '>':
             header = line[1:-1]
@@ -952,7 +965,7 @@ def introduce_pcr_mutation(seq, insert_len, library_opts=LibraryOptions(), mutat
 #
 # Function to add sequencing errors to a sequence.
 # `err_probs` as defined by LibraryOptions classs
-def seq_error(seq, err_probs, mutation_model=MutationModel()):
+def seq_error(seq, err_probs, mutation_opts=MutationModel()):
     # Check variables and classes
     assert isinstance(mutation_opts, MutationModel)
     # Make sure size of errors is the same as the read length
@@ -962,7 +975,7 @@ def seq_error(seq, err_probs, mutation_model=MutationModel()):
     rdm = np.random.randint(err_probs[0], size=len(seq))
     for i in range(len(seq)):
         if rdm[i] < err_probs[1][i]:
-            lseq[i] = mutation_model.random_mutation(lseq[i])
+            lseq[i] = mutation_opts.random_mutation(lseq[i])
     return ''.join(lseq)
 
 # function to generate template molecule (sheared allele sequence)
