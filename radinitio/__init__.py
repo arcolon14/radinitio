@@ -118,6 +118,22 @@ def msprime_sim(length, recombination_rate, mutation_rate, population_configurat
         migration_matrix=migration_matrix)
     return simulation
 
+# Print msprime parameters
+def print_msp_params(msprime_simulate_args, log_file):
+    # Print msprime options
+    pop_conf = msprime_simulate_args['population_configurations']
+    print('''\nmsprime demographic model options:
+    Mutation rate : {}
+    Number of populations : {}'''.format(msprime_simulate_args['mutation_rate'], len(pop_conf)), file=log_file)
+    for i in range(len(pop_conf)):
+        print('    Pop {} Ne : {}'.format(i+1, pop_conf[i].initial_size), file=log_file)
+        print('    Pop {} sample size : {}'.format(i+1, pop_conf[i].sample_size//2), file=log_file)
+    if len(pop_conf) > 1:
+        print('    Migration matrix :',  file=log_file)
+        mig_mat = msprime_simulate_args['migration_matrix']
+        for row in mig_mat:
+            print('        ', row,  file=log_file)
+
 #
 # Function to do msprime simulations for all chromosomes
 def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_simulate_args, popmap_file, ploidity=2, log=None):
@@ -1503,20 +1519,8 @@ def simulate(genome_dict,
         print('\n{}'.format(mutation_opts), file=log_file)
         # Print PCR options
         print('\n{}'.format(pcr_opts), file=log_file)
-
-        # Print msprime options
-        pop_conf = msprime_simulate_args['population_configurations']
-        print('''\nmsprime model options:
-    Mutation rate            = {}
-    Number of populations    = {}'''.format(msprime_simulate_args['mutation_rate'], len(pop_conf)), file=log_file)
-        for i in range(len(pop_conf)):
-            print('    Pop {} Ne                 = {}'.format(i+1, pop_conf[i].initial_size), file=log_file)
-            print('    Pop {} sample size        = {}'.format(i+1, pop_conf[i].sample_size//2), file=log_file)
-        if len(pop_conf) > 1:
-            print('    Migration matrix         =',  file=log_file)
-            mig_mat = msprime_simulate_args['migration_matrix']
-            for row in mig_mat:
-                print('       ', row,  file=log_file)
+        # Print msprime arguments
+        print_msp_params(msprime_simulate_args, log_file)
 
     # Run msprime; generate variants and popmap
     sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file, log=log_file)
