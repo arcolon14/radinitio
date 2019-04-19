@@ -28,16 +28,6 @@ import radinitio as ri
 
 program_name = os.path.basename(__file__)
 
-# library_opts = ri.LibraryOptions(library_type='ddRAD', renz_1='pstI', renz_2='taqI')
-# print('\n{}'.format(library_opts))
-
-# muts_opts = ri.MutationModel()
-# print('\n{}'.format(muts_opts))
-
-# pcr_opts = ri.PCRDups(pcr_c=4, n_sequenced_reads=5e4)
-# print('\n{}'.format(pcr_opts))
-# exit()
-
 #
 # set command line variables:
 p = argparse.ArgumentParser()

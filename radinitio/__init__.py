@@ -241,18 +241,20 @@ class LibraryOptions:
                  insert_sigma=35,
                  insert_min=250,
                  insert_max=500,
-                 min_distance=500,
                  coverage=20,
                  read_len=150,
                  barcode_len=6,
                  barcode2_len=0,
                  ierr=0.001,
-                 ferr=0.01):
+                 ferr=0.01,
+                 min_distance=500,
+                 base_locus_length=1000):
         # Check inputs
         assert library_type.lower() in ['sdrad', 'ddrad']
         assert insert_mu < 1000
         assert insert_mu > read_len
         assert insert_min < insert_max
+        assert insert_min > read_len
         # General library options
         self.type = library_type.lower()            # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)     # name of first restriction enzyme
@@ -260,6 +262,7 @@ class LibraryOptions:
         self.cov = coverage                         # per-locus sequencing coverage
         self.rlen = read_len                        # read length in bp
         self.bar_len = barcode_len                  # length of the sample barcode in forward read
+        self.base_len = base_locus_length           # base length of a locus
         # sdRAD options
         self.ins_mu = insert_mu                     # insert size mean
         self.ins_sig = insert_sigma                 # insert size standard deviation
@@ -315,18 +318,23 @@ class LibraryOptions:
 #
 # Reference Locus Class
 class ReferenceLocus:
-    def __init__(self, id, chromosome, cutsite_bp, start_bp, end_bp, sequence):
-        self.id = id
+    def __init__(self, locus_id, chromosome, cutsite_bp, start_bp, end_bp, sequence, loc_type='sdrad', second_cut_list=[]):
+        assert type(second_cut_list) == list
+        self.id = locus_id
         self.chrom = chromosome
         self.cut = cutsite_bp
         self.sta = start_bp
         self.end = end_bp
         self.seq = sequence
+        self.type = loc_type
         self.dir = None
-        if id[-1] == 'p':
+        if locus_id[-1] == 'p':
             self.dir = 'positive'
-        elif id[-1] == 'n':
+        elif locus_id[-1] == 'n':
             self.dir = 'negative'
+    # def __str__(self):
+    #     return '{}\t{}\t{}\t{}\t{}'.format(self.id, self.chrom, self.cut, self.sta, self.end)
+
 #
 # Function to find RAD loci in a chromosome sequence.
 # Returns a list containing all the cutsite positions for a given sequence
@@ -342,13 +350,13 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
         cutsite_first = cut
         cutsite_last  = cutsite_first + len(enz.cutsite) - 1
         forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
-        forward_last  = forward_first + 1000 - 1
+        forward_last  = forward_first + library_opts.base_len - 1
         reverse_last  = cutsite_first + len(enz.remainder) - 1
-        reverse_first = reverse_last - 1000 + 1
+        reverse_first = reverse_last - library_opts.base_len + 1
         min_distance  = library_opts.min_dist
         status = None
         # Check if the cutsite is good.
-        if reverse_last + 1 <= 1000 or forward_last + 1 >= len(chrom_sequence):
+        if reverse_last + 1 <= library_opts.base_len or forward_last + 1 >= len(chrom_sequence):
             # too close to chromosome end
             status = 'rm_chrom_end'
         elif i > 0 and cutsite_first - raw_cuts[i-1] < min_distance - enz.olap_len():
@@ -368,6 +376,25 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
                 cutsite_last,
                 status))
     return kept_cutsites
+
+#
+# Function to do second digest of the base locus
+def double_digest(sequence, enzyme, min_size, max_size):
+    # Check inputs
+    assert isinstance(enzyme, RestrictionEnzyme)
+    assert max_size > min_size
+    # Find all cutsites in base sequence
+    raw_cuts = [ match.start() for match in re.finditer(enzyme.cutsite, sequence) ]
+    # filter cutsites
+    kept_cutsites = []
+    for cut in raw_cuts:
+        if cut >= min_size and cut <= max_size:
+            kept_cutsites.append(cut)
+    # Return None if no cutsites are kept
+    if len(kept_cutsites) == 0:
+        return None
+    else:
+        return kept_cutsites
 
 #
 # Extract reference RAD loci from reference genome
@@ -398,7 +425,6 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     # Determine total number of kept cutsites
     total_cuts = sum([ len(cuts_dict[chrom]) for chrom in genome_dict.keys() ])
     # Create dictionary of all reference RAD loci
-    # TODO: have this be a reference loci class
     loci_dict = dict()
     # Each locus is a ReferenceLocus() class object
     # loci_dict = { chrom1 : { loc1 : RefLoc1, loc2 : RefLoc2 },
@@ -408,45 +434,90 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
         chrom_loci = dict()   # Loci in this chromosome.
         # Loop through cutsites and process
         for i, cut in enumerate(cuts_dict[chrom]):
-            # Define locus boundary variables
-            cutsite_first = cut
-            cutsite_last  = cutsite_first + len(enz.cutsite) - 1
-            forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
-            forward_last  = forward_first + 1000 - 1
-            reverse_last  = cutsite_first + len(enz.remainder) - 1
-            reverse_first = reverse_last - 1000 + 1
-            # Write information for the reverse locus...
-            # ...into the loci dictionary
-            l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
-            seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
-            if 'N' not in seq:
-                this_locus = ReferenceLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq)
-                chrom_loci[l_id] = this_locus
-                # ...into a fasta file
-                fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                    this_locus.id,
-                    this_locus.chrom,
-                    this_locus.sta + 1,
-                    this_locus.end + 1,
-                    this_locus.seq ))
+            # Process sdRAD loci
+            if library_opts.type == 'sdrad':
+                # Define locus boundary variables
+                cutsite_first = cut
+                cutsite_last  = cutsite_first + len(enz.cutsite) - 1
+                forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
+                forward_last  = forward_first + library_opts.base_len - 1
+                reverse_last  = cutsite_first + len(enz.remainder) - 1
+                reverse_first = reverse_last - library_opts.base_len + 1
+                # Write information for the reverse locus...
+                # ...into the loci dictionary
+                l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
+                seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
+                if 'N' not in seq:
+                    this_locus = ReferenceLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq)
+                    chrom_loci[l_id] = this_locus
+                    # ...into a fasta file
+                    fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
+                        this_locus.id,
+                        this_locus.chrom,
+                        this_locus.sta + 1,
+                        this_locus.end + 1,
+                        this_locus.seq ))
 
-            # Write information for the forward locus...
-            # ...into the loci dictionary
-            l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
-            seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
-            if 'N' not in seq:
-                this_locus = ReferenceLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq)
-                chrom_loci[l_id] = this_locus
-                # ...into a fasta file
-                fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                    this_locus.id,
-                    this_locus.chrom,
-                    this_locus.sta + 1,
-                    this_locus.end + 1,
-                    this_locus.seq ))
+                # Write information for the forward locus...
+                # ...into the loci dictionary
+                l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
+                seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
+                if 'N' not in seq:
+                    this_locus = ReferenceLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq)
+                    chrom_loci[l_id] = this_locus
+                    # ...into a fasta file
+                    fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
+                        this_locus.id,
+                        this_locus.chrom,
+                        this_locus.sta + 1,
+                        this_locus.end + 1,
+                        this_locus.seq ))
+
+            # Process ddRAD loci
+            elif library_opts.type == 'ddrad':
+                # Define ddRAD library parameters
+                enz_2 = library_opts.renz_2
+                min_bp = library_opts.ins_min
+                max_bp = library_opts.ins_max
+
+                # Define base locus boundary variables
+                cutsite_first = cut
+                cutsite_last  = cutsite_first + len(enz.cutsite) - 1
+                forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
+                forward_last  = forward_first + library_opts.base_len - 1
+                reverse_last  = cutsite_first + len(enz.remainder) - 1
+                reverse_first = reverse_last - library_opts.base_len + 1
+
+                # Check cutsites in reverse locus...
+                seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
+                if 'N' not in seq:
+                    # check for second cutsite(s)
+                    dd_cuts = double_digest(seq, enz_2, min_bp, max_bp)
+                    if dd_cuts is None:
+                        continue
+                    else:
+                        # largest cut as max length for the locus
+                        reverse_first = reverse_last - max(dd_cuts) + 1
+                        seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
+                        # Add to locus dictionary
+                        this_locus = ReferenceLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
+                        chrom_loci[l_id] = this_locus
+                        # Write in fasta file
+                        fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
+                            this_locus.id,
+                            this_locus.chrom,
+                            this_locus.sta + 1,
+                            this_locus.end + 1,
+                            this_locus.seq ))
+
+                # TODO: copy for forward loci
+
+
+
             loc_num += 1
         loci_dict[chrom] = chrom_loci
     return loci_dict
+
 
 # Default substitution matrix. Equal probabilities for all substitutions.
 #                            A    C    G    T
@@ -460,25 +531,25 @@ class MutationModel:
     def __init__(
             self,
             substitution_matrix = def_substitution_matrix,
-            indel_prob = 0.01,                         # 1% indels
-            ins_del_ratio = 1.0,                       # 1:1 insertions and deletions
+            indel_prob = 0.01,                             # 1% indels
+            ins_del_ratio = 1.0,                           # 1:1 insertions and deletions
             indel_model = lambda: np.random.poisson(lam=1) ):
         self.indel_p = indel_prob
         self.ins_del_ratio = ins_del_ratio
-        sub_p = 1 - self.indel_p                         # prob of a substitution
-        del_p = self.indel_p / (1 + self.ins_del_ratio)       # prob of a deletion
-        ins_p = self.indel_p - del_p                     # prob of an insertion
+        sub_p = 1 - self.indel_p                           # prob of a substitution
+        del_p = self.indel_p / (1 + self.ins_del_ratio)    # prob of a deletion
+        ins_p = self.indel_p - del_p                       # prob of an insertion
         self.sub_mat = substitution_matrix
         m = self.sub_mat
-        a, c, g, t = m[0], m[1], m[2], m[3]            # per nucleotide probs
+        a, c, g, t = m[0], m[1], m[2], m[3]                # per nucleotide probs
         self.mutation_matrix = [
-            (['C', 'G', 'T', 'I', 'D'],                # for ref = A
+            (['C', 'G', 'T', 'I', 'D'],                    # for ref = A
                 [a[1]*sub_p, a[2]*sub_p, a[3]*sub_p, ins_p, del_p]),
-            (['A', 'G', 'T', 'I', 'D'],                # for ref = C
+            (['A', 'G', 'T', 'I', 'D'],                    # for ref = C
                 [c[0]*sub_p, c[2]*sub_p, c[3]*sub_p, ins_p, del_p]),
-            (['A', 'C', 'T', 'I', 'D'],                # for ref = G
+            (['A', 'C', 'T', 'I', 'D'],                    # for ref = G
                 [g[0]*sub_p, g[1]*sub_p, g[3]*sub_p, ins_p, del_p]),
-            (['A', 'C', 'G', 'I', 'D'],                # for ref = T
+            (['A', 'C', 'G', 'I', 'D'],                    # for ref = T
                 [t[0]*sub_p, t[1]*sub_p, t[2]*sub_p, ins_p, del_p]) ]
         self.indel_s = indel_model
     # Function to generate random mutations, like in PCR or sequencing error
@@ -1531,6 +1602,9 @@ def simulate(genome_dict,
     merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
     # Extract reference RAD loci and generate loci dictionary
     ref_loci_dict = extract_reference_rad_loci(genome_dict, ref_loci_dir, library_opts)
+    for chrom in sorted(genome_dict.keys()):
+        for loc in ref_loci_dict[chrom]:
+            print(ref_loci_dict[chrom][loc], file=log_file)
     # Filter RAD variants
     # 1. Generate loci position set for filtering
     loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
