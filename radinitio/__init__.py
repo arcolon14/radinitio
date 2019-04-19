@@ -245,6 +245,7 @@ class LibraryOptions:
                  coverage=20,
                  read_len=150,
                  barcode_len=6,
+                 barcode2_len=0,
                  ierr=0.001,
                  ferr=0.01):
         # Check inputs
@@ -258,6 +259,7 @@ class LibraryOptions:
         self.min_dist = min_distance                # mininum inter-locus distance
         self.cov = coverage                         # per-locus sequencing coverage
         self.rlen = read_len                        # read length in bp
+        self.bar_len = barcode_len                  # length of the sample barcode in forward read
         # sdRAD options
         self.ins_mu = insert_mu                     # insert size mean
         self.ins_sig = insert_sigma                 # insert size standard deviation
@@ -266,6 +268,7 @@ class LibraryOptions:
         self.renz_2 = RestrictionEnzyme(renz_2)     # name of second restriction enzyme (for ddRAD)
         self.ins_min = insert_min                   # insert size min for ddRAD
         self.ins_max = insert_max                   # insert size max for ddRAD
+        self.bar2_len = barcode2_len                # length of the sample barcode in reverse  read
         # TODO: add proper assert statements for the classes
         # TODO: generate log for the library parameters
         # Sequencing error parameters
@@ -966,7 +969,7 @@ def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOp
 
 #
 # Generate new sequence with a PCR mutation
-def introduce_pcr_mutation(seq, insert_len, library_opts=LibraryOptions(), mutation_model=MutationModel()):
+def introduce_pcr_mutation(seq, insert_len, library_opts=LibraryOptions(), mutation_opts=MutationModel()):
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
@@ -975,7 +978,7 @@ def introduce_pcr_mutation(seq, insert_len, library_opts=LibraryOptions(), mutat
     # Choose a random position in sequence within the read regions
     pos = random.choice(read_regions)
     # Find alternative nucleotide for that position
-    nuc = mutation_model.random_mutation(seq[pos])
+    nuc = mutation_opts.random_mutation(seq[pos])
     return seq[:pos] + nuc + seq[pos+1:]
 
 #
@@ -999,8 +1002,8 @@ def seq_error(seq, err_probs, mutation_opts=MutationModel()):
 def sequence_read_pair(allele, insert_len, library_opts=LibraryOptions()):
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
-    fw_read = seq_error(allele[1][:library_opts.rlen], library_opts.err_probs)
-    rv_read = rev_comp(seq_error(allele[1][(insert_len - library_opts.rlen):insert_len], library_opts.err_probs))
+    fw_read = seq_error(allele[1][:library_opts.rlen], library_opts.err_probs)[:(library_opts.rlen - library_opts.bar_len)]
+    rv_read = rev_comp(seq_error(allele[1][(insert_len - library_opts.rlen):insert_len], library_opts.err_probs)[:(library_opts.rlen - library_opts.bar2_len)])
     return fw_read, rv_read
 
 #
