@@ -491,13 +491,37 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                 # Check cutsites in reverse locus...
                 seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
                 if 'N' not in seq:
+                    l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
                     # check for second cutsite(s)
                     dd_cuts = double_digest(seq, enz_2, min_bp, max_bp)
                     if dd_cuts is None:
                         continue
                     else:
                         # largest cut as max length for the locus
-                        reverse_first = reverse_last - max(dd_cuts) + 1
+                        reverse_first = reverse_last - max(dd_cuts) - ( len(enz_2.cutsite) - len(enz_2.remainder) )
+                        seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
+                        # Add to locus dictionary
+                        this_locus = ReferenceLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
+                        chrom_loci[l_id] = this_locus
+                        # Write in fasta file
+                        fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
+                            this_locus.id,
+                            this_locus.chrom,
+                            this_locus.sta + 1,
+                            this_locus.end + 1,
+                            this_locus.seq ))
+
+                # Check cutsites in reverse locus...
+                seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
+                if 'N' not in seq:
+                    l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
+                    # check for second cutsite(s)
+                    dd_cuts = double_digest(seq, enz_2, min_bp, max_bp)
+                    if dd_cuts is None:
+                        continue
+                    else:
+                        # largest cut as max length for the locus
+                        forward_last = forward_first + max(dd_cuts) + ( len(enz_2.cutsite) - len(enz_2.remainder) ) + 1
                         seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
                         # Add to locus dictionary
                         this_locus = ReferenceLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
@@ -509,10 +533,6 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                             this_locus.sta + 1,
                             this_locus.end + 1,
                             this_locus.seq ))
-
-                # TODO: copy for forward loci
-
-
 
             loc_num += 1
         loci_dict[chrom] = chrom_loci

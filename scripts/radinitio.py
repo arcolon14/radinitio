@@ -31,14 +31,15 @@ program_name = os.path.basename(__file__)
 #
 # set command line variables:
 p = argparse.ArgumentParser()
-p.add_argument('-g', '--genome',     dest='geno',                              help='Path to reference genome (fasta file)')
-p.add_argument('-l', '--chrom-list', dest='clist',                             help='File containing a subsample of chromosomes to simulate')
-p.add_argument('-o', '--output',     dest='outd',                              help='Path to an output directory where all files will be written')
-p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=2,      help='Number of populations in the island model')
-p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10,     help='Number of samples sampled from each population')
-p.add_argument('-e', '--enz',        dest='renz',              default='SbfI', help='Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)')
-p.add_argument('-c', '--pcr-c',      dest='pcrc',    type=int, default=0,      help='Number of PCR cycles')
-p.add_argument('-t', '--threads',    dest='threads', type=int, default=1,      help='Number of threads')
+p.add_argument('-g', '--genome',     dest='geno',                               help='Path to reference genome (fasta file)')
+p.add_argument('-l', '--chrom-list', dest='clist',                              help='File containing a subsample of chromosomes to simulate')
+p.add_argument('-o', '--output',     dest='outd',                               help='Path to an output directory where all files will be written')
+p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=2,       help='Number of populations in the island model')
+p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10,      help='Number of samples sampled from each population')
+p.add_argument('-b', '--lib-type',   dest='ltype',             default='sdRAD', help='Type of RAD library (sdRAD or ddRAD)')
+p.add_argument('-e', '--enz',        dest='renz',              default='SbfI',  help='Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)')
+p.add_argument('-c', '--pcr-c',      dest='pcrc',    type=int, default=0,       help='Number of PCR cycles')
+p.add_argument('-t', '--threads',    dest='threads', type=int, default=1,       help='Number of threads')
 
 args = p.parse_args()
 
@@ -56,6 +57,7 @@ Demographic model (simple island model)
     -s, --num-sam:    Number of samples sampled from each population       (default = 10)
 
 Library preparation/sequencing:
+    -b, --lib-type:   Library type (sdRAD or ddRAD)
     -e, --enz:        Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)  (default = 'SbfI')
     -c, --pcr-c:      Number of PCR cycles
 
@@ -129,7 +131,7 @@ else:
 # Set mutation options
 muts_opts = ri.MutationModel(indel_prob = 0.05)
 # set library options
-library_opts = ri.LibraryOptions(renz_1=args.renz)
+library_opts = ri.LibraryOptions(library_type=args.ltype, renz_1=args.renz)
 # pcr opts
 #   Estimate the number of loci for PCR model
 n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts)
