@@ -38,6 +38,7 @@ p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=2,       
 p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10,      help='Number of samples sampled from each population')
 p.add_argument('-b', '--lib-type',   dest='ltype',             default='sdRAD', help='Type of RAD library (sdRAD or ddRAD)')
 p.add_argument('-e', '--enz',        dest='renz',              default='SbfI',  help='Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)')
+p.add_argument('-d', '--dd-enz',     dest='ddenz',             default='MspI',  help='Second restriction enzyme for double digest (SbfI, PstI, EcoRI, BamHI, etc.)')
 p.add_argument('-c', '--pcr-c',      dest='pcrc',    type=int, default=0,       help='Number of PCR cycles')
 p.add_argument('-t', '--threads',    dest='threads', type=int, default=1,       help='Number of threads')
 
@@ -45,7 +46,7 @@ args = p.parse_args()
 
 # Overwrite the help/usage behavior.
 p.format_usage = lambda : '''\
-{prog} --genome path --chrom-list path --outdir dir --num-pop int --num-sam int --enz str --threads int
+{prog} --genome path --chrom-list path --outdir dir --num-pop int --num-sam int --lib-type str --enz str --threads int
 
 Input/Output files:
     -g, --genome:     Path to reference genome (fasta file)
@@ -57,8 +58,9 @@ Demographic model (simple island model)
     -s, --num-sam:    Number of samples sampled from each population       (default = 10)
 
 Library preparation/sequencing:
-    -b, --lib-type:   Library type (sdRAD or ddRAD)
+    -b, --lib-type:   Library type (sdRAD or ddRAD)  (default = 'sdRAD')
     -e, --enz:        Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)  (default = 'SbfI')
+    -d, --dd-enz      Second restriction enzyme for double digest (SbfI, PstI, EcoRI, BamHI, etc.)
     -c, --pcr-c:      Number of PCR cycles
 
 Other:
@@ -131,7 +133,7 @@ else:
 # Set mutation options
 muts_opts = ri.MutationModel(indel_prob = 0.05)
 # set library options
-library_opts = ri.LibraryOptions(library_type=args.ltype, renz_1=args.renz)
+library_opts = ri.LibraryOptions(library_type=args.ltype, renz_1=args.renz, renz_2=args.ddenz)
 # pcr opts
 #   Estimate the number of loci for PCR model
 n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts)
@@ -165,6 +167,6 @@ ri.simulate(genome_dict=genome_dict,
             library_opts=library_opts,
             mutation_opts=muts_opts,
             pcr_opts=pcr_opts,
-            log_file=log_file,
-            threads=args.threads)
+            log_file=log_file)
+            # threads=args.threads)
 

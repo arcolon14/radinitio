@@ -332,8 +332,8 @@ class ReferenceLocus:
             self.dir = 'positive'
         elif locus_id[-1] == 'n':
             self.dir = 'negative'
-    # def __str__(self):
-    #     return '{}\t{}\t{}\t{}\t{}'.format(self.id, self.chrom, self.cut, self.sta, self.end)
+    def __str__(self):
+        return '{}\t{}\t{}\t{}\t{}'.format(self.id, self.chrom, self.cut, self.sta, self.end)
 
 #
 # Function to find RAD loci in a chromosome sequence.
@@ -412,12 +412,12 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
         sys.exit('oops')
     # Open output FASTA and stats file.
     enz = library_opts.renz_1
-    fa_f = gzip.open('{}/reference_rad_loci_{}.fa.gz'.format(out_dir, enz.name), 'wt')
-    stats_log = gzip.open('{}/reference_rad_loci_{}.stats.gz'.format(out_dir, enz.name), 'wt')
+    fa_f = gzip.open('{}/reference_rad_loci.fa.gz'.format(out_dir), 'wt')
+    stats_log = gzip.open('{}/reference_rad_loci.stats.gz'.format(out_dir), 'wt')
     stats_log.write('#chrom_id\tcut_pos_start\tcut_pos_end\tcutsite_status\n')
     # Loci ID information
     cuts_dict = dict()
-    loc_num = 0
+    loc_num = -1
     # Loop throught chromosomes
     for chrom in sorted(genome_dict.keys()):
         # Find cutsites in that chromosome.
@@ -434,6 +434,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
         chrom_loci = dict()   # Loci in this chromosome.
         # Loop through cutsites and process
         for i, cut in enumerate(cuts_dict[chrom]):
+            loc_num += 1
             # Process sdRAD loci
             if library_opts.type == 'sdrad':
                 # Define locus boundary variables
@@ -498,7 +499,8 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                         continue
                     else:
                         # largest cut as max length for the locus
-                        reverse_first = reverse_last - max(dd_cuts) - ( len(enz_2.cutsite) - len(enz_2.remainder) )
+                        # reverse_first = reverse_last - max(dd_cuts) - ( len(enz_2.cutsite) - len(enz_2.remainder) ) + 1
+                        reverse_first = reverse_last - max(dd_cuts) - len(enz_2.cutsite) + 1
                         seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
                         # Add to locus dictionary
                         this_locus = ReferenceLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
@@ -511,7 +513,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                             this_locus.end + 1,
                             this_locus.seq ))
 
-                # Check cutsites in reverse locus...
+                # Check cutsites in forward locus...
                 seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
                 if 'N' not in seq:
                     l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
@@ -521,8 +523,9 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                         continue
                     else:
                         # largest cut as max length for the locus
-                        forward_last = forward_first + max(dd_cuts) + ( len(enz_2.cutsite) - len(enz_2.remainder) ) + 1
-                        seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
+                        forward_last = forward_first + max(dd_cuts) + ( len(enz_2.cutsite) - len(enz_2.remainder) ) - 1
+                        forward_last = forward_first + max(dd_cuts) + len(enz_2.cutsite) - 1
+                        seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
                         # Add to locus dictionary
                         this_locus = ReferenceLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
                         chrom_loci[l_id] = this_locus
@@ -534,7 +537,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                             this_locus.end + 1,
                             this_locus.seq ))
 
-            loc_num += 1
+            # loc_num += 1
         loci_dict[chrom] = chrom_loci
     return loci_dict
 
