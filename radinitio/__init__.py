@@ -235,8 +235,8 @@ class RestrictionEnzyme:
 class LibraryOptions:
     def __init__(self,
                  library_type='sdRAD',
-                 renz_1='sbfI',
-                 renz_2='mspI',
+                 renz_1='SbfI',
+                 renz_2='MspI',
                  insert_mu=350,
                  insert_sigma=35,
                  insert_min=250,
@@ -301,7 +301,7 @@ class LibraryOptions:
             return '''RAD Library Options:
     library type : {}
     restriction enzyme 1 : {} ({})
-    restriction enzyme 1 : {} ({})
+    restriction enzyme 2 : {} ({})
     insert size max : {} bp
     insert size min : {} bp
     read length : {} bp
@@ -749,7 +749,7 @@ def create_rad_pos_set_dict(loci_dict):
 # Set the Variant class and related variables
 # Structure: (locus_id, bp, A, T, 1101100010)
 class Variant:
-    def __init__(self, locus_id, position_bp, ref_allele, alt_allele, genotypes):
+    def __init__(self, locus_id, position_bp, ref_allele, alt_allele, genotypes, cut_var=False):
         self.loc = locus_id
         self.pos  = position_bp
         self.ref  = ref_allele
@@ -763,12 +763,16 @@ class Variant:
             self.type = 'deletion'
         elif len(self.alt) > 1:
             self.type = 'insertion'
+        # Check if variant cutsite; True or False
+        self.cut_variant = cut_var
     # Function to extract specific genotype from 'geno' string
     def get_genotype(self, sample_i, allele_n):
         assert allele_n in [0, 1]
         genotype = int(self.geno[ (sample_i * 2) + allele_n ])
         assert genotype in [0, 1]
         return genotype
+    def __str__(self):
+        return '{}\t{}\t{}\t{}\t{}'.format(self.loc, self.pos, self.ref, self.alt, self.geno)
 #
 # Function to find and filter the RAD variants based on cutsite information
 def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=LibraryOptions()):
@@ -966,11 +970,27 @@ def sample_a_template(alleles_list, library_opts=LibraryOptions()):
     # Check variables and classes
     assert type(alleles_list) == list
     assert isinstance(library_opts, LibraryOptions)
-    # Pick alleles
-    allele = random.choice(alleles_list)
-    insert_len = 0
-    while not library_opts.rlen <= insert_len <= len(allele[1]):
-        insert_len = library_opts.ins_len()
+    allele = None
+    insert_len = None
+    # process templates for sdRAD
+    if library_opts.type == 'sdrad':
+        # Pick alleles
+        allele = random.choice(alleles_list)
+        inser_len = 0
+        while not library_opts.rlen <= insert_len <= len(allele[1]):
+            # sample insert length from standard distribution
+            insert_len = library_opts.ins_len()
+    # process template for ddRAD
+    elif library_opts.type == 'ddrad':
+        dd_cuts = None
+        while dd_cuts is None:
+            # Pick alleles
+            allele = random.choice(alleles_list)
+            # find all 'good' dd cutsites
+            dd_cuts = double_digest(allele[1], library_opts.renz_2, library_opts.ins_min, library_opts.ins_max)
+        # Once you find a "good" allele return one insert length
+        insert_len = random.choice(dd_cuts) + len(library_opts.renz_2.remainder)
+    # return: allele=(id, seq) , insert_len bp
     return allele, insert_len
 
 # Split CIGAR string into CIGAR list
@@ -1623,11 +1643,16 @@ def simulate(genome_dict,
     sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file, log=log_file)
     # Merge and process variants
     merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
+
     # Extract reference RAD loci and generate loci dictionary
     ref_loci_dict = extract_reference_rad_loci(genome_dict, ref_loci_dir, library_opts)
-    for chrom in sorted(genome_dict.keys()):
-        for loc in ref_loci_dict[chrom]:
-            print(ref_loci_dict[chrom][loc], file=log_file)
+    # Report number of loci found
+    if log_file is not None:
+        n_loci = 0
+        for chrom in sorted(genome_dict.keys()):
+            n_loci += len(ref_loci_dict[chrom])
+        print('\nSimulating over {} reference RAD loci'.format(n_loci), file=log_file)
+
     # Filter RAD variants
     # 1. Generate loci position set for filtering
     loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
