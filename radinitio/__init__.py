@@ -317,7 +317,7 @@ class LibraryOptions:
 
 #
 # Reference Locus Class
-class ReferenceLocus:
+class ReferenceRADLocus:
     def __init__(self, locus_id, chromosome, cutsite_bp, start_bp, end_bp, sequence, loc_type='sdrad', second_cut_list=[]):
         assert type(second_cut_list) == list
         self.id = locus_id
@@ -332,6 +332,7 @@ class ReferenceLocus:
             self.dir = 'positive'
         elif locus_id[-1] == 'n':
             self.dir = 'negative'
+        self.ddcuts = second_cut_list
     def __str__(self):
         return '{}\t{}\t{}\t{}\t{}'.format(self.id, self.chrom, self.cut, self.sta, self.end)
 
@@ -346,7 +347,7 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
     # Filter cutsites
     kept_cutsites = []
     for i, cut in enumerate(raw_cuts):
-        # Define locus boundary variables
+        # Define locus boundary variables (this is all from the forward cutsite)
         cutsite_first = cut
         cutsite_last  = cutsite_first + len(enz.cutsite) - 1
         forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
@@ -369,6 +370,7 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
             status = 'kept'
             kept_cutsites.append(cut)
         # Write into log file
+        # TODO: make this compatible with ddRAD
         if log_f is not None:
             log_f.write('{}\t{}\t{}\t{}\n'.format(
                 chrom_name,
@@ -426,7 +428,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     total_cuts = sum([ len(cuts_dict[chrom]) for chrom in genome_dict.keys() ])
     # Create dictionary of all reference RAD loci
     loci_dict = dict()
-    # Each locus is a ReferenceLocus() class object
+    # Each locus is a ReferenceRADLocus() class object
     # loci_dict = { chrom1 : { loc1 : RefLoc1, loc2 : RefLoc2 },
     #               chrom2 : { loc3 : RefLoc3, loc4 : RefLoc4 } }
     # Loop throught chromosomes again and extract loci
@@ -449,7 +451,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                 l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
                 seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
                 if 'N' not in seq:
-                    this_locus = ReferenceLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq)
+                    this_locus = ReferenceRADLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq)
                     chrom_loci[l_id] = this_locus
                     # ...into a fasta file
                     fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
@@ -464,7 +466,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                 l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
                 seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
                 if 'N' not in seq:
-                    this_locus = ReferenceLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq)
+                    this_locus = ReferenceRADLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq)
                     chrom_loci[l_id] = this_locus
                     # ...into a fasta file
                     fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
@@ -499,11 +501,10 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                         continue
                     else:
                         # largest cut as max length for the locus
-                        # reverse_first = reverse_last - max(dd_cuts) - ( len(enz_2.cutsite) - len(enz_2.remainder) ) + 1
                         reverse_first = reverse_last - max(dd_cuts) - len(enz_2.cutsite) + 1
                         seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
                         # Add to locus dictionary
-                        this_locus = ReferenceLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
+                        this_locus = ReferenceRADLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
                         chrom_loci[l_id] = this_locus
                         # Write in fasta file
                         fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
@@ -523,11 +524,10 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                         continue
                     else:
                         # largest cut as max length for the locus
-                        forward_last = forward_first + max(dd_cuts) + ( len(enz_2.cutsite) - len(enz_2.remainder) ) - 1
                         forward_last = forward_first + max(dd_cuts) + len(enz_2.cutsite) - 1
                         seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
                         # Add to locus dictionary
-                        this_locus = ReferenceLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
+                        this_locus = ReferenceRADLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
                         chrom_loci[l_id] = this_locus
                         # Write in fasta file
                         fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
@@ -736,9 +736,10 @@ def create_rad_pos_set_dict(loci_dict):
         # Iterate over the chromosome's loci
         for locus in sorted(loci_dict[chrom].keys()):
             curr_locus = loci_dict[chrom][locus]
+            assert isinstance(curr_locus, ReferenceRADLocus)
             # Select data current locus
-            l_sta = curr_locus.sta
-            l_end = curr_locus.end + 1
+            l_sta = curr_locus.cut        # keep information of the WHOLE cutsite so you can filter cut variants properly 
+            l_end = curr_locus.end + 1    # end of locus
             # iterate over range in locus
             for bp in range(l_sta, l_end):
                 curr_chrom_dict.setdefault(bp, []).append(locus)
@@ -746,12 +747,12 @@ def create_rad_pos_set_dict(loci_dict):
     return pos_set_dict
 
 #
-# Set the Variant class and related variables
+# Set the RAD Variant class and related variables
 # Structure: (locus_id, bp, A, T, 1101100010)
-class Variant:
+class RADVariant:
     def __init__(self, locus_id, position_bp, ref_allele, alt_allele, genotypes, cut_var=False):
         self.loc = locus_id
-        self.pos  = position_bp
+        self.pos  = position_bp # AKA column
         self.ref  = ref_allele
         self.alt  = alt_allele
         self.geno = genotypes
@@ -772,7 +773,41 @@ class Variant:
         assert genotype in [0, 1]
         return genotype
     def __str__(self):
-        return '{}\t{}\t{}\t{}\t{}'.format(self.loc, self.pos, self.ref, self.alt, self.geno)
+        return '{}\t{}\t{}\t{}\t{}\t{}'.format(self.loc, self.pos, self.ref, self.alt, self.geno, self.cut_variant)
+
+#
+# Function to convert RAD variants from VCF line
+def variant_vcf_to_rad(rad_locus, vcf_pos, vcf_ref, vcf_alt, vcf_genotype_str, library_opts=LibraryOptions()):
+    # Check types and classes
+    assert isinstance(rad_locus, ReferenceRADLocus)
+    assert type(vcf_pos) == int
+    column = None
+    ref_al = vcf_ref
+    alt_al = vcf_alt
+    cutvar = False
+    # Process negative (3' -> 5') locus
+    if rad_locus.dir == 'negative':
+        ref_al = rev_comp(vcf_ref)[::-1]
+        alt_al = rev_comp(vcf_alt)[::-1]
+        # convert bp to reverse col 5'->3'
+        column = rad_locus.end - vcf_pos
+    # Process positive loci
+    elif rad_locus.dir == 'positive':
+        # readjust from bp to col
+        column = vcf_pos - rad_locus.sta
+    # Process any variants in forward cutsite (for both sd and ddRAD)
+    enz = library_opts.renz_1
+    # For CC/TGCAGG
+    #     |  |    |
+    #   sta  0    end
+    cut_sta = 0 - (len(enz.cutsite) - len(enz.remainder))
+    cut_end = cut_sta + len(enz.cutsite) - 1
+    if column in range(cut_sta, cut_end):
+        cutvar = True
+    # (locus_id, column, A, T, 01101001, False/True)
+    variant = RADVariant(rad_locus.id, column, ref_al, alt_al, vcf_genotype_str, cut_var=cutvar)
+    return variant
+
 #
 # Function to find and filter the RAD variants based on cutsite information
 def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=LibraryOptions()):
@@ -800,17 +835,13 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
             if pos not in pos_set_dict[chrom]:
                 # Not a RAD position
                 continue
-            # if position among RAD loci
-            if len(pos_set_dict[chrom][pos]) > 1:
-                # This means the position is shared across multiple loci
-                # This relates to allele dropout
-                # TODO: decice what to do for shared variants. Most of these will be on the cutsite
-                continue
-            # Treat as a regular variant
-            else:
-                # Process the variants
-                curr_locus = loci_dict[chrom][pos_set_dict[chrom][pos][0]]
-                column = 0.0
+            # If position among RAD loci
+            variant = None
+            # Loop over all loci that have that position
+            loci = pos_set_dict[chrom][pos]
+            for locus in loci:
+                curr_locus = loci_dict[chrom][locus]
+                # Parse other VCF elements
                 ref_a = fields[3]
                 alt_a = fields[4]
                 genotypes = []
@@ -818,37 +849,41 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
                     genotypes.append(fields[i][0])
                     genotypes.append(fields[i][2])
                 genotypes = ''.join(genotypes)
-                # Process negative loci
-                if curr_locus.dir == 'negative':
-                    # TODO: check that indels are rev_comp correctly (I see some weird behavior)
-                    ref_a = rev_comp(ref_a)[::-1] # these are necessary for indels (double check)
-                    alt_a = rev_comp(alt_a)[::-1]
-                    # convert bp to reverse col 5'->3'
-                    column = curr_locus.end - pos # TODO: extra testing on this
-                # Process positive loci
-                elif curr_locus.dir == 'positive':
-                    # readjust from bp to col
-                    column = pos - curr_locus.sta
-                # (loci_id, pos1, A, T, gt1gt2gt3gt4)
-                variant = Variant(curr_locus.id, column, ref_a, alt_a, genotypes)
-                # add to variant dictionary
-                rad_variants_dict.setdefault(curr_locus.id, []).append(variant)
+                # Define variant from VCF line
+                variant = variant_vcf_to_rad(curr_locus, pos, ref_a, alt_a, genotypes, library_opts)
+            # add to variant dictionary
+            rad_variants_dict.setdefault(curr_locus.id, []).append(variant)
             # TODO: produce RAD VCF including dropped alleles
             # TODO: parallelize per chromosome?
     return rad_variants_dict
 
 #
 # Function to create allele from template sequence
-def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i):
+def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, enzyme):
+    # Check classes
+    assert isinstance(enzyme, RestrictionEnzyme)
     # Convert reference sequence into list for indexing
     seq_list = list(ref_locus_sequence)
     # Create base CIGAR
     cigar = '1000M'
+    # Keep cutsite?
+    discard = False
     # Iterate over the variants
     for variant in locus_variants:
+        assert isinstance(variant, RADVariant)
         # TODO: set the CIGARs
         # Check the genotype
-        if variant.get_genotype(sample_i, allele_i) == 1:
+        genotype = variant.get_genotype(sample_i, allele_i)
+        if genotype == 1:
+            # Process variant cutsites
+            if variant.cut_variant == True:
+                discard = True
+                # IMMEDIATELY drop allele if cutsite is mutated
+                break
+            # In instance variant is not within locus
+            if variant.pos not in range(0, len(seq_list)):
+                continue
+            # Process all other variants
             # For substitutions
             if variant.type == 'substitution':
                 seq_list[variant.pos] = variant.alt
@@ -861,8 +896,14 @@ def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i):
                     # in deletions, you delete the nucleotides AFTER the variant position
                     del_i = variant.pos + bp + 1
                     seq_list[del_i] = ''
-    # Return sequence list containing the new variants and allele CIGAR
-    return seq_list, cigar
+    allele_seq = ''.join(seq_list)
+    # Check forward cutsite
+    if discard == False:
+        cut_1 = allele_seq[:len(enzyme.remainder)]
+        if cut_1 != enzyme.remainder:
+            discard = True
+    # Return new sequence string, new CIGAR (TODO), and status of allele
+    return allele_seq, cigar, discard
 
 #
 # Function to extract alleles
@@ -899,12 +940,8 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                     # Check if cutsite needs to be discarded
                     discard = False
                     # Generate allele sequence
-                    allele_list, allele_cig = create_allele(curr_locus.seq, locus_vars, allele, sam_i)
-                    # Check cutsite
-                    cut_1 = ''.join(allele_list[:len(enz.remainder)])
-                    if cut_1 != enz.remainder:
-                        discard = True
-                    # Remove if needed
+                    allele_seq, allele_cig, discard = create_allele(curr_locus.seq, locus_vars, allele, sam_i, enz)
+                    # Remove allele if needed
                     if discard == True:
                         continue
                     # Save sequences into output file
@@ -912,7 +949,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                                                                       sample,
                                                                       allele+1,
                                                                       allele_cig,
-                                                                      ''.join(allele_list)))
+                                                                      allele_seq))
 
 #
 # Function to load the alleles of a single sample
