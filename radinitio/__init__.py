@@ -1076,8 +1076,8 @@ def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOp
     # TODO: Process CIGAR
     assert fields[1].startswith('cig=')
     cigar = fields[1][len('cig='):]
-    fw_read_cig = ''.join( extract_read_cigar(cigar, 0, library_opts.rlen, allele[1]) )
-    rev_read_cig = ''.join( extract_read_cigar(cigar, (insert_len - library_opts.rlen), library_opts.rlen, allele[1])[::-1] )
+    fw_read_cig = ''.join( extract_read_cigar(cigar, 0, (library_opts.rlen - library_opts.bar_len), allele[1]) )
+    rev_read_cig = ''.join( extract_read_cigar(cigar, (insert_len - (library_opts.rlen - library_opts.bar2_len) ), (library_opts.rlen - library_opts.bar2_len), allele[1])[::-1] )
     name = '{}:cig1={}:cig2={}:{}'.format(fields[0], fw_read_cig, rev_read_cig, clone_i + 1)
     return name
 
@@ -1117,7 +1117,7 @@ def sequence_read_pair(allele, insert_len, library_opts=LibraryOptions()):
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
     fw_read = seq_error(allele[1][:library_opts.rlen], library_opts.err_probs)[:(library_opts.rlen - library_opts.bar_len)]
-    rv_read = rev_comp(seq_error(allele[1][(insert_len - library_opts.rlen):insert_len], library_opts.err_probs)[:(library_opts.rlen - library_opts.bar2_len)])
+    rv_read = rev_comp(seq_error(allele[1][(insert_len - library_opts.rlen):insert_len], library_opts.err_probs))[:(library_opts.rlen - library_opts.bar2_len)]
     return fw_read, rv_read
 
 #
