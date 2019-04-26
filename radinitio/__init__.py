@@ -319,19 +319,42 @@ class LibraryOptions:
 # Base RADtag Class
 # Class is just for quick tally of loci number
 class RADTag:
-    def __init__(self, chrom_id, start_bp, end_bp, direction):
+    def __init__(self, id, chrom_id, cut_position, start_bp, end_bp, direction, lib_type):
         assert direction in ['positive', 'negative']
+        assert lib_type in ['sdrad', 'ddrad']
+        self.id = id
         self.chrom = chrom_id
+        self.cut = cut_position
         self.sta = start_bp
         self.end = end_bp
         self.dir = direction
+        self.type = lib_type
+
+#
+# Function to do second digest of the base locus
+def double_digest(sequence, enzyme, min_size, max_size):
+    # Check inputs
+    assert isinstance(enzyme, RestrictionEnzyme)
+    assert max_size > min_size
+    # Find all cutsites in base sequence
+    raw_cuts = [ match.start() for match in re.finditer(enzyme.cutsite, sequence) ]
+    # filter cutsites
+    kept_cutsites = []
+    for cut in raw_cuts:
+        if cut >= min_size and cut <= max_size:
+            kept_cutsites.append(cut)
+    # Return None if no cutsites are kept
+    if len(kept_cutsites) == 0:
+        return None
+    else:
+        return kept_cutsites
 
 #
 # Function to find a base RADtag based on a sequence and a cut
-def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=LibraryOptions()):
+def def_rad_tag(id_num, chrom_sequence, chrom_id, cut_position, direction, library_opts=LibraryOptions()):
     # Check class and types
     assert isinstance(library_opts, LibraryOptions)
-    assert cut_position in range(0, len(sequence))
+    assert cut_position in range(0, len(chrom_sequence))
     assert direction in ['positive', 'negative']
     rad_tag = None
     start_bp = None
@@ -340,41 +363,90 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
     if library_opts.type == 'sdrad':
         # Define cutsite boundaries
         enz = library_opts.renz_1
-        cutsite_first = cut
+        cutsite_first = cut_position
         cutsite_last  = cutsite_first + len(enz.cutsite) - 1
         # process depending on direction
         if direction is 'positive':
             # Define boundaries for positive tag
             start_bp = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
             end_bp = start_bp + library_opts.base_len - 1
-            rad_tag = RADTag(chrom_id, start_bp, end_bp, direction)
+            rad_tag = RADTag(id_num, chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
         else:
             # Define boundaries for negative tag
             end_bp = cutsite_first + len(enz.remainder) - 1
             start_bp = end_bp - library_opts.base_len + 1
-            rad_tag = RADTag(chrom_id, start_bp, end_bp, direction)
+            rad_tag = RADTag(id_num, chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
     # Process ddRAD tags
     elif library_opts.type == 'ddrad':
         # Define first cutsite boundaries
         enz = library_opts.renz_1
-        cutsite_first = cut
+        cutsite_first = cut_position
         cutsite_last  = cutsite_first + len(enz.cutsite) - 1
+        # ddRAD parameters
+        enz_2 = library_opts.renz_2
+        minbp = library_opts.ins_min
+        maxbp = library_opts.ins_max
         # process depending on direction
         if direction is 'positive':
             # Define boundaries for positive tag
-            start_bp = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
-            end_bp = start_bp + library_opts.base_len - 1
-            # TODO: get sequence and get ddCuts
-            rad_tag = RADTag(chrom_id, start_bp, end_bp, direction)
-        else:
+            start_bp = cutsite_first + (len(enz.cutsite) - len(enz.remainder)) # for first
+            end_bp = start_bp + library_opts.base_len - 1 # for last
+            # get base sequence
+            seq = chrom_sequence[start_bp:end_bp+1]
+            # double digest
+            dd_cuts = double_digest(seq, enz_2, minbp, maxbp)
+            if dd_cuts is None:
+                rag_tag = None
+            else:
+                # create new tag
+                end_bp = start_bp + max(dd_cuts) + len(enz_2.cutsite) - 1
+                rad_tag = RADTag(id_num, chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
+        # For negative loci
+        elif direction is 'negative':
             # Define boundaries for negative tag
-            end_bp = cutsite_first + len(enz.remainder) - 1
-            start_bp = end_bp - library_opts.base_len + 1
-            # TODO: get sequence and get ddCuts
-            rad_tag = RADTag(chrom_id, start_bp, end_bp, direction)
-
+            end_bp = cutsite_first + len(enz.remainder) - 1 # rev last
+            start_bp = end_bp - library_opts.base_len + 1   # rev fist
+            # get base sequence
+            seq = rev_comp(chrom_sequence[start_bp:end_bp+1])
+            # double digest
+            dd_cuts = double_digest(seq, enz_2, minbp, maxbp)
+            if dd_cuts is None:
+                rag_tag = None
+            else:
+                # create new tag
+                end_bp = end_bp - max(dd_cuts) - len(enz_2.cutsite) + 1
+                rad_tag = RADTag(id_num, chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
     # return rad_tag
     return rad_tag
+
+#
+# Determine number of average reads from
+# the number of loci and coverage
+# TODO: Make compatible with ddRAD
+def avg_num_reads(genome_dict, library_opts=LibraryOptions()):
+    # Check variables and classes
+    assert type(genome_dict) == dict
+    assert isinstance(library_opts, LibraryOptions)
+    # Define enzyme
+    enz = library_opts.renz_1
+    # Raw number of cuts
+    cut_n = 0
+    # Iterate over genome dict
+    for chrom in sorted(genome_dict.keys()):
+        raw_cuts = [ match.start() for match in re.finditer(enz.cutsite, genome_dict[chrom]) ]
+        # Loop over cuts and extract ke
+
+
+
+        chr_loci = find_loci(chrom, genome_dict[chrom], library_opts)
+        cut_n += len(chr_loci)
+    assert cut_n != None
+    # Calculate number of loci, two per cutsite
+    loci_n = cut_n * 2
+    # Calculate number of reads, loci x coverage
+    assert library_opts.cov != None
+    n_reads = loci_n * library_opts.cov
+    return n_reads
 
 #
 # Reference Locus Class
@@ -398,144 +470,100 @@ class ReferenceRADLocus:
         return '{}\t{}\t{}\t{}\t{}'.format(self.id, self.chrom, self.cut, self.sta, self.end)
 
 #
-# Function to do second digest of the base locus
-def double_digest(sequence, enzyme, min_size, max_size):
-    # Check inputs
-    assert isinstance(enzyme, RestrictionEnzyme)
-    assert max_size > min_size
-    # Find all cutsites in base sequence
-    raw_cuts = [ match.start() for match in re.finditer(enzyme.cutsite, sequence) ]
-    # filter cutsites
-    kept_cutsites = []
-    for cut in raw_cuts:
-        if cut >= min_size and cut <= max_size:
-            kept_cutsites.append(cut)
-    # Return None if no cutsites are kept
-    if len(kept_cutsites) == 0:
-        return None
-    else:
-        return kept_cutsites
-
-#
 # Function to find RAD loci in a chromosome sequence.
-# Returns a list containing all the cutsite positions for a given sequence
+# Returns a list containing all the tag coordinates for a given sequence
 def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=None):
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
     enz = library_opts.renz_1
     raw_cuts = [ match.start() for match in re.finditer(enz.cutsite, chrom_sequence) ]
-    # Filter cutsites
-    kept_cutsites = list()
+    # Filter cutsites - generate two tags per cutsite
+    kept_tags = list()
     # Cutsite status
     status = None
     # Iterate over all the found cuts
     for i, cut in enumerate(raw_cuts):
+        tag_dir = None
+        rad_tag = None
+        # For each cut, process both directions
+        for direction in ['negative', 'positive']:
+            tag_dir = direction
+            # Get corresponding tag
+            rad_tag = def_rad_tag(i, chrom_sequence, chrom_name, cut, tag_dir, library_opts)
+            if rad_tag is not None:
+                assert isinstance(rad_tag, RADTag)
 
-        # Process sdRAD loci
-        if library_opts.type == 'sdrad':
-            # Define locus boundary variables (this is all from the forward cutsite)
-            cutsite_first = cut
-            cutsite_last  = cutsite_first + len(enz.cutsite) - 1
-            forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
-            forward_last  = forward_first + library_opts.base_len - 1
-            reverse_last  = cutsite_first + len(enz.remainder) - 1
-            reverse_first = reverse_last - library_opts.base_len + 1
-            min_distance  = library_opts.min_dist
-            # Check if the cutsite is good.
-            if reverse_last + 1 <= library_opts.base_len or forward_last + 1 >= len(chrom_sequence):
-                # too close to chromosome end
-                status = 'rm_chrom_end'
-            elif i > 0 and cutsite_first - raw_cuts[i-1] < min_distance - enz.olap_len():
-                # too close to another cutsite
-                status = 'rm_too_close'
-            elif i < len(raw_cuts) - 1 and raw_cuts[i+1] - cutsite_first < min_distance - enz.olap_len():
-                # too close to another cutsite
-                status = 'rm_too_close'
-            else:
-                status = 'kept'
-                kept_cutsites.append(cut)
-
-        # Process ddRAD loci
-        elif library_opts.type == 'ddrad':
-            # Define ddRAD library parameters
-            enz_2 = library_opts.renz_2
-            min_bp = library_opts.ins_min
-            max_bp = library_opts.ins_max
-
-            # Define base locus boundary variables
-            cutsite_first = cut
-            cutsite_last  = cutsite_first + len(enz.cutsite) - 1
-            forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
-            forward_last  = forward_first + library_opts.base_len - 1
-            reverse_last  = cutsite_first + len(enz.remainder) - 1
-            reverse_first = reverse_last - library_opts.base_len + 1
-            min_distance  = library_opts.min_dist
-
-            # discard if too close to chromosome ends
-            if reverse_last + 1 <= max_bp or (forward_first + max_bp + 1) >= len(chrom_sequence):
-                # too close to chromosome end
-                status = 'rm_chrom_end'
-                continue
-
-            # Check reverse locus
-            seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
-            # Find dd cutsites
-            dd_cuts = double_digest(seq, enz_2, min_bp, max_bp)
-            if dd_cuts is None:
-                # No dd cutsites found, remove locus
-                status = 'rm_no_dd_cuts'
-            else:
-                # redefine locus boundary
-                reverse_first = reverse_last - max(dd_cuts) - len(enz_2.cutsite) + 1
-                if i > 0 and cutsite_first - raw_cuts[i-1] < min_distance - enz.olap_len():
+            # Process sdRAD loci
+            if library_opts.type == 'sdrad':
+                # Define cut boundaries 
+                cutsite_first = rad_tag.cut
+                cutsite_last  = cutsite_first + len(enz.cutsite) - 1
+                # First check if they are close to the chromosome ends
+                if rad_tag.sta + 1 <= library_opts.base_len or rad_tag.end + 1 >= len(chrom_sequence):
+                    if tag_dir is 'negative':
+                        if rad_tag.sta <= library_opts.base_len:
+                            # too close to chromosome end
+                            status = 'rm_chrom_end'
+                    elif tag_dir is 'positive':
+                        if endrad_tag.end_bp + 1 >= len(chrom_sequence):
+                            # too close to chromosome end
+                            status = 'rm_chrom_end'
+                elif i > 0 and cutsite_first - raw_cuts[i-1] < library_opts.min_dist - enz.olap_len():
                     # too close to another cutsite
                     status = 'rm_too_close'
-                elif i < len(raw_cuts) - 1 and raw_cuts[i+1] - cutsite_first < min_distance - enz.olap_len():
+                elif i < len(raw_cuts) - 1 and raw_cuts[i+1] - cutsite_first < library_opts.min_dist - enz.olap_len():
                     # too close to another cutsite
                     status = 'rm_too_close'
                 else:
+                    # Keep tag
                     status = 'kept'
-                    kept_cutsites.append(cut)
 
-            # Check cutsites in forward locus...
-            seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
-            if 'N' not in seq:
-                l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
-                # check for second cutsite(s)
-                dd_cuts = double_digest(seq, enz_2, min_bp, max_bp)
-                if dd_cuts is None:
-                    continue
+            # Process ddRAD loci
+            elif library_opts.type == 'ddrad':
+                # Define ddRAD library parameters
+                enz_2 = library_opts.renz_2
+                min_bp = library_opts.ins_min
+                max_bp = library_opts.ins_max
+                # If ddcuts founds
+                if rad_tag is not None:
+                    # Define cut boundaries 
+                    cutsite_first = rad_tag.cut
+                    cutsite_last  = cutsite_first + len(enz.cutsite) - 1
+                    # First check if they are close to the chromosome ends
+                    if rad_tag.sta + 1 <= max_bp or rad_tag.end + 1 >= len(chrom_sequence):
+                        if tag_dir is 'negative':
+                            if rad_tag.sta <= max_bp:
+                                # too close to chromosome end
+                                status = 'rm_chrom_end'
+                        elif tag_dir is 'positive':
+                            if rad_tag.end + 1 >= len(chrom_sequence):
+                                # too close to chromosome end
+                                status = 'rm_chrom_end'
+                    elif i > 0 and cutsite_first - raw_cuts[i-1] < library_opts.min_dist - enz.olap_len():
+                        # too close to another cutsite
+                        status = 'rm_too_close'
+                    elif i < len(raw_cuts) - 1 and raw_cuts[i+1] - cutsite_first < library_opts.min_dist - enz.olap_len():
+                        # too close to another cutsite
+                        status = 'rm_too_close'
+                    else:
+                        # Keep tag
+                        status = 'kept'
+                # No ddcuts found, rad_tag == None
                 else:
-                    # largest cut as max length for the locus
-                    forward_last = forward_first + max(dd_cuts) + len(enz_2.cutsite) - 1
-                    seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
-                    # Add to locus dictionary
-                    this_locus = ReferenceRADLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
-                    chrom_loci[l_id] = this_locus
-            
-            # Check if the cutsite is good.
-            if reverse_last + 1 <= library_opts.base_len or forward_last + 1 >= len(chrom_sequence):
-                # too close to chromosome end
-                status = 'rm_chrom_end'
-            elif i > 0 and cutsite_first - raw_cuts[i-1] < min_distance - enz.olap_len():
-                # too close to another cutsite
-                status = 'rm_too_close'
-            elif i < len(raw_cuts) - 1 and raw_cuts[i+1] - cutsite_first < min_distance - enz.olap_len():
-                # too close to another cutsite
-                status = 'rm_too_close'
-            else:
-                status = 'kept'
-                kept_cutsites.append(cut)
+                    status = 'rm_no_dd_cuts'
+            # Save the Tag
+            kept_tags.append(rad_tag)
+            # Write into log file
+            if log_f is not None:
+                log_f.write('{:06d}\t{}\t{}\t{}\t{}\n'.format(
+                    i,
+                    tag_dir[0:3],
+                    chrom_name,
+                    cut,
+                    status))
 
-        # Write into log file
-        if log_f is not None:
-            log_f.write('{}\t{}\t{}\t{}\n'.format(
-                chrom_name,
-                cutsite_first,
-                cutsite_last,
-                status))
-    # Return the good cutsites only
-    return kept_cutsites
+    # Return the good tags only
+    return kept_tags
 
 #
 # Extract reference RAD loci from reference genome
@@ -555,7 +583,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     enz = library_opts.renz_1
     fa_f = gzip.open('{}/reference_rad_loci.fa.gz'.format(out_dir), 'wt')
     stats_log = gzip.open('{}/reference_rad_loci.stats.gz'.format(out_dir), 'wt')
-    stats_log.write('#chrom_id\tcut_pos_start\tcut_pos_end\tcutsite_status\n')
+    stats_log.write('#tag_i\ttad_dir\tchrom_id\tcut_pos\tcutsite_status\n')
     # Loci ID information
     cuts_dict = dict()
     loc_num = -1
@@ -1112,28 +1140,6 @@ def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions())
         else:
             alleles_list.append( (header, line[:-1]) )
     return alleles_list
-
-#
-# Determine number of avergge reads from
-# the number of loci and coverage
-# TODO: Make compatible with ddRAD
-def avg_num_reads(genome_dict, library_opts=LibraryOptions()):
-    # Check variables and classes
-    assert type(genome_dict) == dict
-    assert isinstance(library_opts, LibraryOptions)
-    # raw number of cuts
-    cut_n = 0
-    # Iterate over genome dict
-    for chrom in sorted(genome_dict.keys()):
-        chr_loci = find_loci(chrom, genome_dict[chrom], library_opts)
-        cut_n += len(chr_loci)
-    assert cut_n != None
-    # Calculate number of loci, two per cutsite
-    loci_n = cut_n * 2
-    # Calculate number of reads, loci x coverage
-    assert library_opts.cov != None
-    n_reads = loci_n * library_opts.cov
-    return n_reads
 
 #
 # Determine number of desired reads to obtain a coverage
