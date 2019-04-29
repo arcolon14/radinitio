@@ -88,14 +88,14 @@ def load_genome(fasta_f, chrom_selection=None):
     return genome_dict
 
 # Function to generate the popmap from msprime model
-def write_popmap(popmap_file, population_configurations, ploidity = 2):
+def write_popmap(popmap_file, population_configurations, ploidy = 2):
     popmap = open(popmap_file, 'w')
     sample = 0
     sam_list = []
     # parse the population configurations and count samples
     for i, pop in enumerate(population_configurations):
-        assert pop.sample_size % ploidity == 0
-        for _ in range(pop.sample_size // ploidity):
+        assert pop.sample_size % ploidy == 0
+        for _ in range(pop.sample_size // ploidy):
             sam_list.append( (sample, i) )
             sample += 1
     # determine padding for samples and populations
@@ -136,7 +136,7 @@ def print_msp_params(msprime_simulate_args, log_file):
 
 #
 # Function to do msprime simulations for all chromosomes
-def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_simulate_args, popmap_file, ploidity=2, log=None):
+def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_simulate_args, popmap_file, ploidy=2, log=None):
     if type(chrom_recombination_rates) == float:
         for chrom in chrom_lengths: # chrom dict
             continue
@@ -161,7 +161,7 @@ def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_s
         # Write simulation output as VCF
         o_vcf_path = '{}/{}.vcf.gz'.format(out_dir, chrom)
         with gzip.open(o_vcf_path, 'wt') as vcf_file:
-            simulation.write_vcf(vcf_file, ploidity)
+            simulation.write_vcf(vcf_file, ploidy)
         # TODO: Parallelize per chromosome
     # Generate popmap
     write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
@@ -420,35 +420,6 @@ def def_rad_tag(id_num, chrom_sequence, chrom_id, cut_position, direction, libra
     return rad_tag
 
 #
-# Determine number of average reads from
-# the number of loci and coverage
-# TODO: Make compatible with ddRAD
-def avg_num_reads(genome_dict, library_opts=LibraryOptions()):
-    # Check variables and classes
-    assert type(genome_dict) == dict
-    assert isinstance(library_opts, LibraryOptions)
-    # Define enzyme
-    enz = library_opts.renz_1
-    # Raw number of cuts
-    cut_n = 0
-    # Iterate over genome dict
-    for chrom in sorted(genome_dict.keys()):
-        raw_cuts = [ match.start() for match in re.finditer(enz.cutsite, genome_dict[chrom]) ]
-        # Loop over cuts and extract ke
-
-
-
-        chr_loci = find_loci(chrom, genome_dict[chrom], library_opts)
-        cut_n += len(chr_loci)
-    assert cut_n != None
-    # Calculate number of loci, two per cutsite
-    loci_n = cut_n * 2
-    # Calculate number of reads, loci x coverage
-    assert library_opts.cov != None
-    n_reads = loci_n * library_opts.cov
-    return n_reads
-
-#
 # Reference Locus Class
 class ReferenceRADLocus:
     def __init__(self, locus_id, chromosome, cutsite_bp, start_bp, end_bp, sequence, loc_type='sdrad', second_cut_list=[]):
@@ -551,8 +522,9 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
                 # No ddcuts found, rad_tag == None
                 else:
                     status = 'rm_no_dd_cuts'
-            # Save the Tag
-            kept_tags.append(rad_tag)
+            # Save the Tag if kept
+            if status is 'kept':
+                kept_tags.append(rad_tag)
             # Write into log file
             if log_f is not None:
                 log_f.write('{:06d}\t{}\t{}\t{}\t{}\n'.format(
@@ -1074,7 +1046,7 @@ def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, enzyme
 
 #
 # Function to extract alleles
-def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, library_opts=LibraryOptions(), ploidity = 2):
+def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, library_opts=LibraryOptions(), ploidy = 2):
     # Check variables and classes
     assert type(loci_dict) == dict
     assert type(rad_variants_dict) == dict
@@ -1103,7 +1075,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                 curr_locus = loci_dict[chrom][loc_id]
                 locus_vars = rad_variants_dict.get(curr_locus.id, []) # In case there are loci with no variants
                 # Iterate over the number of alleles
-                for allele in range(ploidity):
+                for allele in range(ploidy):
                     # Check if cutsite needs to be discarded
                     discard = False
                     # Generate allele sequence
@@ -1301,6 +1273,29 @@ def sequence_read_pair(allele, insert_len, library_opts=LibraryOptions()):
     fw_read = seq_error(allele[1][:library_opts.rlen], library_opts.err_probs)[:(library_opts.rlen - library_opts.bar_len)]
     rv_read = rev_comp(seq_error(allele[1][(insert_len - library_opts.rlen):insert_len], library_opts.err_probs))[:(library_opts.rlen - library_opts.bar2_len)]
     return fw_read, rv_read
+
+#
+# Determine number of average reads from
+# the number of loci and coverage
+def avg_num_reads(genome_dict, library_opts=LibraryOptions(), ploidy=2):
+    # Check variables and classes
+    assert type(genome_dict) == dict
+    assert isinstance(library_opts, LibraryOptions)
+    assert library_opts.cov != None
+    # Define enzyme
+    enz = library_opts.renz_1
+    # Number of Tags
+    tag_n = 0
+    # Iterate over genome dict
+    for chrom in sorted(genome_dict.keys()):
+        # Find the kept tags in each chromosome
+        chrom_tags = find_loci(chrom, genome_dict[chrom], library_opts)
+        tag_n += len(chrom_tags)
+    assert tag_n != None
+    # Calculate number of reads, tags x coverage
+    n_reads = tag_n * library_opts.cov
+    print(tag_n, library_opts.cov, n_reads)
+    return n_reads
 
 #
 # PCR Model
