@@ -319,7 +319,7 @@ class LibraryOptions:
 # Base RADtag Class
 # Class is just for quick tally of loci number
 class RADTag:
-    def __init__(self, id, chrom_id, cut_position, start_bp, end_bp, direction, lib_type):
+    def __init__(self, chrom_id, cut_position, start_bp, end_bp, direction, lib_type):
         assert direction in ['positive', 'negative']
         assert lib_type in ['sdrad', 'ddrad']
         self.id = id
@@ -329,6 +329,8 @@ class RADTag:
         self.end = end_bp
         self.dir = direction
         self.type = lib_type
+    def __str__(self):
+        return '{}\t{}\t{}'.format(self.chrom, self.cut, self.dir)
 
 #
 # Function to do second digest of the base locus
@@ -351,7 +353,7 @@ def double_digest(sequence, enzyme, min_size, max_size):
 
 #
 # Function to find a base RADtag based on a sequence and a cut
-def def_rad_tag(id_num, chrom_sequence, chrom_id, cut_position, direction, library_opts=LibraryOptions()):
+def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=LibraryOptions()):
     # Check class and types
     assert isinstance(library_opts, LibraryOptions)
     assert cut_position in range(0, len(chrom_sequence))
@@ -370,12 +372,12 @@ def def_rad_tag(id_num, chrom_sequence, chrom_id, cut_position, direction, libra
             # Define boundaries for positive tag
             start_bp = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
             end_bp = start_bp + library_opts.base_len - 1
-            rad_tag = RADTag(id_num, chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
+            rad_tag = RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
         else:
             # Define boundaries for negative tag
             end_bp = cutsite_first + len(enz.remainder) - 1
             start_bp = end_bp - library_opts.base_len + 1
-            rad_tag = RADTag(id_num, chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
+            rad_tag = RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
     # Process ddRAD tags
     elif library_opts.type == 'ddrad':
         # Define first cutsite boundaries
@@ -400,7 +402,7 @@ def def_rad_tag(id_num, chrom_sequence, chrom_id, cut_position, direction, libra
             else:
                 # create new tag
                 end_bp = start_bp + max(dd_cuts) + len(enz_2.cutsite) - 1
-                rad_tag = RADTag(id_num, chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
+                rad_tag = RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
         # For negative loci
         elif direction is 'negative':
             # Define boundaries for negative tag
@@ -415,15 +417,14 @@ def def_rad_tag(id_num, chrom_sequence, chrom_id, cut_position, direction, libra
             else:
                 # create new tag
                 end_bp = end_bp - max(dd_cuts) - len(enz_2.cutsite) + 1
-                rad_tag = RADTag(id_num, chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
+                rad_tag = RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
     # return rad_tag
     return rad_tag
 
 #
 # Reference Locus Class
 class ReferenceRADLocus:
-    def __init__(self, locus_id, chromosome, cutsite_bp, start_bp, end_bp, sequence, loc_type='sdrad', second_cut_list=[]):
-        assert type(second_cut_list) == list
+    def __init__(self, locus_id, chromosome, cutsite_bp, start_bp, end_bp, sequence, loc_type='sdrad'):
         self.id = locus_id
         self.chrom = chromosome
         self.cut = cutsite_bp
@@ -436,7 +437,6 @@ class ReferenceRADLocus:
             self.dir = 'positive'
         elif locus_id[-1] == 'n':
             self.dir = 'negative'
-        self.ddcuts = second_cut_list
     def __str__(self):
         return '{}\t{}\t{}\t{}\t{}'.format(self.id, self.chrom, self.cut, self.sta, self.end)
 
@@ -460,7 +460,7 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
         for direction in ['negative', 'positive']:
             tag_dir = direction
             # Get corresponding tag
-            rad_tag = def_rad_tag(i, chrom_sequence, chrom_name, cut, tag_dir, library_opts)
+            rad_tag = def_rad_tag(chrom_sequence, chrom_name, cut, tag_dir, library_opts)
             if rad_tag is not None:
                 assert isinstance(rad_tag, RADTag)
 
@@ -527,12 +527,8 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
                 kept_tags.append(rad_tag)
             # Write into log file
             if log_f is not None:
-                log_f.write('{:06d}\t{}\t{}\t{}\t{}\n'.format(
-                    i,
-                    tag_dir[0:3],
-                    chrom_name,
-                    cut,
-                    status))
+                # chrom_id cut_pos tag_dir status
+                log_f.write('{}\t{}\t{}\t{}\n'.format(chrom_name, cut, tag_dir[0:3], status))
 
     # Return the good tags only
     return kept_tags
@@ -555,44 +551,52 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     enz = library_opts.renz_1
     fa_f = gzip.open('{}/reference_rad_loci.fa.gz'.format(out_dir), 'wt')
     stats_log = gzip.open('{}/reference_rad_loci.stats.gz'.format(out_dir), 'wt')
-    stats_log.write('#tag_i\ttad_dir\tchrom_id\tcut_pos\tcutsite_status\n')
-    # Loci ID information
-    cuts_dict = dict()
+    stats_log.write('#chrom_id\tcut_pos\ttag_dir\tstatus\n')
+    # Tag ID information
+    tag_dict = dict()
     loc_num = -1
     # Loop throught chromosomes
     for chrom in sorted(genome_dict.keys()):
-        # Find cutsites in that chromosome.
-        cuts_dict[chrom] = find_loci(chrom, genome_dict[chrom], library_opts, log_f=stats_log)
-    # Determine total number of kept cutsites
-    total_cuts = sum([ len(cuts_dict[chrom]) for chrom in genome_dict.keys() ])
+        # Find tags in that chromosome.
+        tag_dict[chrom] = find_loci(chrom, genome_dict[chrom], library_opts, log_f=stats_log)
+    # Determine total number of kept tags
+    total_tags = sum([ len(tag_dict[chrom]) for chrom in genome_dict.keys() ])
     # Create dictionary of all reference RAD loci
     loci_dict = dict()
     # Each locus is a ReferenceRADLocus() class object
     # loci_dict = { chrom1 : { loc1 : RefLoc1, loc2 : RefLoc2 },
     #               chrom2 : { loc3 : RefLoc3, loc4 : RefLoc4 } }
-    # Loop throught chromosomes again and extract loci
+    # Loop throught chromosomes again, extract tags, and convert to Loci objects 
     for chrom in sorted(genome_dict.keys()):
         chrom_loci = dict()   # Loci in this chromosome.
-        # Loop through cutsites and process
-        for i, cut in enumerate(cuts_dict[chrom]):
+        # Loop through tags and process
+        for tag in tag_dict[chrom]:
+            assert isinstance(tag, RADTag)
             loc_num += 1
-            # Process sdRAD loci
-            if library_opts.type == 'sdrad':
-                # Define locus boundary variables
-                cutsite_first = cut
-                cutsite_last  = cutsite_first + len(enz.cutsite) - 1
-                forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
-                forward_last  = forward_first + library_opts.base_len - 1
-                reverse_last  = cutsite_first + len(enz.remainder) - 1
-                reverse_first = reverse_last - library_opts.base_len + 1
-                # Write information for the reverse locus...
-                # ...into the loci dictionary
-                l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
-                seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
+            # Process positive tags
+            if tag.dir == 'positive':
+                seq = genome_dict[chrom][ tag.sta : tag.end + 1 ]
+                l_id = 't{{:0{}d}}p'.format(len(str(total_tags))).format(loc_num)
                 if 'N' not in seq:
-                    this_locus = ReferenceRADLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq)
+                    # Save as a ReferenceLocus object in loci dictionary
+                    this_locus = ReferenceRADLocus(l_id, chrom, tag.cut, tag.sta, tag.end, seq, loc_type=library_opts.type)
                     chrom_loci[l_id] = this_locus
-                    # ...into a fasta file
+                    # Save as an entry in FASTA file
+                    fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
+                        this_locus.id,
+                        this_locus.chrom,
+                        this_locus.sta + 1,
+                        this_locus.end + 1,
+                        this_locus.seq ))
+            # Process negative tags
+            else:
+                seq = rev_comp(genome_dict[chrom][ tag.sta : tag.end + 1 ])
+                l_id = 't{{:0{}d}}n'.format(len(str(total_tags))).format(loc_num)
+                if 'N' not in seq:
+                    # Save as a ReferenceLocus object in loci dictionary
+                    this_locus = ReferenceRADLocus(l_id, chrom, tag.cut, tag.sta, tag.end, seq, loc_type=library_opts.type)
+                    chrom_loci[l_id] = this_locus
+                    # Save as an entry in FASTA file
                     fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
                         this_locus.id,
                         this_locus.chrom,
@@ -600,83 +604,6 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                         this_locus.end + 1,
                         this_locus.seq ))
 
-                # Write information for the forward locus...
-                # ...into the loci dictionary
-                l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
-                seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
-                if 'N' not in seq:
-                    this_locus = ReferenceRADLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq)
-                    chrom_loci[l_id] = this_locus
-                    # ...into a fasta file
-                    fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                        this_locus.id,
-                        this_locus.chrom,
-                        this_locus.sta + 1,
-                        this_locus.end + 1,
-                        this_locus.seq ))
-
-            # Process ddRAD loci
-            elif library_opts.type == 'ddrad':
-                # Define ddRAD library parameters
-                enz_2 = library_opts.renz_2
-                min_bp = library_opts.ins_min
-                max_bp = library_opts.ins_max
-
-                # Define base locus boundary variables
-                cutsite_first = cut
-                cutsite_last  = cutsite_first + len(enz.cutsite) - 1
-                forward_first = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
-                forward_last  = forward_first + library_opts.base_len - 1
-                reverse_last  = cutsite_first + len(enz.remainder) - 1
-                reverse_first = reverse_last - library_opts.base_len + 1
-
-                # Check cutsites in reverse locus...
-                seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
-                if 'N' not in seq:
-                    l_id = 't{{:0{}d}}n'.format(len(str(total_cuts))).format(loc_num)
-                    # check for second cutsite(s)
-                    dd_cuts = double_digest(seq, enz_2, min_bp, max_bp)
-                    if dd_cuts is None:
-                        continue
-                    else:
-                        # largest cut as max length for the locus
-                        reverse_first = reverse_last - max(dd_cuts) - len(enz_2.cutsite) + 1
-                        seq = rev_comp(genome_dict[chrom][ reverse_first : reverse_last + 1 ])
-                        # Add to locus dictionary
-                        this_locus = ReferenceRADLocus(l_id, chrom, cutsite_first, reverse_first, reverse_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
-                        chrom_loci[l_id] = this_locus
-                        # Write in fasta file
-                        fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                            this_locus.id,
-                            this_locus.chrom,
-                            this_locus.sta + 1,
-                            this_locus.end + 1,
-                            this_locus.seq ))
-
-                # Check cutsites in forward locus...
-                seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
-                if 'N' not in seq:
-                    l_id = 't{{:0{}d}}p'.format(len(str(total_cuts))).format(loc_num)
-                    # check for second cutsite(s)
-                    dd_cuts = double_digest(seq, enz_2, min_bp, max_bp)
-                    if dd_cuts is None:
-                        continue
-                    else:
-                        # largest cut as max length for the locus
-                        forward_last = forward_first + max(dd_cuts) + len(enz_2.cutsite) - 1
-                        seq = genome_dict[chrom][ forward_first : forward_last + 1 ]
-                        # Add to locus dictionary
-                        this_locus = ReferenceRADLocus(l_id, chrom, cutsite_first, forward_first, forward_last, seq, loc_type='ddrad', second_cut_list=dd_cuts)
-                        chrom_loci[l_id] = this_locus
-                        # Write in fasta file
-                        fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                            this_locus.id,
-                            this_locus.chrom,
-                            this_locus.sta + 1,
-                            this_locus.end + 1,
-                            this_locus.seq ))
-
-            # loc_num += 1
         loci_dict[chrom] = chrom_loci
     return loci_dict
 
@@ -1294,7 +1221,6 @@ def avg_num_reads(genome_dict, library_opts=LibraryOptions(), ploidy=2):
     assert tag_n != None
     # Calculate number of reads, tags x coverage
     n_reads = tag_n * library_opts.cov
-    print(tag_n, library_opts.cov, n_reads)
     return n_reads
 
 #
