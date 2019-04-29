@@ -54,9 +54,22 @@ def chrom_set(chrom_listats_path):
     return chrom_s
 
 #
+# Create a chromosome class
+class Chromosome:
+    def __init__(self, chrom_id, chrom_sequence, recombination_rate=3e-8):
+        assert type(recombination_rate) == float
+        self.id = chrom_id
+        self.seq = chrom_sequence
+        self.len = len(self.seq)
+        self.rec = recombination_rate
+    def __str__(self):
+        return '{} : {:,} bp : {}'.format(self.id, self.len, self.rec)
+
+#
 # function to generate genome dictionary
-# structure of this dictionary:     { chromosome_id : ATCGCAGGACTTACG... }
-def load_genome(fasta_f, chrom_selection=None):
+# structure of this dictionary:     { chromosome_id : chrom_object }
+# TODO: how to handle other recombination rates; perhaps a tsv with chrom_id<tab>rec_rate that is matched with chrom id
+def load_genome(fasta_f, chrom_selection=None, min_len=1e4):
     assert chrom_selection is None or type(chrom_selection) == set
     # Create the empty dictionary
     genome_dict = dict()
@@ -75,16 +88,21 @@ def load_genome(fasta_f, chrom_selection=None):
             if name is not None:
                 # Only add sequence if there is no chromosome
                 # selection or if chromosome is in the selection.
-                if name in chrom_selection or chrom_selection is None:
-                    genome_dict[name] = ''.join(seq)
+                if chrom_selection is None or name in chrom_selection:
+                    # Only process if larger than the desired sequence length
+                    if len(''.join(seq)) >= min_len:
+                        genome_dict[name] = Chromosome(name, ''.join(seq))
             # Have the sequence ID be only the chromosome ID and not the whole fasta header
             name = line[1:].split()[0]
             # Clear old sequence when new name is seen
             seq = []
         else:
             seq.append(line.upper())
-    if name in chrom_selection or chrom_selection is None:
-        genome_dict[name] = ''.join(seq)
+    # Only process if within the list of selected chromosomes or list is None
+    if chrom_selection is None or name in chrom_selection:
+        # Only process if larger than the desired sequence length
+        if len(''.join(seq)) >= min_len:
+            genome_dict[name] = Chromosome(name, ''.join(seq))
     return genome_dict
 
 # Function to generate the popmap from msprime model
@@ -136,27 +154,21 @@ def print_msp_params(msprime_simulate_args, log_file):
 
 #
 # Function to do msprime simulations for all chromosomes
-def sim_chromosomes(out_dir, chrom_lengths, chrom_recombination_rates, msprime_simulate_args, popmap_file, ploidy=2, log=None):
-    if type(chrom_recombination_rates) == float:
-        for chrom in chrom_lengths: # chrom dict
-            continue
-            # make into recombination dictionary
+def sim_chromosomes(out_dir, genome_dict, msprime_simulate_args, popmap_file, ploidy=2):
+    # TODO: move all the directory creation to `simulate()`
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
     elif not os.path.isdir(out_dir):
         sys.exit('oops')
-    if log is not None:
-        print('\nSimulating over the following chromosomes =\n    (Name  :  Length (bp)  :  Recombination Rate)', file=log)
-    for chrom in sorted(chrom_lengths.keys()):
-        # Pring in log (if any)
-        if log is not None:
-            # TODO: make this compatible with rec dictonary
-            print('    {}  :  {} bp  :  {}'.format(chrom, chrom_lengths[chrom], chrom_recombination_rates[chrom]), file=log)
+    # loop through all chromosome objects
+    for chrom in sorted(genome_dict.keys()):
+        chromosome = genome_dict[chrom]
+        assert isinstance(chromosome, Chromosome)
         # Run msprime simulation.
         simulation = msprime_sim(
-            length = chrom_lengths[chrom],
-            recombination_rate = chrom_recombination_rates[chrom],
+            length = chromosome.len,
+            recombination_rate = chromosome.rec,
             **msprime_simulate_args)
         # Write simulation output as VCF
         o_vcf_path = '{}/{}.vcf.gz'.format(out_dir, chrom)
@@ -557,8 +569,10 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     loc_num = -1
     # Loop throught chromosomes
     for chrom in sorted(genome_dict.keys()):
+        chromosome = genome_dict[chrom]
+        assert isinstance(chromosome, Chromosome)
         # Find tags in that chromosome.
-        tag_dict[chrom] = find_loci(chrom, genome_dict[chrom], library_opts, log_f=stats_log)
+        tag_dict[chrom] = find_loci(chrom, chromosome.seq, library_opts, log_f=stats_log)
     # Determine total number of kept tags
     total_tags = sum([ len(tag_dict[chrom]) for chrom in genome_dict.keys() ])
     # Create dictionary of all reference RAD loci
@@ -568,6 +582,8 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     #               chrom2 : { loc3 : RefLoc3, loc4 : RefLoc4 } }
     # Loop throught chromosomes again, extract tags, and convert to Loci objects 
     for chrom in sorted(genome_dict.keys()):
+        chromosome = genome_dict[chrom]
+        assert isinstance(chromosome, Chromosome)
         chrom_loci = dict()   # Loci in this chromosome.
         # Loop through tags and process
         for tag in tag_dict[chrom]:
@@ -575,7 +591,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
             loc_num += 1
             # Process positive tags
             if tag.dir == 'positive':
-                seq = genome_dict[chrom][ tag.sta : tag.end + 1 ]
+                seq = chromosome.seq[ tag.sta : tag.end + 1 ]
                 l_id = 't{{:0{}d}}p'.format(len(str(total_tags))).format(loc_num)
                 if 'N' not in seq:
                     # Save as a ReferenceLocus object in loci dictionary
@@ -590,7 +606,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                         this_locus.seq ))
             # Process negative tags
             else:
-                seq = rev_comp(genome_dict[chrom][ tag.sta : tag.end + 1 ])
+                seq = rev_comp(chromosome.seq[ tag.sta : tag.end + 1 ])
                 l_id = 't{{:0{}d}}n'.format(len(str(total_tags))).format(loc_num)
                 if 'N' not in seq:
                     # Save as a ReferenceLocus object in loci dictionary
@@ -742,12 +758,13 @@ def merge_vcf(genome_dict,                       # Genome dictionary
     # work on the vcf header
     out_f.write('##fileformat=VCFv4.2\n##source=RADinitio - merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n')
     for chrom in sorted(genome_dict.keys()):
-        out_f.write('##contig=<ID={},length={}>\n'.format(chrom,len(genome_dict[chrom])))
+        out_f.write('##contig=<ID={},length={}>\n'.format(chrom,genome_dict[chrom].len))
     out_f.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
     # Loop throught chromosomes
     for chr_i, chrom in enumerate(sorted(genome_dict.keys())):
+        assert isinstance(genome_dict[chrom], Chromosome)
         # Extract working sequence
-        seq = genome_dict[chrom]
+        seq = genome_dict[chrom].seq
         prev_pos = 0
         # Open msprime VCF
         for line in gzip.open('{}/{}.vcf.gz'.format(msp_vcf_dir, chrom), 'rt'):
@@ -1215,8 +1232,10 @@ def avg_num_reads(genome_dict, library_opts=LibraryOptions(), ploidy=2):
     tag_n = 0
     # Iterate over genome dict
     for chrom in sorted(genome_dict.keys()):
+        chromosome = genome_dict[chrom]
+        assert isinstance(chromosome, Chromosome)
         # Find the kept tags in each chromosome
-        chrom_tags = find_loci(chrom, genome_dict[chrom], library_opts)
+        chrom_tags = find_loci(chrom, chromosome.seq, library_opts)
         tag_n += len(chrom_tags)
     assert tag_n != None
     # Calculate number of reads, tags x coverage
@@ -1709,8 +1728,6 @@ def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOpti
 
 # Main simulation wrapper
 def simulate(genome_dict,
-             chrom_len_dict,
-             recomb_dict,
              msprime_simulate_args,
              msprime_vcf_dir,
              popmap_file,
@@ -1726,8 +1743,6 @@ def simulate(genome_dict,
 
     # Check variables and classes
     assert type(genome_dict) == dict
-    assert type(chrom_len_dict) == dict
-    assert type(recomb_dict) == dict
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
@@ -1741,9 +1756,15 @@ def simulate(genome_dict,
         print('\n{}'.format(pcr_opts), file=log_file)
         # Print msprime arguments
         print_msp_params(msprime_simulate_args, log_file)
+        # Print Chromosome information
+        print('\nSimulating over the following chromosomes (Name : Length (bp) : Recombination Rate):', file=log_file)
+        for chrom in sorted(genome_dict.keys()):
+            chromosome = genome_dict[chrom]
+            assert isinstance(chromosome, Chromosome)
+            print('    {}'.format(chromosome), file=log_file)
 
     # Run msprime; generate variants and popmap
-    sim_chromosomes(msprime_vcf_dir, chrom_len_dict, recomb_dict, msprime_simulate_args, popmap_file, log=log_file)
+    sim_chromosomes(msprime_vcf_dir, genome_dict, msprime_simulate_args, popmap_file)
     # Merge and process variants
     merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
 

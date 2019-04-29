@@ -32,7 +32,7 @@ program_name = os.path.basename(__file__)
 # set command line variables:
 p = argparse.ArgumentParser()
 p.add_argument('-g', '--genome',     dest='geno',                               help='Path to reference genome (fasta file)')
-p.add_argument('-l', '--chrom-list', dest='clist',                              help='File containing a subsample of chromosomes to simulate')
+p.add_argument('-l', '--chrom-list', dest='clist',             default=None,    help='File containing a subsample of chromosomes to simulate')
 p.add_argument('-o', '--output',     dest='outd',                               help='Path to an output directory where all files will be written')
 p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=2,       help='Number of populations in the island model')
 p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10,      help='Number of samples sampled from each population')
@@ -72,7 +72,7 @@ Other:
 p.format_help = p.format_usage
 
 # Check required arguments
-for required in ['geno', 'clist', 'outd']:
+for required in ['geno', 'outd']:
     if args.__dict__[required] is None:
         print('Required argument \'{}\' is missing.\n'.format(required), file=sys.stderr)
         p.print_help()
@@ -88,18 +88,14 @@ print('{} version {} started on {}.'.format(program_name, ri.__version__, dateti
 # Genome options
 #
 # Generate chromosome set from chromosome list
-chrom_list = open(args.clist).read().split()
-# Generate genome dictionary and other genome variables
-genome_dict = ri.load_genome(args.geno, set(chrom_list))
-# Length dictionary
-length_dict = dict()
-for chrom in chrom_list:
-    length_dict[chrom] = len(genome_dict[chrom])
-# Recomb dict
-rec_dict = dict()
-for chrom in chrom_list:
-    rec_dict[chrom] = 3e-8
-
+genome_dict = None
+if args.clist is not None:
+    chrom_list = open(args.clist).read().split()
+    # Generate genome dictionary and other genome variables
+    genome_dict = ri.load_genome(args.geno, set(chrom_list))
+else:
+    # Generate genome dictionary and other genome variables
+    genome_dict = ri.load_genome(args.geno)
 #
 # Msprime parameters
 #
@@ -158,8 +154,6 @@ rad_reads_dir   = '{}/rad_reads'.format(outd)
 #
 # Run base simulations
 ri.simulate(genome_dict=genome_dict,
-            chrom_len_dict=length_dict,
-            recomb_dict=rec_dict,
             msprime_simulate_args=msprime_simulate_args,
             msprime_vcf_dir=msprime_vcf_dir,
             popmap_file=popmap_file,
