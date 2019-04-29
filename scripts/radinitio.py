@@ -36,7 +36,7 @@ p.add_argument('-l', '--chrom-list', dest='clist',               default=None,  
 p.add_argument('-o', '--output',     dest='outd',                                 help='Path to an output directory where all files will be written')
 p.add_argument('-p', '--num-pop',    dest='npop',    type=int,   default=2,       help='Number of populations in the island model')
 p.add_argument('-s', '--num-sam',    dest='nsam',    type=int,   default=10,      help='Number of samples sampled from each population')
-p.add_argument('-n', '--eff-pop',    dest='ne',      type=float, default=5e3,     help='Effective population size of simulated demes'
+p.add_argument('-n', '--eff-pop',    dest='ne',      type=float, default=5e3,     help='Effective population size of simulated demes')
 p.add_argument('-b', '--lib-type',   dest='ltype',               default='sdRAD', help='Type of RAD library (sdRAD or ddRAD)')
 p.add_argument('-e', '--enz',        dest='renz',                default='SbfI',  help='Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)')
 p.add_argument('-d', '--dd-enz',     dest='ddenz',               default='MspI',  help='Second restriction enzyme for double digest (SbfI, PstI, EcoRI, BamHI, etc.)')
