@@ -31,24 +31,25 @@ program_name = os.path.basename(__file__)
 #
 # set command line variables:
 p = argparse.ArgumentParser()
-p.add_argument('-g', '--genome',     dest='geno',                               help='Path to reference genome (fasta file)')
-p.add_argument('-l', '--chrom-list', dest='clist',             default=None,    help='File containing a subsample of chromosomes to simulate')
-p.add_argument('-o', '--output',     dest='outd',                               help='Path to an output directory where all files will be written')
-p.add_argument('-p', '--num-pop',    dest='npop',    type=int, default=2,       help='Number of populations in the island model')
-p.add_argument('-s', '--num-sam',    dest='nsam',    type=int, default=10,      help='Number of samples sampled from each population')
-p.add_argument('-b', '--lib-type',   dest='ltype',             default='sdRAD', help='Type of RAD library (sdRAD or ddRAD)')
-p.add_argument('-e', '--enz',        dest='renz',              default='SbfI',  help='Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)')
-p.add_argument('-d', '--dd-enz',     dest='ddenz',             default='MspI',  help='Second restriction enzyme for double digest (SbfI, PstI, EcoRI, BamHI, etc.)')
-p.add_argument('-c', '--pcr-c',      dest='pcrc',    type=int, default=0,       help='Number of PCR cycles')
-p.add_argument('-v', '--coverage',   dest='cov',     type=int, default=20,      help='Sequencing coverage (X)')
-p.add_argument('-t', '--threads',    dest='threads', type=int, default=1,       help='Number of threads')
+p.add_argument('-g', '--genome',     dest='geno',                                 help='Path to reference genome (fasta file)')
+p.add_argument('-l', '--chrom-list', dest='clist',               default=None,    help='File containing a subsample of chromosomes to simulate')
+p.add_argument('-o', '--output',     dest='outd',                                 help='Path to an output directory where all files will be written')
+p.add_argument('-p', '--num-pop',    dest='npop',    type=int,   default=2,       help='Number of populations in the island model')
+p.add_argument('-s', '--num-sam',    dest='nsam',    type=int,   default=10,      help='Number of samples sampled from each population')
+p.add_argument('-n', '--eff-pop',    dest='ne',      type=float, default=5e3,     help='Effective population size of simulated demes'
+p.add_argument('-b', '--lib-type',   dest='ltype',               default='sdRAD', help='Type of RAD library (sdRAD or ddRAD)')
+p.add_argument('-e', '--enz',        dest='renz',                default='SbfI',  help='Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)')
+p.add_argument('-d', '--dd-enz',     dest='ddenz',               default='MspI',  help='Second restriction enzyme for double digest (SbfI, PstI, EcoRI, BamHI, etc.)')
+p.add_argument('-c', '--pcr-c',      dest='pcrc',    type=int,   default=0,       help='Number of PCR cycles')
+p.add_argument('-v', '--coverage',   dest='cov',     type=int,   default=20,      help='Sequencing coverage (X)')
+p.add_argument('-t', '--threads',    dest='threads', type=int,   default=1,       help='Number of threads')
 
 args = p.parse_args()
 
 # Overwrite the help/usage behavior.
 p.format_usage = lambda : '''\
-{prog} --genome path --chrom-list path --outdir dir --num-pop int --num-sam int --lib-type str \\
-    --enz str --dd-enz str --coverage int --threads int
+{prog} --genome path  --outdir dir --chrom-list path --num-pop int --num-sam int --eff-pop float \\
+    --lib-type str --enz str --dd-enz str --coverage int --threads int
 
 Input/Output files:
     -g, --genome:     Path to reference genome (fasta file)
@@ -58,6 +59,7 @@ Input/Output files:
 Demographic model (simple island model)
     -p, --num-pop:    Number of populations in the island model  (default = 2)
     -s, --num-sam:    Number of samples sampled from each population  (default = 10)
+    -n, --eff-pop     Effective population size of simulated demes  (default = 5e3)
 
 Library preparation/sequencing:
     -b, --lib-type:   Library type (sdRAD or ddRAD)  (default = 'sdRAD')
@@ -101,7 +103,7 @@ else:
 #
 # General variables
 npops = args.npop
-ne = 2500
+ne = args.ne
 samples = args.nsam
 mig_r = 0.001
 pops = []
