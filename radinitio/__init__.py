@@ -488,7 +488,7 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
                             # too close to chromosome end
                             status = 'rm_chrom_end'
                     elif tag_dir is 'positive':
-                        if endrad_tag.end_bp + 1 >= len(chrom_sequence):
+                        if rad_tag.end + 1 >= len(chrom_sequence):
                             # too close to chromosome end
                             status = 'rm_chrom_end'
                 elif i > 0 and cutsite_first - raw_cuts[i-1] < library_opts.min_dist - enz.olap_len():
@@ -1074,7 +1074,7 @@ def sample_a_template(alleles_list, library_opts=LibraryOptions()):
     if library_opts.type == 'sdrad':
         # Pick alleles
         allele = random.choice(alleles_list)
-        inser_len = 0
+        insert_len = 0
         while not library_opts.rlen <= insert_len <= len(allele[1]):
             # sample insert length from standard distribution
             insert_len = library_opts.ins_len()
