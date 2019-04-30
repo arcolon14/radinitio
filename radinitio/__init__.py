@@ -27,6 +27,10 @@ try:
 except Exception:
     __version__ = 'unknown'
 
+starttime = time.time()
+def elapsed():
+    return '{:.2f}'.format(time.time()-starttime)
+
 #
 # function to reverse complete sequence. It finds complement and inverts the order
 def rev_comp(sequence):
@@ -721,7 +725,6 @@ class MutationModel:
                 if variant_position == len(chrom_sequence) - 1:
                     deletion = ref
                     ref = self.random_mutation(deletion)
-
                 # For all other "normal" cases...
                 if del_end <= len(chrom_sequence):
                     deletion = chrom_sequence[variant_position:del_end]
@@ -978,7 +981,12 @@ def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, enzyme
                 for bp in range(len(variant.ref) - 1):
                     # in deletions, you delete the nucleotides AFTER the variant position
                     del_i = variant.pos + bp + 1
-                    seq_list[del_i] = ''
+                    try:
+                        seq_list[del_i] = ''
+                    # Stop if the deletion goes beyond the base sequence
+                    except IndexError:
+                        # print(variant)
+                        continue
     allele_seq = ''.join(seq_list)
     # Check forward cutsite
     if discard == False:
@@ -1747,43 +1755,43 @@ def simulate(genome_dict,
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
 
-    if log_file is not None:
-    # Print library parameters
-        print('\n{}'.format(library_opts), file=log_file)
-        # Print Mutation Options
-        print('\n{}'.format(mutation_opts), file=log_file)
-        # Print PCR options
-        print('\n{}'.format(pcr_opts), file=log_file)
-        # Print msprime arguments
-        print_msp_params(msprime_simulate_args, log_file)
-        # Print Chromosome information
-        print('\nSimulating over the following chromosomes (Name : Length (bp) : Recombination Rate):', file=log_file)
-        for chrom in sorted(genome_dict.keys()):
-            chromosome = genome_dict[chrom]
-            assert isinstance(chromosome, Chromosome)
-            print('    {}'.format(chromosome), file=log_file)
+    # TODO: Handle all paths here
 
     # Run msprime; generate variants and popmap
     sim_chromosomes(msprime_vcf_dir, genome_dict, msprime_simulate_args, popmap_file)
+    if log_file is not None:
+        print('\n{} - Simulating chromosomes with msprime...'.format(elapsed()), file=log_file)
+        sys.stdout.flush()
     # Merge and process variants
     merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
-
+    if log_file is not None:
+        print('\n{} - Merging and processing variants...'.format(elapsed()), file=log_file)
+        sys.stdout.flush()
     # Extract reference RAD loci and generate loci dictionary
     ref_loci_dict = extract_reference_rad_loci(genome_dict, ref_loci_dir, library_opts)
+    t = elapsed()
     # Report number of loci found
     if log_file is not None:
         n_loci = 0
         for chrom in sorted(genome_dict.keys()):
             n_loci += len(ref_loci_dict[chrom])
-        print('\nSimulating over {} reference RAD loci'.format(n_loci), file=log_file)
+        print('\n{} - Simulating over {} reference RAD loci...'.format(t, n_loci), file=log_file)
 
     # Filter RAD variants
     # 1. Generate loci position set for filtering
     loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
     # 2. Filter
     rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, master_vcf_dir)
+    if log_file is not None:
+        print('\n{} - Filtering RAD variants...'.format(elapsed()), file=log_file)
+        sys.stdout.flush()
     # Extract RAD alleles
     extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts)
+    if log_file is not None:
+        print('\n{} - Extracting RAD alleles...'.format(elapsed()), file=log_file)
+        sys.stdout.flush()
     # Sequence samples
     sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
-
+    if log_file is not None:
+        print('\n{} - Sequencing library...'.format(elapsed()), file=log_file)
+        sys.stdout.flush()

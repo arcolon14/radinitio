@@ -20,7 +20,7 @@
 #
 
 import numpy as np
-import msprime, sys, argparse, os, datetime
+import msprime, sys, argparse, os, datetime, time
 # This is for testing purposes
 # sys.path.insert(0, '/home/angelgr2/radsims_pipeline/radinitio')
 sys.path.insert(0, '/projects/catchenlab/angelgr2/radinitio_package/radinitio_repo/radinitio')
@@ -98,6 +98,8 @@ if args.clist is not None:
 else:
     # Generate genome dictionary and other genome variables
     genome_dict = ri.load_genome(args.geno)
+print('\n{} - Loading genome...'.format(ri.elapsed()), file=log_file)
+
 #
 # Msprime parameters
 #
@@ -132,14 +134,29 @@ else:
 # RADinito class options
 #
 # Set mutation options
-muts_opts = ri.MutationModel(indel_prob = 0.05)
+muts_opts = ri.MutationModel()
+print('\n{} - {}'.format(ri.elapsed(), muts_opts), file=log_file)
+sys.stdout.flush()
 # set library options
 library_opts = ri.LibraryOptions(library_type=args.ltype, renz_1=args.renz, renz_2=args.ddenz, coverage=args.cov)
+print('\n{} - {}'.format(ri.elapsed(), library_opts), file=log_file)
+sys.stdout.flush()
 # pcr opts
 #   Estimate the number of loci for PCR model
 n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts)
 #   Create model
 pcr_opts = ri.PCRDups(pcr_c=args.pcrc, n_sequenced_reads=n_sequenced_reads)
+print('\n{} - {}'.format(ri.elapsed(), pcr_opts), file=log_file)
+sys.stdout.flush()
+
+# Print msprime arguments
+ri.print_msp_params(msprime_simulate_args, log_file)
+# Print Chromosome information
+print('\nSimulating over the following chromosomes (Name : Length (bp) : Recombination Rate):', file=log_file)
+for chrom in sorted(genome_dict.keys()):
+    chromosome = genome_dict[chrom]
+    assert isinstance(chromosome, ri.Chromosome)
+    print('    {}'.format(chromosome), file=log_file)
 
 #
 # Path variables
@@ -169,3 +186,5 @@ ri.simulate(genome_dict=genome_dict,
             log_file=log_file,
             threads=args.threads)
 
+# Finish and report log
+print('\n{} - {} version {} completed on {}.'.format(ri.elapsed(), program_name, ri.__version__, datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), file=log_file)
