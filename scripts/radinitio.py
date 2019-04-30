@@ -99,6 +99,7 @@ else:
     # Generate genome dictionary and other genome variables
     genome_dict = ri.load_genome(args.geno)
 print('\n{} - Loading genome...'.format(ri.elapsed()), file=log_file)
+sys.stdout.flush()
 
 #
 # Msprime parameters
@@ -188,3 +189,4 @@ ri.simulate(genome_dict=genome_dict,
 
 # Finish and report log
 print('\n{} - {} version {} completed on {}.'.format(ri.elapsed(), program_name, ri.__version__, datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), file=log_file)
+sys.stdout.flush()
