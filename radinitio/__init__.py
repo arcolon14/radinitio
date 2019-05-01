@@ -420,7 +420,7 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
                 end_bp = start_bp + max(dd_cuts) + len(enz_2.cutsite) - 1
                 rad_tag = RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
         # For negative loci
-        elif direction is 'negative':
+        else:
             # Define boundaries for negative tag
             end_bp = cutsite_first + len(enz.remainder) - 1 # rev last
             start_bp = end_bp - library_opts.base_len + 1   # rev fist
@@ -432,7 +432,7 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
                 rag_tag = None
             else:
                 # create new tag
-                end_bp = end_bp - max(dd_cuts) - len(enz_2.cutsite) + 1
+                start_bp = end_bp - max(dd_cuts) - len(enz_2.cutsite) + 1
                 rad_tag = RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
     # return rad_tag
     return rad_tag
