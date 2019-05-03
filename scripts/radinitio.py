@@ -48,8 +48,7 @@ args = p.parse_args()
 
 # Overwrite the help/usage behavior.
 p.format_usage = lambda : '''\
-{prog} --genome path  --outdir dir --chrom-list path --num-pop int --num-sam int --eff-pop float \\
-    --lib-type str --enz str --dd-enz str --coverage int --threads int
+{prog} --genome path --outdir dir [--chrom-list path] [(demographic model options)] [(library options)] [--threads int]
 
 Input/Output files:
     -g, --genome:     Path to reference genome (fasta file)
