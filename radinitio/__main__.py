@@ -22,7 +22,6 @@
 import numpy as np
 import msprime, sys, argparse, os, datetime, time
 import radinitio as ri
-print(ri.__file__)
 program_name = os.path.basename(__file__)
 
 #
@@ -184,5 +183,7 @@ ri.simulate(genome_dict=genome_dict,
             threads=args.threads)
 
 # Finish and report log
-print('\n{} - {} version {} completed on {}.'.format(ri.elapsed(), program_name, ri.__version__, datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), file=log_file)
+print('\n{} - {} version {} completed on {}.'.format(
+    ri.elapsed(), program_name, ri.__version__, datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    ), file=log_file)
 sys.stdout.flush()
