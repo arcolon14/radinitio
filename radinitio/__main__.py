@@ -21,11 +21,8 @@
 
 import numpy as np
 import msprime, sys, argparse, os, datetime, time
-# This is for testing purposes
-# sys.path.insert(0, '/home/angelgr2/radsims_pipeline/radinitio')
-# sys.path.insert(0, '/projects/catchenlab/angelgr2/radinitio_package/radinitio_repo/radinitio')
 import radinitio as ri
-
+print(ri.__file__)
 program_name = os.path.basename(__file__)
 
 #

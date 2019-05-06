@@ -1795,3 +1795,6 @@ def simulate(genome_dict,
     if log_file is not None:
         print('\n{} - Sequencing library...'.format(elapsed()), file=log_file)
         sys.stdout.flush()
+
+def __main__():
+    print("hello nicolas")
