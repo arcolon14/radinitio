@@ -49,7 +49,7 @@ The corresponding functions for each stage can be run independently. We do provi
 
 ## Running the pipeline
 
-The simplest way to run **RADinitio** is via the `radinitio.py` wrapper. This script calls the main `ri.simulate()` function, which runs all the stages of the pipeline.
+The simplest way to run **RADinitio** is via the `radinitio.py` wrapper. This script calls the main `ri.simulate()` function, which runs all the stages of the pipeline. By default, this script will be located in `~/.local/bin/radinitio.py` ater installation.
 
 ### Command line options
 
@@ -91,7 +91,7 @@ radinitio.py --genome path --outdir dir [--chrom-list path] [(demographic model 
 
 #### Other
 
-`-t`, `--threads` : (*int*) Number of CPU/threads. At the moment, only a single threads is supported.
+`-t`, `--threads` : (*int*) Number of CPU/threads. At the moment, only a single thread is supported.
 
 ### Example usage for sdRAD library
 
