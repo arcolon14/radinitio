@@ -45,18 +45,18 @@ The reference genome is *in silico* digested to obtain a series of refence RAD l
 
 Once extracted, the alleles for each sample are randomly sampled to obtain paired-end sequences for each allele template. The alleles are sampled with replacement, proportional to the desired sequencing coverage of the library. Each iteration of the sampling is treated as an independent sequence template that is truncated to a random lenth sampled from a simulated insert size distribution. A PCR duplicate distribution, generaed from an user defined model, can be applied to the sampling process, resulting in the duplicate sampling of unique template sequences. This process can also introduce random error to the sequence, simulating the generation of PCR errors. Finally, paired end sequence are generated from the each of each template, each with its own unique sequencing error.
 
-The corresponding functions for each stage can be run independently. We do provide a wrapper script, `radinitio.py`, that calls the main `ri.simulate()` functions which runs the pipeline from start to finish. Advanced users can run the pipeline through the Python API, which allows for the generation of more complex demographic models, define finer details of the library preparation process, and running componments of the pipeline independently.
+The corresponding functions for each stage can be run independently. We do provide a wrapper script, `radinitio`, that calls the main `ri.simulate()` functions which runs the pipeline from start to finish. Advanced users can run the pipeline through the Python API, which allows for the generation of more complex demographic models, define finer details of the library preparation process, and running componments of the pipeline independently.
 
 ## Running the pipeline
 
-The simplest way to run **RADinitio** is via the `radinitio.py` wrapper. This script calls the main `ri.simulate()` function, which runs all the stages of the pipeline. By default, this script will be located in `~/.local/bin/radinitio.py` ater installation.
+The simplest way to run **RADinitio** is via the `radinitio` wrapper. This script calls the main `ri.simulate()` function, which runs all the stages of the pipeline. By default, this script will be located in `~/.local/bin/radinitio` ater installation.
 
 ### Command line options
 
 The program options are the following:
 
 ```sh
-radinitio.py --genome path --outdir dir [--chrom-list path] [(demographic model options)] [(library options)] [--threads int]
+radinitio --genome path --outdir dir [--chrom-list path] [(demographic model options)] [(library options)] [--threads int]
 ```
 
 #### Input/Output files
@@ -96,14 +96,14 @@ radinitio.py --genome path --outdir dir [--chrom-list path] [(demographic model 
 ### Example usage for sdRAD library
 
 ```sh
-radinitio.py --genome ./genome/reference.fa.gz --chrom-list \
+radinitio --genome ./genome/reference.fa.gz --chrom-list \
     ./genome/chrom.list --output ./simulations/ --num-pop 4 --num-sam 10 \
     --eff-pop 2.5e3 --lib-type sdRAD --enz SbfI --pcr-c 12 --coverage 30
 ```
 ### Example usage for ddRAD library
 
 ```sh
-radinitio.py --genome ./genome/reference.fa.gz --chrom-list \
+radinitio --genome ./genome/reference.fa.gz --chrom-list \
     ./genome/chrom.list --output ./simulations/ --num-pop 4 --num-sam 10 \
     --eff-pop 2.5e3 --lib-type ddRAD --enz PstI --dd-enz MspI --pcr-c 12 --coverage 30
 ```
@@ -133,7 +133,7 @@ The *ddRAD* example (`--lib-type ddRAD`), uses a double restriction enzyme combi
 
 ## Outputs
 
-Running the `radinitio.py` wrapper script on the `simulations` directory will generate a series of subdirectories and files containing the outputs of the pipeline. The structire of the output directory is the following:
+Running the `radinitio` wrapper script on the `simulations` directory will generate a series of subdirectories and files containing the outputs of the pipeline. The structire of the output directory is the following:
 
 ```sh
 simulations:
@@ -269,7 +269,7 @@ The contents of `rad_reads/` contain the main output of **RADinitio**. These rea
 
 ### Simple simulation
 
-Once **RADinitio** has been installed, a simple simulation can be run using the `radinitio.py` wrapper script. For this, we first need a reference genome to simulate over. If you don't have any genomes available, you can download one from a public database. For this example, we are downloading the three-spine stickleback (*Gasterosteus aculeatus*) from the [ENSEMBL database](https://useast.ensembl.org/Gasterosteus_aculeatus/Info/Index "ENSEMBL database"). Let's create a new `simulations` directory and download the genome. Run the following commands:
+Once **RADinitio** has been installed, a simple simulation can be run using the `radinitio` wrapper script. For this, we first need a reference genome to simulate over. If you don't have any genomes available, you can download one from a public database. For this example, we are downloading the three-spine stickleback (*Gasterosteus aculeatus*) from the [ENSEMBL database](https://useast.ensembl.org/Gasterosteus_aculeatus/Info/Index "ENSEMBL database"). Let's create a new `simulations` directory and download the genome. Run the following commands:
 
 ```sh
 # Make new simulations directory
@@ -286,10 +286,10 @@ Let's now generate a `chrom.list` file. In this case, we want to run the simulat
 zcat Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz | grep '^>group' | cut -f1 -d ' ' | tr -d '>' | head -n 3 > chrom.list
 ```
 
-Now that we have the reference genome and the list of chromosomes we can run `radinitio.py`. We will use the stickleback reference genome and our list of selected chromosomes. We will simulate 2 populations, samping 10 individuals each. The sdRAD library will be prepared using the *SbfI* restriction enzyme, no PCR enrichment, and a sequencing coverage of 10X. ***Note:*** *Running this command will take around 15 minutes.*
+Now that we have the reference genome and the list of chromosomes we can run `radinitio`. We will use the stickleback reference genome and our list of selected chromosomes. We will simulate 2 populations, samping 10 individuals each. The sdRAD library will be prepared using the *SbfI* restriction enzyme, no PCR enrichment, and a sequencing coverage of 10X. ***Note:*** *Running this command will take around 15 minutes.*
 
 ```sh
-radinitio.py --genome Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz --chrom-list chrom.list \
+radinitio --genome Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz --chrom-list chrom.list \
     --output ./ --lib-type sdRAD --enz SbfI --num-pop 2 --num-sam 10 --coverage 10
 ```
 
