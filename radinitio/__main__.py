@@ -22,7 +22,8 @@
 import numpy as np
 import msprime, sys, argparse, os, datetime, time
 import radinitio as ri
-program_name = os.path.basename(__file__)
+# program_name = os.path.basename(__file__)
+program_name = 'RADinitio'
 
 #
 # set command line variables:
