@@ -5,7 +5,7 @@ with open("README.md", "r") as fh:
 
 setuptools.setup(
     name="radinitio",
-    version="0.9.8",
+    version="0.9.9",
     author="Angel G. Rivera-Colon <angelgr2@illinois.edu>, Nicolas Rochette <rochette@illinois.edu>, Julian Catchen <jcatchen@illinois.edu>",
     author_email="angelgr2@illinois.edu",
     description="A package for the simulation of RADseq data.",
