@@ -42,8 +42,8 @@ p.format_usage = lambda : '''\
 radinitio --genome path --out-dir dir [--chrom-list path] [(demographic model options)] [(library options)] [--threads int]
 
 Input/Output files:
-    -g, --genome:     Path to reference genome (fasta file)
-    -l, --chrom-list: File containing a subsample of chromosomes to simulate. Contains one chromosome id per line
+    -g, --genome:     Path to reference genome (fasta file, may be gzipped)
+    -l, --chrom-list: File containing a list of chromosomes (one per line) to simulate.
     -o, --out-dir:    Path to an output directory where all files will be written
 
 Demographic model (simple island model)
@@ -65,54 +65,45 @@ p.format_help = p.format_usage
 
 args = p.parse_args()
 args.out_dir = args.out_dir.rstrip('/')
+assert args.n_pops >= 1
 
-# Work on log file
+# Open the log file.
 log_file = open('{}/radinitio.log'.format(args.out_dir), "w")
 print('RADinitio version {} started on {}.'.format(
         ri.__version__,
         datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ),file=log_file)
+    ), file=log_file)
 
-#
-# Genome options
-#
-# Generate chromosome set from chromosome list
+# Load the genome.
 chroms = None
 if args.chrom_list is not None:
-    chroms = set(open(args.chrom_list).read().split())
+    chroms = open(args.chrom_list).read().split()
 genome_dict = ri.load_genome(args.genome, chroms)
+print('\nSimulating over the following chromosomes:', file=log_file)
+for chrom in sorted(genome_dict.keys()):
+    chromosome = genome_dict[chrom]
+    assert isinstance(chromosome, ri.Chromosome) # FIXME: @Nicolas 2019-05-06: This assert should be done where/when it is needed.
+    print('    {}'.format(chromosome), file=log_file)
 
-#
 # Msprime parameters
-#
-
-# General variables
-# Population configurations for simple island model
-pops = []
-for i in range(args.n_pops):
-    pops.append(
-        msprime.PopulationConfiguration(
-            sample_size = 2 * args.n_samples,
-            initial_size = args.pop_eff_size,
-            growth_rate=0.0))
-# In case of single population
-msprime_simulate_args = None
-if args.n_pops == 1:
-    msprime_simulate_args = dict(
-        mutation_rate=7e-8,
-        population_configurations=pops)
-else:
-    # Migration matrix for simple island model
+pops = [
+    msprime.PopulationConfiguration(
+        sample_size = 2 * args.n_samples,
+        initial_size = args.pop_eff_size,
+        growth_rate=0.0)
+    for i in range(args.n_pops) ]
+msprime_simulate_args = {
+    'mutation_rate' : 7e-8,
+    'population_configurations' : pops }
+if args.n_pops > 1:
+    # Add the migration matrix.
     mig_r = 0.001
-    m = mig_r / (4 * (args.n_pops - 1)) # per generation migration rate FIXME: @Nicolas 2019-05-06: This needs an explanation.
-    mig_matrix = [ [ 0 if i == j else m
+    m = mig_r / (4 * (args.n_pops - 1)) # per generation migration rate FIXME: @Nicolas 2019-05-06: This needs more explanation.
+    msprime_simulate_args['migration_matrix'] = [ [
+            0 if i == j else m
             for j in range(args.n_pops) ]
             for i in range(args.n_pops) ]
-    # msprime simulate arguments
-    msprime_simulate_args = dict(
-        mutation_rate=7e-8,
-        population_configurations=pops,
-        migration_matrix=mig_matrix)
+ri.print_msp_params(msprime_simulate_args, log_file)
 
 #
 # RADinito class options
@@ -124,20 +115,9 @@ print('\n{} - {}'.format(ri.elapsed(), muts_opts), file=log_file)
 library_opts = ri.LibraryOptions(library_type=args.library_type, renz_1=args.enz, renz_2=args.enz2, coverage=args.coverage)
 print('\n{} - {}'.format(ri.elapsed(), library_opts), file=log_file)
 # pcr opts
-#   Estimate the number of loci for PCR model
 n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts)
-#   Create model
 pcr_opts = ri.PCRDups(pcr_c=args.pcr_cycles, n_sequenced_reads=n_sequenced_reads)
 print('\n{} - {}'.format(ri.elapsed(), pcr_opts), file=log_file)
-
-# Print msprime arguments
-ri.print_msp_params(msprime_simulate_args, log_file)
-# Print Chromosome information
-print('\nSimulating over the following chromosomes:', file=log_file)
-for chrom in sorted(genome_dict.keys()):
-    chromosome = genome_dict[chrom]
-    assert isinstance(chromosome, ri.Chromosome) # FIXME: @Nicolas 2019-05-06: This assert should be done where/when it is needed.
-    print('    {}'.format(chromosome), file=log_file)
 
 #
 # Path variables
@@ -152,7 +132,6 @@ rad_reads_dir   = '{}/rad_reads'.format(args.out_dir)
 #
 # Main simulation wrapper
 #
-# Run base simulations
 ri.simulate(genome_dict=genome_dict,
             msprime_simulate_args=msprime_simulate_args,
             msprime_vcf_dir=msprime_vcf_dir,
