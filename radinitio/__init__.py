@@ -1424,8 +1424,12 @@ def adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, read_len,
 # Generate a single distribution containing both PCR error and duplicates by
 # applying the following formula:
 # p(S=s^ES=r) = sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }}
-def generate_pcr_dups_error_log_distrib(log_ampl_clone_size_distrib, n_sequenced_reads,
-        total_amplified_molecules, base, single_adj_error_distrib=None):
+def generate_pcr_dups_error_log_distrib(
+        log_ampl_clone_size_distrib,
+        n_sequenced_reads,
+        total_amplified_molecules,
+        base,
+        single_adj_error_distrib=None):
     max_s = 1000    # Max size of sequenced clones
     p_lim = 1e-6    # Truncate distribution for values smaller than this
     seq_pcr_error_distrib = []
@@ -1585,15 +1589,14 @@ class PCRDups:
             log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, self.base)
             # Adjusted amplified PCR error distribution
             single_adj_error_distrib = adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, library_opts.rlen, self.base, self.max_it, self.pol_er)
-            # Calculate number of template molecules in the PCR reaction
-            self.n_temps = total_template_molecules(self.n_reads, self.ratio)
-            # Amplified pool size in PCR reaction
-            total_amplified_molecules = get_total_amplified_molecules(log_ampl_clone_size_distrib, self.n_temps, self.base)
             # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
             seq_pcr_error_distrib = generate_pcr_dups_error_log_distrib(
                 log_ampl_clone_size_distrib,
                 self.n_reads,
-                total_amplified_molecules,
+                get_total_amplified_molecules(
+                    log_ampl_clone_size_distrib,
+                    total_template_molecules(self.n_reads, self.ratio),
+                    self.base),
                 self.base,
                 single_adj_error_distrib)
             # Convert the matrix into two lists (one of values and one of probabilities)
