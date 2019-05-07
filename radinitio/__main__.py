@@ -29,8 +29,8 @@ p.add_argument('-g', '--genome',       required=True)
 p.add_argument('-l', '--chromosomes',  required=True)
 p.add_argument('-o', '--out-dir',      required=True)
 p.add_argument('-p', '--n-pops',       type=int, default=2)
-p.add_argument('-s', '--n-samples',    type=int, default=10)
 p.add_argument('-n', '--pop-eff-size', type=float, default=5e3)
+p.add_argument('-s', '--n-seq-indv',    type=int, default=10)
 p.add_argument('-b', '--library-type', default='sdRAD')
 p.add_argument('-e', '--enz',          default='SbfI')
 p.add_argument('-d', '--enz2',         default='MspI')
@@ -42,14 +42,14 @@ p.format_usage = lambda : '''\
 radinitio --genome path --chromosomes path --out-dir dir [(demographic model options)] [(library options)] [--threads int]
 
 Input/Output files:
-    -g, --genome:     Path to reference genome (fasta file, may be gzipped). Required.
-    -l, --chrom-list: File containing a list of chromosomes (one per line) to simulate. Required.
-    -o, --out-dir:    Path to an output directory where all files will be written. Required.
+    -g, --genome:        Path to reference genome (fasta file, may be gzipped). Required.
+    -l, --chromosomes:   File containing a list of chromosomes (one per line) to simulate. Required.
+    -o, --out-dir:       Path to an output directory where all files will be written. Required.
 
 Demographic model (simple island model)
     -p, --n-pops:        Number of populations in the island model  (default = 2)
-    -s, --n-samples:     Number of samples sampled from each population  (default = 10)
-    -n, --pop-eff-size:  Effective population size of simulated demes  (default = 5e3)
+    -n, --pop-eff-size:  Effective population size of simulated demes  (default = 5,000)
+    -s, --n-seq-indv:    Number of individuals sampled from each population  (default = 10)
 
 Library preparation/sequencing:
     -b, --library-type:  Library type (sdRAD or ddRAD)  (default = 'sdRAD')
@@ -65,15 +65,14 @@ args.out_dir = args.out_dir.rstrip('/')
 assert args.n_pops >= 1
 
 # Load the genome.
-chroms = open(args.chromosomes).read().split()
-genome_dict = ri.load_genome(args.genome, chroms)
+genome_dict = ri.load_genome(args.genome, open(args.chromosomes).read().split())
 
 # Msprime parameters
 pops = [
     msprime.PopulationConfiguration(
-        sample_size = 2 * args.n_samples,
+        sample_size = 2 * args.n_seq_indv,
         initial_size = args.pop_eff_size,
-        growth_rate=0.0)
+        growth_rate = 0.0)
     for i in range(args.n_pops) ]
 msprime_simulate_args = {
     'mutation_rate' : 7e-8,
@@ -87,25 +86,22 @@ if args.n_pops > 1:
             for j in range(args.n_pops) ]
             for i in range(args.n_pops) ]
 
-#
-# RADinito class options
-#
-# Mutation options
+# RADinito options
 muts_opts = ri.MutationModel()
-# Library options
-library_opts = ri.LibraryOptions(library_type=args.library_type, renz_1=args.enz, renz_2=args.enz2, coverage=args.coverage)
-# PCR options
-#   @Nicolas 2019-05-06: This takes time in an unintended place, because LibraryOptions is actually more of a LibraryProperties
-n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts)
-pcr_opts = ri.PCRDups(pcr_c=args.pcr_cycles, n_sequenced_reads=n_sequenced_reads)
+library_opts = ri.LibraryOptions(
+    library_type = args.library_type,
+    renz_1 = args.enz,
+    renz_2 = args.enz2,
+    coverage=args.coverage)
+pcr_opts = ri.PCRDups(
+    pcr_c = args.pcr_cycles,
+    n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts))
 
-#
-# Main simulation wrapper
-#
+# Call radinitio.simulate()
 ri.simulate(
-    out_dir=args.out_dir,
-    genome_dict=genome_dict,
-    msprime_simulate_args=msprime_simulate_args,
-    library_opts=library_opts,
-    mutation_opts=muts_opts,
-    pcr_opts=pcr_opts)
+    out_dir = args.out_dir,
+    genome_dict = genome_dict,
+    msprime_simulate_args = msprime_simulate_args,
+    library_opts = library_opts,
+    mutation_opts = muts_opts,
+    pcr_opts = pcr_opts)

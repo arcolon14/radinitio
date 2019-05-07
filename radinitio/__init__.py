@@ -1549,7 +1549,7 @@ def determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
 class PCRDups:
     def __init__(self,
                  pcr_c=0,
-                 n_sequenced_reads=None,
+                 n_sequenced_reads=None, # FIXME: @Nicolas 2019-05-06: I don't get this, is it necessary? (Having to specify it when instanciating creates complications.)
                  pcr_mod_mu=0.45,
                  pcr_mod_sd=0.2,
                  temp_ratio=2.0, # TODO: good default value?
