@@ -24,27 +24,27 @@ import radinitio as ri
 
 # set command line variables:
 p = argparse.ArgumentParser()
-p.add_argument('-g', '--genome',       required=True,           help='Path to reference genome (fasta file)')
-p.add_argument('-l', '--chrom-list',                            help='File containing a subsample of chromosomes to simulate')
-p.add_argument('-o', '--out-dir',      required=True,           help='Path to an output directory where all files will be written')
-p.add_argument('-p', '--n-pops',       type=int, default=2,     help='Number of populations in the island model')
-p.add_argument('-s', '--n-samples',    type=int, default=10,    help='Number of samples sampled from each population')
-p.add_argument('-n', '--pop-eff-size', type=float, default=5e3, help='Effective population size of simulated demes')
-p.add_argument('-b', '--library-type', default='sdRAD',         help='Type of RAD library (sdRAD or ddRAD)')
-p.add_argument('-e', '--enz',          default='SbfI',          help='Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)')
-p.add_argument('-d', '--enz2',         default='MspI',          help='Second restriction enzyme for double digest (SbfI, PstI, EcoRI, BamHI, etc.)')
-p.add_argument('-c', '--pcr-cycles',   type=int, default=0,     help='Number of PCR cycles')
-p.add_argument('-v', '--coverage',     type=int, default=20,    help='Sequencing coverage (X)')
-p.add_argument('-t', '--threads',      type=int, default=1,     help='Number of threads')
+p.add_argument('-g', '--genome',       required=True)
+p.add_argument('-l', '--chromosomes',  required=True)
+p.add_argument('-o', '--out-dir',      required=True)
+p.add_argument('-p', '--n-pops',       type=int, default=2)
+p.add_argument('-s', '--n-samples',    type=int, default=10)
+p.add_argument('-n', '--pop-eff-size', type=float, default=5e3)
+p.add_argument('-b', '--library-type', default='sdRAD')
+p.add_argument('-e', '--enz',          default='SbfI')
+p.add_argument('-d', '--enz2',         default='MspI')
+p.add_argument('-c', '--pcr-cycles',   type=int, default=0)
+p.add_argument('-v', '--coverage',     type=int, default=20)
+p.add_argument('-t', '--threads',      type=int, default=1)
 
 # Overwrite the help/usage behavior.
 p.format_usage = lambda : '''\
-radinitio --genome path --out-dir dir [--chrom-list path] [(demographic model options)] [(library options)] [--threads int]
+radinitio --genome path --chromosomes path --out-dir dir [(demographic model options)] [(library options)] [--threads int]
 
 Input/Output files:
-    -g, --genome:     Path to reference genome (fasta file, may be gzipped)
-    -l, --chrom-list: File containing a list of chromosomes (one per line) to simulate.
-    -o, --out-dir:    Path to an output directory where all files will be written
+    -g, --genome:     Path to reference genome (fasta file, may be gzipped). Required.
+    -l, --chrom-list: File containing a list of chromosomes (one per line) to simulate. Required.
+    -o, --out-dir:    Path to an output directory where all files will be written. Required.
 
 Demographic model (simple island model)
     -p, --n-pops:        Number of populations in the island model  (default = 2)
@@ -75,9 +75,7 @@ print('RADinitio version {} started on {}.'.format(
     ), file=log_file)
 
 # Load the genome.
-chroms = None
-if args.chrom_list is not None:
-    chroms = open(args.chrom_list).read().split()
+chroms = open(args.chromosomes).read().split()
 genome_dict = ri.load_genome(args.genome, chroms)
 print('\nSimulating over the following chromosomes:', file=log_file)
 for chrom in sorted(genome_dict.keys()):

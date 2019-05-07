@@ -73,18 +73,15 @@ class Chromosome:
 # function to generate genome dictionary
 # structure of this dictionary:     { chromosome_id : chrom_object }
 # TODO: how to handle other recombination rates; perhaps a tsv with chrom_id<tab>rec_rate that is matched with chrom id
-def load_genome(fasta_f, chrom_selection=None, min_len=1e4):
-    assert chrom_selection is None or type(chrom_selection) == set
+def load_genome(fasta_f, chrom_selection=None, min_len=1e4): # FIXME: @Nicolas 2019-05-06: I don't think we should have a (default) min_len argument.
+    if chrom_selection is not None:
+        chrom_selection = set(chrom_selection)
     # Create the empty dictionary
     genome_dict = dict()
     seq = []
     name = None
     # Allow reading of unzipped files
-    fh = None
-    if fasta_f[-3:] == '.gz':
-        fh = gzip.open(fasta_f, 'rt')
-    else:
-        fh = open(fasta_f, 'r')
+    fh = gzip.open(fasta_f, 'rt') if fasta_f.endswith('.gz') else open(fasta_f)
     # Open and process file handle
     for line in fh:
         line = line.strip('\n')
@@ -103,7 +100,7 @@ def load_genome(fasta_f, chrom_selection=None, min_len=1e4):
         else:
             seq.append(line.upper())
     # Only process if within the list of selected chromosomes or list is None
-    if chrom_selection is None or name in chrom_selection:
+    if chrom_selection is None or name in chrom_selection: #FIXME: @Nicolas 2019-05-06: This seems like an `if True: ...`; also chroms that have been asked for shouldn't be filtered out.
         # Only process if larger than the desired sequence length
         if len(''.join(seq)) >= min_len:
             genome_dict[name] = Chromosome(name, ''.join(seq))
@@ -482,7 +479,7 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
 
             # Process sdRAD loci
             if library_opts.type == 'sdrad':
-                # Define cut boundaries 
+                # Define cut boundaries
                 cutsite_first = rad_tag.cut
                 cutsite_last  = cutsite_first + len(enz.cutsite) - 1
                 # First check if they are close to the chromosome ends
@@ -513,7 +510,7 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
                 max_bp = library_opts.ins_max
                 # If ddcuts founds
                 if rad_tag is not None:
-                    # Define cut boundaries 
+                    # Define cut boundaries
                     cutsite_first = rad_tag.cut
                     cutsite_last  = cutsite_first + len(enz.cutsite) - 1
                     # First check if they are close to the chromosome ends
@@ -584,7 +581,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     # Each locus is a ReferenceRADLocus() class object
     # loci_dict = { chrom1 : { loc1 : RefLoc1, loc2 : RefLoc2 },
     #               chrom2 : { loc3 : RefLoc3, loc4 : RefLoc4 } }
-    # Loop throught chromosomes again, extract tags, and convert to Loci objects 
+    # Loop throught chromosomes again, extract tags, and convert to Loci objects
     for chrom in sorted(genome_dict.keys()):
         chromosome = genome_dict[chrom]
         assert isinstance(chromosome, Chromosome)
@@ -824,7 +821,7 @@ def create_rad_pos_set_dict(loci_dict):
             curr_locus = loci_dict[chrom][locus]
             assert isinstance(curr_locus, ReferenceRADLocus)
             # Select data current locus
-            l_sta = curr_locus.cut        # keep information of the WHOLE cutsite so you can filter cut variants properly 
+            l_sta = curr_locus.cut        # keep information of the WHOLE cutsite so you can filter cut variants properly
             l_end = curr_locus.end + 1    # end of locus
             # iterate over range in locus
             for bp in range(l_sta, l_end):
@@ -1429,7 +1426,7 @@ def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
 #                [ p0, p1, p2, ..., pn ] ]
 # First dimension of the list is the clone size classes,
 # Second dimension is distribution of errors in that clone
-def adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, read_len, 
+def adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, read_len,
         base, max_iter=100, pol_error=4.4e-7):
     # Generate two base distributions
     clone_no_error_prob = per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, base)
