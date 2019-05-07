@@ -1152,10 +1152,10 @@ def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOp
     fields = allele[0].split(' ')
     # TODO: Process CIGAR
     assert fields[1].startswith('cig=')
-    cigar = fields[1][len('cig='):]
-    fw_read_cig = ''.join( extract_read_cigar(cigar, 0, (library_opts.rlen - library_opts.bar_len), allele[1]) )
-    rev_read_cig = ''.join( extract_read_cigar(cigar, (insert_len - (library_opts.rlen - library_opts.bar2_len) ), (library_opts.rlen - library_opts.bar2_len), allele[1])[::-1] )
-    name = '{}:cig1={}:cig2={}:{}'.format(fields[0], fw_read_cig, rev_read_cig, clone_i + 1)
+    # cigar = fields[1][len('cig='):]
+    # fw_read_cig = ''.join( extract_read_cigar(cigar, 0, (library_opts.rlen - library_opts.bar_len), allele[1]) )
+    # rev_read_cig = ''.join( extract_read_cigar(cigar, (insert_len - (library_opts.rlen - library_opts.bar2_len) ), (library_opts.rlen - library_opts.bar2_len), allele[1])[::-1] )
+    name = '{}:{}'.format(fields[0], clone_i + 1)
     return name
 
 #
