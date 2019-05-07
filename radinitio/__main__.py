@@ -80,7 +80,7 @@ genome_dict = ri.load_genome(args.genome, chroms)
 print('\nSimulating over the following chromosomes:', file=log_file)
 for chrom in sorted(genome_dict.keys()):
     chromosome = genome_dict[chrom]
-    assert isinstance(chromosome, ri.Chromosome) # FIXME: @Nicolas 2019-05-06: This assert should be done where/when it is needed.
+    assert isinstance(chromosome, ri.Chromosome) # @Nicolas 2019-05-06: The issue here is that the Chromosome.__str__() methods prints information about the object, when it is meant to print the object itself.
     print('    {}'.format(chromosome), file=log_file)
 
 # Msprime parameters
@@ -106,43 +106,30 @@ ri.print_msp_params(msprime_simulate_args, log_file)
 #
 # RADinito class options
 #
-# Set mutation options
+# Mutation options
 muts_opts = ri.MutationModel()
 print('\n{} - {}'.format(ri.elapsed(), muts_opts), file=log_file)
-# set library options
+# Library options
 library_opts = ri.LibraryOptions(library_type=args.library_type, renz_1=args.enz, renz_2=args.enz2, coverage=args.coverage)
 print('\n{} - {}'.format(ri.elapsed(), library_opts), file=log_file)
-# pcr opts
+# PCR options
+#   @Nicolas 2019-05-06: This takes time in an unintended place, because LibraryOptions is actually more of a LibraryProperties
 n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts)
 pcr_opts = ri.PCRDups(pcr_c=args.pcr_cycles, n_sequenced_reads=n_sequenced_reads)
 print('\n{} - {}'.format(ri.elapsed(), pcr_opts), file=log_file)
 
 #
-# Path variables
-#
-msprime_vcf_dir = '{}/msprime_vcfs'.format(args.out_dir)
-popmap_file     = '{}/popmap.tsv'.format(args.out_dir)
-ref_loci_dir    = '{}/ref_loci_vars'.format(args.out_dir)
-master_vcf_dir  = '{}/ref_loci_vars'.format(args.out_dir)
-rad_alleles_dir = '{}/rad_alleles'.format(args.out_dir)
-rad_reads_dir   = '{}/rad_reads'.format(args.out_dir)
-
-#
 # Main simulation wrapper
 #
-ri.simulate(genome_dict=genome_dict,
-            msprime_simulate_args=msprime_simulate_args,
-            msprime_vcf_dir=msprime_vcf_dir,
-            popmap_file=popmap_file,
-            ref_loci_dir=ref_loci_dir,
-            master_vcf_dir=master_vcf_dir,
-            rad_alleles_dir=rad_alleles_dir,
-            rad_reads_dir=rad_reads_dir,
-            library_opts=library_opts,
-            mutation_opts=muts_opts,
-            pcr_opts=pcr_opts,
-            log_file=log_file,
-            threads=args.threads)
+ri.simulate(
+    out_dir=args.out_dir,
+    genome_dict=genome_dict,
+    msprime_simulate_args=msprime_simulate_args,
+    library_opts=library_opts,
+    mutation_opts=muts_opts,
+    pcr_opts=pcr_opts,
+    log_file=log_file,
+    threads=args.threads)
 
 # Finish and report log
 print('\n{} - RADinitio completed on {}.'.format(

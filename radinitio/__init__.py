@@ -115,17 +115,6 @@ def write_popmap(popmap_file, population_configurations, ploidy = 2):
         pop = 'pop'  + str(format(s[1], pad_p))
         popmap.write('{}\t{}\n'.format(sam, pop))
 
-#
-# Functions for individual msprime simulation
-def msprime_sim(length, recombination_rate, mutation_rate, population_configurations, migration_matrix=None):
-    simulation = msprime.simulate(
-        length=length,
-        recombination_rate=recombination_rate,
-        mutation_rate=mutation_rate,
-        population_configurations=population_configurations,
-        migration_matrix=migration_matrix)
-    return simulation
-
 # Print msprime parameters
 def print_msp_params(msprime_simulate_args, log_file):
     # Print msprime options
@@ -142,31 +131,27 @@ def print_msp_params(msprime_simulate_args, log_file):
         for row in mig_mat:
             print('        ', row,  file=log_file)
 
-#
-# Function to do msprime simulations for all chromosomes
+# Function to do msprime simulations for one chromosome
+def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
+    assert isinstance(chromosome, Chromosome)
+    simulation = msprime.simulate(
+        **msprime_simulate_args,
+        length = chromosome.len,
+        recombination_rate = chromosome.rec)
+    with gzip.open(vcf_path, 'wt') as vcf_file:
+        simulation.write_vcf(vcf_file, 2)
+
 def sim_chromosomes(out_dir, genome_dict, msprime_simulate_args, popmap_file, ploidy=2):
-    # TODO: move all the directory creation to `simulate()`
-    out_dir = out_dir.rstrip('/')
-    if not os.path.exists(out_dir):
-        os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir):
-        sys.exit('oops')
-    # loop through all chromosome objects
-    for chrom in sorted(genome_dict.keys()):
-        chromosome = genome_dict[chrom]
-        assert isinstance(chromosome, Chromosome)
+    assert os.path.exists(out_dir)
+    assert os.path.isdir(out_dir)
+    #    os.mkdir(out_dir)0
+    for chrom_name in sorted(genome_dict.keys()):
+        chromosome = genome_dict[chrom_name]
         # Run msprime simulation.
-        simulation = msprime_sim(
-            length = chromosome.len,
-            recombination_rate = chromosome.rec,
-            **msprime_simulate_args)
         # Write simulation output as VCF
-        o_vcf_path = '{}/{}.vcf.gz'.format(out_dir, chrom)
-        with gzip.open(o_vcf_path, 'wt') as vcf_file:
-            simulation.write_vcf(vcf_file, ploidy)
+        o_vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
         # TODO: Parallelize per chromosome
     # Generate popmap
-    write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
 
 # Compatible enzymes
 known_enzymes = { e[0].lower() : e for e in [
@@ -1710,10 +1695,8 @@ def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOpti
     samples = []
     for sample in open(popmap_file, 'r'):
         samples.append(sample.strip('\n').split('\t')[0])
-    # Define some library variables
-    enz = library_opts.renz_1
     # Iterate over samples
-    for s_i, sample in enumerate(samples):
+    for sample in samples:
         # Extract sample alleles
         alleles_list = load_sample_alleles(sample, alleles_dir, library_opts)
         # Sequence sample
@@ -1721,42 +1704,74 @@ def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOpti
     # TODO parallelize
 
 # Main simulation wrapper
-def simulate(genome_dict,
-             msprime_simulate_args,
-             msprime_vcf_dir,
-             popmap_file,
-             ref_loci_dir,
-             master_vcf_dir,
-             rad_alleles_dir,
-             rad_reads_dir,
-             library_opts=LibraryOptions(),
-             mutation_opts=MutationModel(),
-             pcr_opts=PCRDups(),
-             log_file=None,
-             threads=1):
+def simulate(
+        out_dir,
+        genome_dict,
+        msprime_simulate_args,
+        library_opts=LibraryOptions(),
+        mutation_opts=MutationModel(),
+        pcr_opts=PCRDups(),
+        log_file=None,
+        threads=1):
 
     # Check variables and classes
     assert type(genome_dict) == dict
+    assert all([ isinstance(chromosome, Chromosome) for chromosome in genome_dict.values() ])
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
 
-    # TODO: Handle all paths here
+    # Handle the existence of directories, etc.
+    # TODO: Avoid override @Nicolas: This would be simpler if the log file was created
+    # by simulate() rather than main() as simulate() could then start with a new directory.
+    msprime_vcf_dir = '{}/msprime_vcfs'.format(out_dir)
+    master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
+    rad_alleles_dir = '{}/rad_alleles'.format(out_dir)
+    rad_reads_dir   = '{}/rad_reads'.format(out_dir)
+    # out_dir
+    if not os.path.exists(out_dir):
+        os.mkdir(out_dir)
+    else:
+        assert os.path.isdir(out_dir)
+    # msprime_vcf_dir
+    if not os.path.exists(msprime_vcf_dir):
+        os.mkdir(msprime_vcf_dir)
+    else:
+        assert os.path.isdir(msprime_vcf_dir)
+    # master_vcf_dir
+    if not os.path.exists(master_vcf_dir):
+        os.mkdir(master_vcf_dir)
+    else:
+        assert os.path.isdir(master_vcf_dir)
+    # rad_alleles_dir
+    if not os.path.exists(rad_alleles_dir):
+        os.mkdir(rad_alleles_dir)
+    else:
+        assert os.path.isdir(rad_alleles_dir)
+    # rad_reads_dir
+    if not os.path.exists(rad_reads_dir):
+        os.mkdir(rad_reads_dir)
+    else:
+        assert os.path.isdir(rad_reads_dir)
 
-    # Run msprime; generate variants and popmap
-    sim_chromosomes(msprime_vcf_dir, genome_dict, msprime_simulate_args, popmap_file)
+    # Run msprime
+    for c in sorted(genome_dict.keys()):
+        vcf_path = '{}/{}.vcf.gz'.format(out_dir, c)
+        sim_one_chromosome(msprime_simulate_args, genome_dict[c], vcf_path)
     if log_file is not None:
         print('\n{} - Simulating chromosomes with msprime...'.format(elapsed()), file=log_file)
         sys.stdout.flush()
+    # Write the population map.
+    popmap_file = '{}/popmap.tsv'.format(out_dir)
+    write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
     # Merge and process variants
     merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
     if log_file is not None:
         print('\n{} - Merging and processing variants...'.format(elapsed()), file=log_file)
         sys.stdout.flush()
+
     # Extract reference RAD loci and generate loci dictionary
-    ref_loci_dict = extract_reference_rad_loci(genome_dict, ref_loci_dir, library_opts)
-    t = elapsed()
-    # Report number of loci found
+    ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
     if log_file is not None:
         n_loci = 0
         for chrom in sorted(genome_dict.keys()):
