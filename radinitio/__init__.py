@@ -1757,7 +1757,7 @@ def simulate(
         # Extract reference RAD loci and generate loci dictionary.
         print('Extracting RAD loci...', flush=True)
         ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-        print('  Extracted {} loci.'.format(sum([ len(chrom_loci) for chrom_loci in ref_loci_dict ])))
+        print('Extracted {} loci.'.format(sum([ len(chrom_loci) for chrom_loci in ref_loci_dict ])))
 
         # Filter RAD variants
         # 1. Generate loci position set for filtering

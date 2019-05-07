@@ -23,22 +23,7 @@ import argparse
 import msprime
 import radinitio as ri
 
-# set command line variables:
-p = argparse.ArgumentParser()
-p.add_argument('-g', '--genome',       required=True)
-p.add_argument('-l', '--chromosomes',  required=True)
-p.add_argument('-o', '--out-dir',      required=True)
-p.add_argument('-p', '--n-pops',       type=int, default=2)
-p.add_argument('-n', '--pop-eff-size', type=float, default=5e3)
-p.add_argument('-s', '--n-seq-indv',    type=int, default=10)
-p.add_argument('-b', '--library-type', default='sdRAD')
-p.add_argument('-e', '--enz',          default='SbfI')
-p.add_argument('-d', '--enz2',         default='MspI')
-p.add_argument('-c', '--pcr-cycles',   type=int, default=0)
-p.add_argument('-v', '--coverage',     type=int, default=20)
-
-# Overwrite the help/usage behavior.
-p.format_usage = lambda : '''\
+usage = '''\
 radinitio --genome path --chromosomes path --out-dir dir [(demographic model options)] [(library options)] [--threads int]
 
 Input/Output files:
@@ -58,50 +43,75 @@ Library preparation/sequencing:
     -c, --pcr-cycles:    Number of PCR cycles  (default = 0)
     -v, --coverage:      Sequencing coverage  (default = 20)
 '''
-p.format_help = p.format_usage
 
-args = p.parse_args()
-args.out_dir = args.out_dir.rstrip('/')
-assert args.n_pops >= 1
+def parse_args():
+    p = argparse.ArgumentParser()
+    p.add_argument('-g', '--genome',       required=True)
+    p.add_argument('-l', '--chromosomes',  required=True)
+    p.add_argument('-o', '--out-dir',      required=True)
+    p.add_argument('-p', '--n-pops',       type=int, default=2)
+    p.add_argument('-n', '--pop-eff-size', type=float, default=5e3)
+    p.add_argument('-s', '--n-seq-indv',    type=int, default=10)
+    p.add_argument('-b', '--library-type', default='sdRAD')
+    p.add_argument('-e', '--enz',          default='SbfI')
+    p.add_argument('-d', '--enz2',         default='MspI')
+    p.add_argument('-c', '--pcr-cycles',   type=int, default=0)
+    p.add_argument('-v', '--coverage',     type=int, default=20)
 
-# Load the genome.
-genome_dict = ri.load_genome(args.genome, open(args.chromosomes).read().split())
+    # Overwrite the help/usage behavior.
+    p.format_usage = lambda : usage
+    p.format_help = p.format_usage
 
-# Msprime parameters
-pops = [
-    msprime.PopulationConfiguration(
-        sample_size = 2 * args.n_seq_indv,
-        initial_size = args.pop_eff_size,
-        growth_rate = 0.0)
-    for i in range(args.n_pops) ]
-msprime_simulate_args = {
-    'mutation_rate' : 7e-8,
-    'population_configurations' : pops }
-if args.n_pops > 1:
-    # Add the migration matrix.
-    mig_r = 0.001
-    m = mig_r / (4 * (args.n_pops - 1)) # per generation migration rate FIXME: @Nicolas 2019-05-06: This needs more explanation.
-    msprime_simulate_args['migration_matrix'] = [ [
-            0 if i == j else m
-            for j in range(args.n_pops) ]
-            for i in range(args.n_pops) ]
+    args = p.parse_args()
+    args.out_dir = args.out_dir.rstrip('/')
+    assert args.n_pops >= 1
 
-# RADinito options
-muts_opts = ri.MutationModel()
-library_opts = ri.LibraryOptions(
-    library_type = args.library_type,
-    renz_1 = args.enz,
-    renz_2 = args.enz2,
-    coverage=args.coverage)
-pcr_opts = ri.PCRDups(
-    pcr_c = args.pcr_cycles,
-    n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts))
+    return args
 
-# Call radinitio.simulate()
-ri.simulate(
-    out_dir = args.out_dir,
-    genome_dict = genome_dict,
-    msprime_simulate_args = msprime_simulate_args,
-    library_opts = library_opts,
-    mutation_opts = muts_opts,
-    pcr_opts = pcr_opts)
+def main():
+    args = parse_args()
+
+    # Load the genome.
+    genome_dict = ri.load_genome(args.genome, open(args.chromosomes).read().split())
+
+    # Msprime parameters
+    pops = [
+        msprime.PopulationConfiguration(
+            sample_size = 2 * args.n_seq_indv,
+            initial_size = args.pop_eff_size,
+            growth_rate = 0.0)
+        for i in range(args.n_pops) ]
+    msprime_simulate_args = {
+        'mutation_rate' : 7e-8,
+        'population_configurations' : pops }
+    if args.n_pops > 1:
+        # Add the migration matrix.
+        mig_r = 0.001
+        m = mig_r / (4 * (args.n_pops - 1)) # per generation migration rate FIXME: @Nicolas 2019-05-06: This needs more explanation.
+        msprime_simulate_args['migration_matrix'] = [ [
+                0 if i == j else m
+                for j in range(args.n_pops) ]
+                for i in range(args.n_pops) ]
+
+    # RADinito options
+    muts_opts = ri.MutationModel()
+    library_opts = ri.LibraryOptions(
+        library_type = args.library_type,
+        renz_1 = args.enz,
+        renz_2 = args.enz2,
+        coverage=args.coverage)
+    pcr_opts = ri.PCRDups(
+        pcr_c = args.pcr_cycles,
+        n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts))
+
+    # Call radinitio.simulate
+    ri.simulate(
+        out_dir = args.out_dir,
+        genome_dict = genome_dict, # @Nicolas 2019-05-06: I think this should be genome_fa_path + chromosomes with no actual parsing, but PCRDups.n_sequenced_reads is in the way.
+        msprime_simulate_args = msprime_simulate_args,
+        library_opts = library_opts,
+        mutation_opts = muts_opts,
+        pcr_opts = pcr_opts)
+
+if __name__ == '__main__':
+    main()
