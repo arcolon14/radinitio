@@ -63,15 +63,14 @@ def parse_args():
     args = p.parse_args()
     args.out_dir = args.out_dir.rstrip('/')
     assert args.n_pops >= 1
+    assert os.path.exists(args.genome)
+    assert os.path.exists(args.chromosomes)
     assert not os.path.exists(args.out_dir)
 
     return args
 
 def main():
     args = parse_args()
-
-    # Load the genome.
-    genome_dict = ri.load_genome(args.genome, open(args.chromosomes).read().split())
 
     # Msprime parameters
     pops = [
@@ -92,6 +91,9 @@ def main():
                 for j in range(args.n_pops) ]
                 for i in range(args.n_pops) ]
 
+    chromosomes = open(args.chromosomes).read().split()
+    recomb_rate = 3e-8
+
     # RADinito options
     muts_opts = ri.MutationModel()
     library_opts = ri.LibraryOptions(
@@ -105,7 +107,9 @@ def main():
     # Call radinitio.simulate
     ri.simulate(
         out_dir = args.out_dir,
-        genome_dict = genome_dict, # @Nicolas 2019-05-06: I think this should be genome_fa_path + chromosomes with no actual parsing, but PCRDups.n_sequenced_reads is in the way.
+        genome_fa = args.genome,
+        chromosomes = chromosomes,
+        chrom_recomb_rates = recomb_rate,
         msprime_simulate_args = msprime_simulate_args,
         library_opts = library_opts,
         mutation_opts = muts_opts,

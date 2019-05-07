@@ -60,12 +60,11 @@ def chrom_set(chrom_listats_path):
 #
 # Create a chromosome class
 class Chromosome:
-    def __init__(self, chrom_id, chrom_sequence, recombination_rate=3e-8): # FIXME: @Nicolas 2019-05-06: Can't have a default recomb rate here; it will lead to problems.
-        assert type(recombination_rate) == float
+    def __init__(self, chrom_id, chrom_sequence):
         self.id = chrom_id
         self.seq = chrom_sequence
         self.len = len(self.seq)
-        self.rec = recombination_rate
+        self.rec = None
     def __str__(self):
         return '{} : {:,} bp : {}'.format(self.id, self.len, self.rec)
 
@@ -134,6 +133,7 @@ def print_msp_params(msprime_simulate_args, log_file):
 # Function to do msprime simulations for one chromosome
 def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
     assert isinstance(chromosome, Chromosome)
+    assert chromosome.rec is not None and type(chromosome.rec) == float
     simulation = msprime.simulate(
         **msprime_simulate_args,
         length = chromosome.len,
@@ -141,17 +141,13 @@ def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
     with gzip.open(vcf_path, 'wt') as vcf_file:
         simulation.write_vcf(vcf_file, 2)
 
-def sim_chromosomes(out_dir, genome_dict, msprime_simulate_args, popmap_file, ploidy=2):
-    assert os.path.exists(out_dir)
+def sim_all_chromosomes(msprime_simulate_args, genome_dict, out_dir):
     assert os.path.isdir(out_dir)
-    #    os.mkdir(out_dir)0
     for chrom_name in sorted(genome_dict.keys()):
+        print('{}...'.format(chrom_name))
         chromosome = genome_dict[chrom_name]
-        # Run msprime simulation.
-        # Write simulation output as VCF
-        o_vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
-        # TODO: Parallelize per chromosome
-    # Generate popmap
+        vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
+        sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path)
 
 # Compatible enzymes
 known_enzymes = { e[0].lower() : e for e in [
@@ -1677,20 +1673,22 @@ def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOpti
 # Main simulation wrapper
 def simulate(
         out_dir,
-        genome_dict,
+        genome_fa,
+        chromosomes,
+        chrom_recomb_rates,
         msprime_simulate_args,
         library_opts = LibraryOptions(),
         mutation_opts = MutationModel(),
         pcr_opts = PCRDups()):
 
     # Check variables and classes
-    assert type(genome_dict) == dict
+    assert type(msprime_simulate_args) == dict
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
-    assert all([ isinstance(chromosome, Chromosome) for chromosome in genome_dict.values() ])
 
     # Create the output directory.
+    assert os.path.exists(genome_fa)
     assert not os.path.exists(out_dir)
     msprime_vcf_dir = '{}/msprime_vcfs'.format(out_dir)
     master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
@@ -1705,18 +1703,28 @@ def simulate(
         sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
         print('RADinitio version {}'.format(__version__))
         print('radinitio.simulate started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
-        print('Simulating for {} chromosomes.'.format(len(genome_dict)))
+        print('Simulating for {} chromosomes.'.format(len(chromosomes)))
         print_msp_params(msprime_simulate_args, sys.stdout)
         print(mutation_opts)
         print(library_opts)
         print(pcr_opts)
 
+        # Load the genome.
+        print('Loading the genome...')
+        genome_dict = load_genome(genome_fa, chromosomes)
+
+        # Assign the chromosome recombination rates.
+        assert type(chrom_recomb_rates) in [dict, float]
+        for c in genome_dict:
+            if type(chrom_recomb_rates) == dict:
+                assert c in chrom_recomb_rates
+                genome_dict[c].rec = chrom_recomb_rates[c]
+            else:
+                genome_dict[c].rec = chrom_recomb_rates
+
         # Run msprime
         print('Simulating chromosomes with msprime...')
-        for c in sorted(genome_dict.keys()):
-            print('  {}...'.format(c), flush=True)
-            vcf_path = '{}/{}.vcf.gz'.format(out_dir, c)
-            sim_one_chromosome(msprime_simulate_args, genome_dict[c], vcf_path)
+        sim_all_chromosomes(msprime_simulate_args, genome_dict, out_dir)
         # Write the population map.
         print('Writing the popmap.tsv...', flush=True)
         popmap_file = '{}/popmap.tsv'.format(out_dir)
