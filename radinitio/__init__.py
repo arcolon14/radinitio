@@ -1285,36 +1285,13 @@ def get_clone_class_representative_value(log_a, base):
 
 #
 # Calculate number of starting templates
-def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=0.01):
-    # The fraction of "good" RAD molecules when amplifying library.
-    # Takes into account frequency of cuts, size selection, adapters, etc.
-    avog = 6.022e23
-    nuc_w = 660
-    total_molecules = (( dna_ng * avog ) / ( insert_bp * 1e9 * nuc_w)) * frac_rad_molecules
-    return int(total_molecules//n_samples)
-
-#
-# Calculate total number of template molecules based on the template/read ratio
-def total_template_molecules(n_sequenced_reads, ratio):
-    assert n_sequenced_reads != None
-    assert n_sequenced_reads > 0
-    assert ratio != None
-    template_n = n_sequenced_reads * ratio
-    return template_n
-#
-# Total number of amplified molecules obtaining during the PCR amplification process
-def get_total_amplified_molecules(ampl_clone_size_distrib, n_templates, base):
-    assert n_templates != None
-    assert n_templates > 0
-    total_amplified_molecules = 0.0
-    for log_a, prob in enumerate(ampl_clone_size_distrib):
-        a = get_clone_class_representative_value(log_a, base)
-        if a is None:
-            assert prob == 0.0
-            continue
-        total_amplified_molecules += a * prob
-    total_amplified_molecules *= n_templates
-    return int(total_amplified_molecules)
+# def total_molecules_per_sample(insert_bp, dna_ng, n_samples, frac_rad_molecules=0.01):
+#     # The fraction of "good" RAD molecules when amplifying library.
+#     # Takes into account frequency of cuts, size selection, adapters, etc.
+#     avog = 6.022e23
+#     nuc_w = 660
+#     total_molecules = (( dna_ng * avog ) / ( insert_bp * 1e9 * nuc_w)) * frac_rad_molecules
+#     return int(total_molecules//n_samples)
 
 #
 # Calculate number of mutated nodes in PCR clone tree
@@ -1426,8 +1403,7 @@ def adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, read_len,
 # p(S=s^ES=r) = sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }}
 def generate_pcr_dups_error_log_distrib(
         log_ampl_clone_size_distrib,
-        n_sequenced_reads,
-        total_amplified_molecules,
+        reads_to_templates_ratio,
         base,
         single_adj_error_distrib=None):
     max_s = 1000    # Max size of sequenced clones
@@ -1448,7 +1424,7 @@ def generate_pcr_dups_error_log_distrib(
         a = get_clone_class_representative_value(log_a, base)
         if a is None:
             continue
-        p_s_a[log_a] = poisson.pmf(range(max_s), (n_sequenced_reads * a / total_amplified_molecules))
+        p_s_a[log_a] = poisson.pmf(range(max_s), (reads_to_templates_ratio * a))
     p_s0 = None
     for s in range(max_s):
         seq_pcr_error_distrib.append([ None for r in range(s+1) ])
@@ -1553,10 +1529,9 @@ def determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
 class PCRDups:
     def __init__(self,
                  pcr_c=0,
-                 n_sequenced_reads=None, # FIXME: @Nicolas 2019-05-06: I don't get this, is it necessary? (Having to specify it when instanciating creates complications.)
                  pcr_mod_mu=0.45,
                  pcr_mod_sd=0.2,
-                 temp_ratio=2.0, # TODO: good default value?
+                 temp_ratio=2.0, # TODO: good default value? # FIXME: @2019-05-07 Nicolas: "temp" stands for temporary. And do we actually need a default? (Also for pcr_c; if there's no PCR the user may just pass None instead of a PCRDups object)
                  base=(2**0.1),
                  max_iter=100,
                  pol_error=4.4e-7,
@@ -1564,15 +1539,12 @@ class PCRDups:
         # Check classes
         assert isinstance(library_opts, LibraryOptions)
         self.pcr_cyc = pcr_c
-        if self.pcr_cyc > 0 and n_sequenced_reads == None:
-            sys.exit('\tIf performing PCR, a number of target reads is necessary.\n\tCheck `avg_num_reads()` function.')
         self.pcr_mu  = pcr_mod_mu
         self.pcr_sig = pcr_mod_sd
         self.ratio   = temp_ratio
         self.base    = base
         self.max_it  = max_iter
         self.pol_er  = pol_error
-        self.n_reads = n_sequenced_reads
         # self.n_temps = None
         # If no PCR cycles, return empty PCR clone distribution, otherwise generate distribution
         self.seq_clone_errors_freq = None
@@ -1592,11 +1564,7 @@ class PCRDups:
             # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
             seq_pcr_error_distrib = generate_pcr_dups_error_log_distrib(
                 log_ampl_clone_size_distrib,
-                self.n_reads,
-                get_total_amplified_molecules(
-                    log_ampl_clone_size_distrib,
-                    total_template_molecules(self.n_reads, self.ratio),
-                    self.base),
+                self.ratio,
                 self.base,
                 single_adj_error_distrib)
             # Convert the matrix into two lists (one of values and one of probabilities)

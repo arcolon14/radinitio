@@ -100,8 +100,7 @@ def main():
         renz_2 = args.enz2,
         coverage=args.coverage)
     pcr_opts = ri.PCRDups(
-        pcr_c = args.pcr_cycles,
-        n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts))
+        pcr_c = args.pcr_cycles)
 
     # Call radinitio.simulate
     ri.simulate(
