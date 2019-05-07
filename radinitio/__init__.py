@@ -1,4 +1,4 @@
-import random, re, gzip, time, sys, argparse, os, multiprocessing, math, pkg_resources
+import random, re, gzip, time, sys, argparse, os, multiprocessing, math, pkg_resources, datetime
 import numpy as np
 from scipy.stats import poisson, binom
 import msprime
@@ -1708,92 +1708,69 @@ def simulate(
         out_dir,
         genome_dict,
         msprime_simulate_args,
-        library_opts=LibraryOptions(),
-        mutation_opts=MutationModel(),
-        pcr_opts=PCRDups(),
-        log_file=None,
-        threads=1):
+        library_opts = LibraryOptions(),
+        mutation_opts = MutationModel(),
+        pcr_opts = PCRDups()):
 
     # Check variables and classes
     assert type(genome_dict) == dict
-    assert all([ isinstance(chromosome, Chromosome) for chromosome in genome_dict.values() ])
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
+    assert all([ isinstance(chromosome, Chromosome) for chromosome in genome_dict.values() ])
 
-    # Handle the existence of directories, etc.
-    # TODO: Avoid override @Nicolas: This would be simpler if the log file was created
-    # by simulate() rather than main() as simulate() could then start with a new directory.
+    # Create the output directory.
+    assert not os.path.exists(out_dir)
     msprime_vcf_dir = '{}/msprime_vcfs'.format(out_dir)
     master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
     rad_alleles_dir = '{}/rad_alleles'.format(out_dir)
     rad_reads_dir   = '{}/rad_reads'.format(out_dir)
-    # out_dir
-    if not os.path.exists(out_dir):
-        os.mkdir(out_dir)
-    else:
-        assert os.path.isdir(out_dir)
-    # msprime_vcf_dir
-    if not os.path.exists(msprime_vcf_dir):
-        os.mkdir(msprime_vcf_dir)
-    else:
-        assert os.path.isdir(msprime_vcf_dir)
-    # master_vcf_dir
-    if not os.path.exists(master_vcf_dir):
-        os.mkdir(master_vcf_dir)
-    else:
-        assert os.path.isdir(master_vcf_dir)
-    # rad_alleles_dir
-    if not os.path.exists(rad_alleles_dir):
-        os.mkdir(rad_alleles_dir)
-    else:
-        assert os.path.isdir(rad_alleles_dir)
-    # rad_reads_dir
-    if not os.path.exists(rad_reads_dir):
-        os.mkdir(rad_reads_dir)
-    else:
-        assert os.path.isdir(rad_reads_dir)
+    for d in [out_dir, msprime_vcf_dir, master_vcf_dir, rad_alleles_dir, rad_reads_dir]:
+        os.mkdir(d)
 
-    # Run msprime
-    for c in sorted(genome_dict.keys()):
-        vcf_path = '{}/{}.vcf.gz'.format(out_dir, c)
-        sim_one_chromosome(msprime_simulate_args, genome_dict[c], vcf_path)
-    if log_file is not None:
-        print('\n{} - Simulating chromosomes with msprime...'.format(elapsed()), file=log_file)
-        sys.stdout.flush()
-    # Write the population map.
-    popmap_file = '{}/popmap.tsv'.format(out_dir)
-    write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
-    # Merge and process variants
-    merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
-    if log_file is not None:
-        print('\n{} - Merging and processing variants...'.format(elapsed()), file=log_file)
-        sys.stdout.flush()
+    sys_stdout_bak = sys.stdout
+    try:
+        # Open the log and report parameters.
+        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
+        print('RADinitio version {}'.format(__version__))
+        print('radinitio.simulate started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        print('Simulating for {} chromosomes.'.format(len(genome_dict)))
+        print_msp_params(msprime_simulate_args, sys.stdout)
+        print(mutation_opts)
+        print(library_opts)
+        print(pcr_opts)
 
-    # Extract reference RAD loci and generate loci dictionary
-    ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-    if log_file is not None:
-        n_loci = 0
-        for chrom in sorted(genome_dict.keys()):
-            n_loci += len(ref_loci_dict[chrom])
-        print('\n{} - Simulating over {} reference RAD loci...'.format(t, n_loci), file=log_file)
+        # Run msprime
+        print('Simulating chromosomes with msprime...')
+        for c in sorted(genome_dict.keys()):
+            print('  {}...'.format(c), flush=True)
+            vcf_path = '{}/{}.vcf.gz'.format(out_dir, c)
+            sim_one_chromosome(msprime_simulate_args, genome_dict[c], vcf_path)
+        # Write the population map.
+        print('Writing the popmap.tsv...', flush=True)
+        popmap_file = '{}/popmap.tsv'.format(out_dir)
+        write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
+        # Merge and process variants.
+        print('Merging msprime VCFs and generating variants...', flush=True)
+        merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
 
-    # Filter RAD variants
-    # 1. Generate loci position set for filtering
-    loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
-    # 2. Filter
-    rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, master_vcf_dir)
-    if log_file is not None:
-        print('\n{} - Filtering RAD variants...'.format(elapsed()), file=log_file)
-        sys.stdout.flush()
-    # Extract RAD alleles
-    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts)
-    if log_file is not None:
-        print('\n{} - Extracting RAD alleles...'.format(elapsed()), file=log_file)
-        sys.stdout.flush()
-    # Sequence samples
-    sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
-    if log_file is not None:
-        print('\n{} - Sequencing library...'.format(elapsed()), file=log_file)
-        sys.stdout.flush()
+        # Extract reference RAD loci and generate loci dictionary.
+        print('Extracting RAD loci...', flush=True)
+        ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
+        print('  Extracted {} loci.'.format(sum([ len(chrom_loci) for chrom_loci in ref_loci_dict ])))
 
+        # Filter RAD variants
+        # 1. Generate loci position set for filtering
+        loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
+        # 2. Filter
+        print('Filtering RAD variants...', flush=True)
+        rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, master_vcf_dir)
+        # Extract RAD alleles
+        print('Extracting RAD alleles...', flush=True)
+        extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts)
+        # Sequence samples
+        print('Sequencing library...', flush=True)
+
+        print('radinitio.simulate completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+    finally:
+        sys.stdout = sys_stdout_bak

@@ -19,7 +19,8 @@
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
-import msprime, argparse, datetime, time
+import argparse
+import msprime
 import radinitio as ri
 
 # set command line variables:
@@ -35,7 +36,6 @@ p.add_argument('-e', '--enz',          default='SbfI')
 p.add_argument('-d', '--enz2',         default='MspI')
 p.add_argument('-c', '--pcr-cycles',   type=int, default=0)
 p.add_argument('-v', '--coverage',     type=int, default=20)
-p.add_argument('-t', '--threads',      type=int, default=1)
 
 # Overwrite the help/usage behavior.
 p.format_usage = lambda : '''\
@@ -57,9 +57,6 @@ Library preparation/sequencing:
     -d, --enz2:          Second restriction enzyme for double digest (MspI, MseI, AluI, etc.)  (default = 'MspI')
     -c, --pcr-cycles:    Number of PCR cycles  (default = 0)
     -v, --coverage:      Sequencing coverage  (default = 20)
-
-Other:
-    -t, --threads:  Number of threads  (default = 1)
 '''
 p.format_help = p.format_usage
 
@@ -67,21 +64,9 @@ args = p.parse_args()
 args.out_dir = args.out_dir.rstrip('/')
 assert args.n_pops >= 1
 
-# Open the log file.
-log_file = open('{}/radinitio.log'.format(args.out_dir), "w")
-print('RADinitio version {} started on {}.'.format(
-        ri.__version__,
-        datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ), file=log_file)
-
 # Load the genome.
 chroms = open(args.chromosomes).read().split()
 genome_dict = ri.load_genome(args.genome, chroms)
-print('\nSimulating over the following chromosomes:', file=log_file)
-for chrom in sorted(genome_dict.keys()):
-    chromosome = genome_dict[chrom]
-    assert isinstance(chromosome, ri.Chromosome) # @Nicolas 2019-05-06: The issue here is that the Chromosome.__str__() methods prints information about the object, when it is meant to print the object itself.
-    print('    {}'.format(chromosome), file=log_file)
 
 # Msprime parameters
 pops = [
@@ -101,22 +86,18 @@ if args.n_pops > 1:
             0 if i == j else m
             for j in range(args.n_pops) ]
             for i in range(args.n_pops) ]
-ri.print_msp_params(msprime_simulate_args, log_file)
 
 #
 # RADinito class options
 #
 # Mutation options
 muts_opts = ri.MutationModel()
-print('\n{} - {}'.format(ri.elapsed(), muts_opts), file=log_file)
 # Library options
 library_opts = ri.LibraryOptions(library_type=args.library_type, renz_1=args.enz, renz_2=args.enz2, coverage=args.coverage)
-print('\n{} - {}'.format(ri.elapsed(), library_opts), file=log_file)
 # PCR options
 #   @Nicolas 2019-05-06: This takes time in an unintended place, because LibraryOptions is actually more of a LibraryProperties
 n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts)
 pcr_opts = ri.PCRDups(pcr_c=args.pcr_cycles, n_sequenced_reads=n_sequenced_reads)
-print('\n{} - {}'.format(ri.elapsed(), pcr_opts), file=log_file)
 
 #
 # Main simulation wrapper
@@ -127,11 +108,4 @@ ri.simulate(
     msprime_simulate_args=msprime_simulate_args,
     library_opts=library_opts,
     mutation_opts=muts_opts,
-    pcr_opts=pcr_opts,
-    log_file=log_file,
-    threads=args.threads)
-
-# Finish and report log
-print('\n{} - RADinitio completed on {}.'.format(
-        ri.elapsed(), datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ), file=log_file)
+    pcr_opts=pcr_opts)
