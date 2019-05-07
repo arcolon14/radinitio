@@ -19,8 +19,7 @@
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
-import numpy as np
-import msprime, sys, argparse, os, datetime, time
+import msprime, argparse, datetime, time
 import radinitio as ri
 
 # set command line variables:
@@ -69,7 +68,10 @@ args.out_dir = args.out_dir.rstrip('/')
 
 # Work on log file
 log_file = open('{}/radinitio.log'.format(args.out_dir), "w")
-print('RADinitio version {} started on {}.'.format(ri.__version__, datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), file=log_file)
+print('RADinitio version {} started on {}.'.format(
+        ri.__version__,
+        datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    ),file=log_file)
 
 #
 # Genome options
@@ -79,8 +81,6 @@ chroms = None
 if args.chrom_list is not None:
     chroms = set(open(args.chrom_list).read().split())
 genome_dict = ri.load_genome(args.genome, chroms)
-print('\n{} - Loading genome...'.format(ri.elapsed()), file=log_file)
-sys.stdout.flush()
 
 #
 # Msprime parameters
@@ -104,7 +104,7 @@ if args.n_pops == 1:
 else:
     # Migration matrix for simple island model
     mig_r = 0.001
-    m = mig_r / (4 * (args.n_pops - 1)) # per generation migration rate
+    m = mig_r / (4 * (args.n_pops - 1)) # per generation migration rate FIXME: @Nicolas 2019-05-06: This needs an explanation.
     mig_matrix = [ [ 0 if i == j else m
             for j in range(args.n_pops) ]
             for i in range(args.n_pops) ]
@@ -120,26 +120,23 @@ else:
 # Set mutation options
 muts_opts = ri.MutationModel()
 print('\n{} - {}'.format(ri.elapsed(), muts_opts), file=log_file)
-sys.stdout.flush()
 # set library options
 library_opts = ri.LibraryOptions(library_type=args.library_type, renz_1=args.enz, renz_2=args.enz2, coverage=args.coverage)
 print('\n{} - {}'.format(ri.elapsed(), library_opts), file=log_file)
-sys.stdout.flush()
 # pcr opts
 #   Estimate the number of loci for PCR model
 n_sequenced_reads = ri.avg_num_reads(genome_dict, library_opts)
 #   Create model
 pcr_opts = ri.PCRDups(pcr_c=args.pcr_cycles, n_sequenced_reads=n_sequenced_reads)
 print('\n{} - {}'.format(ri.elapsed(), pcr_opts), file=log_file)
-sys.stdout.flush()
 
 # Print msprime arguments
 ri.print_msp_params(msprime_simulate_args, log_file)
 # Print Chromosome information
-print('\nSimulating over the following chromosomes (Name : Length (bp) : Recombination Rate):', file=log_file)
+print('\nSimulating over the following chromosomes:', file=log_file)
 for chrom in sorted(genome_dict.keys()):
     chromosome = genome_dict[chrom]
-    assert isinstance(chromosome, ri.Chromosome)
+    assert isinstance(chromosome, ri.Chromosome) # FIXME: @Nicolas 2019-05-06: This assert should be done where/when it is needed.
     print('    {}'.format(chromosome), file=log_file)
 
 #
@@ -171,7 +168,6 @@ ri.simulate(genome_dict=genome_dict,
             threads=args.threads)
 
 # Finish and report log
-print('\n{} - RADinitio version {} completed on {}.'.format(
-    ri.elapsed(), ri.__version__, datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+print('\n{} - RADinitio completed on {}.'.format(
+        ri.elapsed(), datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     ), file=log_file)
-sys.stdout.flush()
