@@ -60,7 +60,7 @@ def chrom_set(chrom_listats_path):
 #
 # Create a chromosome class
 class Chromosome:
-    def __init__(self, chrom_id, chrom_sequence, recombination_rate=3e-8):
+    def __init__(self, chrom_id, chrom_sequence, recombination_rate=3e-8): # FIXME: @Nicolas 2019-05-06: Can't have a default recomb rate here; it will lead to problems.
         assert type(recombination_rate) == float
         self.id = chrom_id
         self.seq = chrom_sequence
@@ -73,37 +73,26 @@ class Chromosome:
 # function to generate genome dictionary
 # structure of this dictionary:     { chromosome_id : chrom_object }
 # TODO: how to handle other recombination rates; perhaps a tsv with chrom_id<tab>rec_rate that is matched with chrom id
-def load_genome(fasta_f, chrom_selection=None, min_len=1e4): # FIXME: @Nicolas 2019-05-06: I don't think we should have a (default) min_len argument.
+#   @Nicolas 2019-05-06: See my comment at the Chrom class; it's too early to assign recombination rates.
+def load_genome(fasta_f, chrom_selection=None):
     if chrom_selection is not None:
         chrom_selection = set(chrom_selection)
-    # Create the empty dictionary
     genome_dict = dict()
-    seq = []
-    name = None
-    # Allow reading of unzipped files
-    fh = gzip.open(fasta_f, 'rt') if fasta_f.endswith('.gz') else open(fasta_f)
-    # Open and process file handle
-    for line in fh:
-        line = line.strip('\n')
-        if line[0] == '>':
-            if name is not None:
-                # Only add sequence if there is no chromosome
-                # selection or if chromosome is in the selection.
-                if chrom_selection is None or name in chrom_selection:
-                    # Only process if larger than the desired sequence length
-                    if len(''.join(seq)) >= min_len:
+    with gzip.open(fasta_f, 'rt') if fasta_f.endswith('.gz') else open(fasta_f) as f:
+        name = None
+        seq = []
+        for line in f:
+            line = line.strip('\n')
+            if line[0] == '>':
+                if name is not None:
+                    if chrom_selection is None or name in chrom_selection:
                         genome_dict[name] = Chromosome(name, ''.join(seq))
-            # Have the sequence ID be only the chromosome ID and not the whole fasta header
-            name = line[1:].split()[0]
-            # Clear old sequence when new name is seen
-            seq = []
-        else:
-            seq.append(line.upper())
-    # Only process if within the list of selected chromosomes or list is None
+                name = line[1:].split()[0]
+                seq = []
+            else:
+                seq.append(line.upper())
     if chrom_selection is None or name in chrom_selection: #FIXME: @Nicolas 2019-05-06: This seems like an `if True: ...`; also chroms that have been asked for shouldn't be filtered out.
-        # Only process if larger than the desired sequence length
-        if len(''.join(seq)) >= min_len:
-            genome_dict[name] = Chromosome(name, ''.join(seq))
+        genome_dict[name] = Chromosome(name, ''.join(seq))
     return genome_dict
 
 # Function to generate the popmap from msprime model
