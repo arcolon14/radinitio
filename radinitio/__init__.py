@@ -1393,6 +1393,16 @@ def adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, read_len,
         adj_error_dist[log_a][0] = prob_no_mut
     return adj_error_dist
 
+def get_amplification_factor(ampl_clone_size_distrib, base):
+    mean_ampl_factor = 0.0
+    for log_a, prob in enumerate(ampl_clone_size_distrib):
+        a = get_clone_class_representative_value(log_a, base)
+        if a is None:
+            assert prob == 0.0
+            continue
+        mean_ampl_factor += a * prob
+    return mean_ampl_factor
+
 #
 # Generate a single distribution containing both PCR error and duplicates by
 # applying the following formula:
@@ -1412,6 +1422,9 @@ def generate_pcr_dups_error_log_distrib(
     # First dimension clone sizes
     # Second dimension errors in that clone size
 
+    ampl_fac = get_amplification_factor(log_ampl_clone_size_distrib, base)
+    reads_to_ampl_mols_ratio = reads_to_templates_ratio / ampl_fac
+
     # Define the amplifed clone size classes
     a_classes = range(len(log_ampl_clone_size_distrib))
     # precompute the p(S=s|A=a)
@@ -1420,7 +1433,7 @@ def generate_pcr_dups_error_log_distrib(
         a = get_clone_class_representative_value(log_a, base)
         if a is None:
             continue
-        p_s_a[log_a] = poisson.pmf(range(max_s), (reads_to_templates_ratio * a))
+        p_s_a[log_a] = poisson.pmf(range(max_s), (reads_to_ampl_mols_ratio * a))
     p_s0 = None
     for s in range(max_s):
         seq_pcr_error_distrib.append([ None for r in range(s+1) ])
@@ -1527,7 +1540,7 @@ class PCRDups:
                  pcr_c=0,
                  pcr_mod_mu=0.45,
                  pcr_mod_sd=0.2,
-                 temp_ratio=2.0, # TODO: good default value? # FIXME: @2019-05-07 Nicolas: "temp" stands for temporary. And do we actually need a default? (Also for pcr_c; if there's no PCR the user may just pass None instead of a PCRDups object)
+                 reads_to_templates_ratio=0.5, # TODO: good default value? # FIXME: @2019-05-07 Nicolas: "temp" stands for temporary. And do we actually need a default? (Also for pcr_c; if there's no PCR the user may just pass None instead of a PCRDups object)
                  base=(2**0.1),
                  max_iter=100,
                  pol_error=4.4e-7,
@@ -1537,7 +1550,7 @@ class PCRDups:
         self.pcr_cyc = pcr_c
         self.pcr_mu  = pcr_mod_mu
         self.pcr_sig = pcr_mod_sd
-        self.ratio   = temp_ratio
+        self.ratio   = reads_to_templates_ratio
         self.base    = base
         self.max_it  = max_iter
         self.pol_er  = pol_error
