@@ -45,7 +45,7 @@ Library preparation/sequencing:
 '''
 
 def parse_args():
-    p = argparse.ArgumentParser()
+    p = argparse.ArgumentParser(prog='radinitio')
     p.add_argument('-g', '--genome',       required=True)
     p.add_argument('-l', '--chromosomes',  required=True)
     p.add_argument('-o', '--out-dir',      required=True)
