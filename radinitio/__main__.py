@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-
 #
 # Copyright 2019, Julian Catchen <jcatchen@illinois.edu>
 #
@@ -19,21 +17,21 @@
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
-import argparse
+import os, argparse
 import msprime
 import radinitio as ri
 
 usage = '''\
-radinitio --genome path --chromosomes path --out-dir dir [(demographic model options)] [(library options)] [--threads int]
+radinitio --genome path --chromosomes path --out-dir dir [(demographic model options)] [(library options)]
 
 Input/Output files:
     -g, --genome:        Path to reference genome (fasta file, may be gzipped). Required.
-    -l, --chromosomes:   File containing a list of chromosomes (one per line) to simulate. Required.
+    -l, --chromosomes:   File containing the list of chromosomes (one per line) to simulate. Required.
     -o, --out-dir:       Path to an output directory where all files will be written. Required.
 
 Demographic model (simple island model)
     -p, --n-pops:        Number of populations in the island model  (default = 2)
-    -n, --pop-eff-size:  Effective population size of simulated demes  (default = 5,000)
+    -n, --pop-eff-size:  Effective population size of simulated demes  (default = 5000)
     -s, --n-seq-indv:    Number of individuals sampled from each population  (default = 10)
 
 Library preparation/sequencing:
@@ -65,6 +63,7 @@ def parse_args():
     args = p.parse_args()
     args.out_dir = args.out_dir.rstrip('/')
     assert args.n_pops >= 1
+    assert not os.path.exists(args.out_dir)
 
     return args
 
