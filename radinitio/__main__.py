@@ -49,7 +49,7 @@ def parse_args():
     p.add_argument('-o', '--out-dir',      required=True)
     p.add_argument('-p', '--n-pops',       type=int, default=2)
     p.add_argument('-n', '--pop-eff-size', type=float, default=5e3)
-    p.add_argument('-s', '--n-seq-indv',    type=int, default=10)
+    p.add_argument('-s', '--n-seq-indv',   type=int, default=10)
     p.add_argument('-b', '--library-type', default='sdRAD')
     p.add_argument('-e', '--enz',          default='SbfI')
     p.add_argument('-d', '--enz2',         default='MspI')
