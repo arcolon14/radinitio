@@ -17,7 +17,7 @@
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
-import os, argparse
+import os, sys, argparse
 import msprime
 import radinitio as ri
 
@@ -60,12 +60,14 @@ def parse_args():
     p.format_usage = lambda : usage
     p.format_help = p.format_usage
 
+    # Check input arguments
     args = p.parse_args()
     args.out_dir = args.out_dir.rstrip('/')
     assert args.n_pops >= 1
     assert os.path.exists(args.genome)
     assert os.path.exists(args.chromosomes)
-    assert not os.path.exists(args.out_dir)
+    if os.path.exists(args.out_dir):
+        sys.exit("Error: '{}': cannot create directory (already exist).".format(args.out_dir))
 
     return args
 
