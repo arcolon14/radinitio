@@ -1767,6 +1767,8 @@ def simulate(
         # Extract RAD alleles
         print('Extracting RAD alleles...', flush=True)
         extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts)
+        # Print the distribution of PCR clone sizes.
+        pcr_opts.print_seq_clone_dist(out_dir)
         # Sequence samples
         print('Sequencing library...', flush=True)
 

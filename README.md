@@ -30,15 +30,15 @@ The reference genome is *in silico* digested to obtain a series of refence RAD l
 
 Once extracted, the alleles for each sample are randomly sampled to obtain paired-end sequences for each allele template. The alleles are sampled with replacement, proportional to the desired sequencing coverage of the library. Each iteration of the sampling is treated as an independent sequence template that is truncated to a random lenth sampled from a simulated insert size distribution. A PCR duplicate distribution, generaed from an user defined model, can be applied to the sampling process, resulting in the duplicate sampling of unique template sequences. This process can also introduce random error to the sequence, simulating the generation of PCR errors. Finally, paired end sequence are generated from the each of each template, each with its own unique sequencing error.
 
-The corresponding functions for each stage can be run independently. We do provide a wrapper script, `radinitio`, that calls the top-level `ri.simulate()` function which runs the pipeline from start to finish. Advanced users can run the pipeline through the Python API, which allows for the generation of more complex demographic models, define finer details of the library preparation process, and running componments of the pipeline independently.
+The corresponding functions for each stage can be run independently. We do provide a wrapper script, `radinitio`, that calls the top-level `radinitio.simulate()` function which runs the pipeline from start to finish. Advanced users can run the pipeline through the Python API, which allows for the generation of more complex demographic models, define finer details of the library preparation process, and running componments of the pipeline independently.
 
-## Command line
+## Command line interface
 
 The simplest way to run **RADinitio** is to execute the module via the `radinitio` command line
-wrapper, which then calls the top-level `ri.simulate()` function, which runs all the stages of the
+wrapper, which then calls the top-level `radinitio.simulate()` function, which runs all the stages of the
 pipeline.
 
-### Command line options
+### Usage & options
 
 The program options are the following:
 
@@ -74,28 +74,7 @@ radinitio --genome path --chromosomes path --out-dir dir [(demographic model opt
 
 `-v`, `--coverage` : (*int*) Sequencing coverage (default = 20)
 
-### Example usage for sdRAD library
-
-```sh
-radinitio \
-    --genome ./genome/reference.fa.gz \
-    --chromosomes ./genome/chrom.list \
-    --out-dir ./simulations/ \
-    --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10 \
-    --lib-type sdRAD --enz SbfI --pcr-cycles 12 --coverage 30
-```
-
-### Example usage for ddRAD library
-
-```sh
-radinitio \
-    --genome ./genome/reference.fa.gz \
-    --chromosomes ./genome/chrom.list \
-    --out-dir ./simulations/ \
-    --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10 \
-    --lib-type ddRAD --enz PstI --enz2 MspI \
-    --pcr-cycles 12 --coverage 30
-```
+### Explanation of options
 
 `reference.fa.gz` is a genome fasta file. **RADinitio** can simulate using both compressed and uncompressed fasta files.
 
@@ -112,15 +91,36 @@ chrom_3
 
 `--n-pops`, `--n-seq-indv`, and `--pop-eff-size` contains the parameters of a simple **msprime** island demographic model. In this example, we are simulating 4 populations with an effective population size of 2,500 individuals each, from which we sample 10 individuals each. More complex demographic parameters can be generated using additional **RADinitio** functions. For more information regarding the demographic model parameters, please check the [**msprime** documentation](https://msprime.readthedocs.io/en/stable/ "msprime documentation").
 
-For our *sdRAD* example (`--library-type sdRAD`), `--enz` is the main restriction enzyme used for generating a single-digest RADseq library, as described by the protocols by [Baird, et al. 2008](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0003376 "Baird, et al. 2008") and [Etter, et al. 2011](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0018561 "Etter, et al. 2011"). In this example, the restriction enzyme *SbfI* is used, but other enzymes such as *EcoRI*, *PstI*, *BamHI*, among others, are available. The simulated library will have an average insert size of 350bp (+-35bp), and 2x150bp paired end reads. Additional library parameters can be generated using additional **RADinitio** functions.
+For the *sdRAD* example below (`--library-type sdRAD`), `--enz` is the main restriction enzyme used for generating a single-digest RADseq library, as described by the protocols by [Baird, et al. 2008](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0003376 "Baird, et al. 2008") and [Etter, et al. 2011](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0018561 "Etter, et al. 2011"). In this example, the restriction enzyme *SbfI* is used, but other enzymes such as *EcoRI*, *PstI*, *BamHI*, among others, are available. The simulated library will have an average insert size of 350bp (+-35bp), and 2x150bp paired end reads. Additional library parameters can be generated using additional **RADinitio** functions.
 
-The *ddRAD* example (`--library-type ddRAD`), uses a double restriction enzyme combination, as described in the protocol by [Peterson, et al. 2012](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037135 "Peterson, et al. 2012"), where `--enz` is the rare (main) cutter, *PstI* in this case, and `--enz2` is the common (or double) cutter enzyme (*MspI*). The simulated library will have an minimum insert size of 250bp, a maximum insert size of 500bp, and 2x150bp paired end reads. Additional library parameters can be generated using additional **RADinitio** functions.
+The *ddRAD* example (`--library-type ddRAD`) uses a double restriction enzyme combination, as described in the protocol by [Peterson, et al. 2012](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037135 "Peterson, et al. 2012"), where `--enz` is the rare (main) cutter, *PstI* in this case, and `--enz2` is the common (or double) cutter enzyme (*MspI*). The simulated library will have an minimum insert size of 250bp, a maximum insert size of 500bp, and 2x150bp paired end reads. Additional library parameters can be generated using additional **RADinitio** functions.
 
 `--pcr-cycles` defines a RAD library enriched using 12 cycles of PCR. The library has a 2:1 template molecules to sequenced reads ratio. More complex PCR parameters can be generated using additional **RADinitio** functions.
 
 `--coverage` defines the per-locus sequencing depth of the library, in this case 30X. 
 
-## Outputs
+### Examples
+
+```sh
+# Simulating a sdRAD library:
+radinitio \
+    --genome ./genome/reference.fa.gz \
+    --chromosomes ./genome/chrom.list \
+    --out-dir ./simulations/ \
+    --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10 \
+    --lib-type sdRAD --enz SbfI --pcr-cycles 12 --coverage 30
+
+# Simulating a ddRAD library:
+radinitio \
+    --genome ./genome/reference.fa.gz \
+    --chromosomes ./genome/chrom.list \
+    --out-dir ./simulations/ \
+    --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10 \
+    --lib-type ddRAD --enz PstI --enz2 MspI \
+    --pcr-cycles 12 --coverage 30
+```
+
+### Outputs
 
 Running the `radinitio` wrapper script on the `simulations` directory will generate a series of subdirectories and files containing the outputs of the pipeline. The structire of the output directory is the following:
 
@@ -157,7 +157,7 @@ simulations/rad_reads:
     msp_4.1.fa.gz   msp_4.2.fa.gz
 ```
 
-### Top level directory
+#### Top level directory
 
 A `popmap.tsv` file is generated in the top level output directory. It will contain the ids for all samples and their population of origin in the **msprime** demographic model. Samples are named with the `msp_` suffix (for **msprime** sample) and a id number.
 
@@ -199,11 +199,11 @@ Here, the `clone_size` describes the number of molecules in a clone. A clone siz
 
 The `radinitio.log` file is generated on the top level outoput directory. It contains information on the **RADinitio** version, a time stamp on the current run, as well as information on the different stages of the program.
 
-### `msprime_vcfs/`
+#### `msprime_vcfs/` directory
 
 The `msprime_vcfs/` directory contains output VCFs product of the **msprime** simulations. Chromosomes are simulated independently, thus one VCF is generated per chromosome using `msprime.write_vcf()`. These reference and alternative alleles present in these files are placeholders, and are processed when the variants are merged.
 
-### `ref_loci_vars/`
+#### `ref_loci_vars/` directory
 
 The `ref_loci_vars/` directory contains the processed genome-wide variants, stored in the `ri_master.vcf.gz` file. Variants in this file have been merged from all the simulated VCFs and have been projected against the defined reference genome to obtain the correct reference alleles, while the alternative alleles are mutated accordingly. The new alleles might contains indels simulated using the parameters specified in `ri.MutationModel()`. By default, indels have a 1% frequency.
 
@@ -237,7 +237,7 @@ chrom_1     65488    pos      rm_too_close
 chrom_1     65746    neg      rm_too_close
 ```
 
-### `rad_alleles/`
+#### `rad_alleles/` directory
 
 `rad_alleles/` contains per-individual gzipped fasta files contining the RAD alleles for each simulated sample. For each allele, the fasta headers contains the following information:
 
@@ -258,7 +258,7 @@ TGCAGGGGCCCCCGCACCACACGTTGGGAACCCCTGATTGACCAGAAACATATTAAAGTTGTGACATCATCAGAGATTCA
 TGCAGGGGCCCCCGCACCACACGTTGGGAACCCCTGATTGACCACAAACATATTAAAGTTGTGACATCATCAGAGATTCATGAAAACGCTCCTGTCACAATG...
 ```
 
-### `rad_reads/`
+#### `rad_reads/` directory
 
 `rad_reads/` contains per-individual gzipped paired-end fasta files contining the RAD reads for each simulated sample. For each individual read, the fasta headers contains the following information:
 
@@ -285,9 +285,9 @@ TGCAGGGCTTCCACTCCATACTTGTAAAATTAGGGGAAAACACTTTTTTTAACCTCCCAGTCCGGAAAAGAATCCCAACA
 
 The contents of `rad_reads/` contain the main output of **RADinitio**. These reads behave as empirical paired-end reads and are fully compatible with the majority of bioinformatic software.
 
-## Tutorial
+### Tutorial
 
-### Simple simulation
+#### Simple simulation
 
 Once **RADinitio** has been installed, a simple simulation can be run using the `radinitio` wrapper script. For this, we first need a reference genome to simulate over. If you don't have any genomes available, you can download one from a public database. For this example, we are downloading the three-spine stickleback (*Gasterosteus aculeatus*) from the [ENSEMBL database](https://useast.ensembl.org/Gasterosteus_aculeatus/Info/Index "ENSEMBL database"). Let's create a new `simulations` directory and download the genome. Run the following commands:
 
@@ -356,6 +356,77 @@ reference_rad_loci_SbfI.stats.gz
 ```
 
 The simulated reads are stored in `rad_reads/` and can then be used for other bioinformatic applications applications.
+
+## Python interface
+
+(Under construction.)
+
+Any custom arguments to `msprime.simulate()` may be supplied in the form of a dictionary,
+which must be passed to `radinitio.simulate()` using the `msprime_simulate_args` argument.
+However, the `length` of each chromosome is taken from the supplied reference genome,
+and the recombination rates must be supplied separately using `radinitio.simulate()`'s
+`chrom_recomb_rates` argument, which may be a single `float` or a dictionary specifying
+per-chromosome recombination rates.
+
+The parameters for simulating the preparation of the RAD library and its sequencing can be
+controlled via dedicated classes. For instance, the `library_opts` parameter of
+`radinitio.simulate()` should be an instance of the `LibraryOptions` type.
+
+For example, this the `radinitio.main()` function (as of v1.0.0):
+
+```py
+import radinitio, msprime
+def main():
+    args = parse_args()
+
+    # Msprime parameters
+    # Create the population(s).
+    pops = [
+        msprime.PopulationConfiguration(
+            sample_size = 2 * args.n_seq_indv,
+            initial_size = args.pop_eff_size,
+            growth_rate = 0.0)
+        for i in range(args.n_pops) ]
+    msprime_simulate_args = {
+        'mutation_rate' : 7e-8,
+        'population_configurations' : pops }
+    if args.n_pops > 1:
+        # Create the (symmetric) migration matrix.
+        # In msprime, each element `M[j,k]` of the migration matrix defines the fraction
+        # of population `j` that consists of migrants from population `k` in each generation.
+        # Additionally, there should be zeroes on the diagonal.
+        pop_immigration_rate = 0.001 # Total per-population per-generation immigration rate.
+        m = pop_immigration_rate / (args.n_pops - 1)
+        migration_matrix = [ [
+                0 if k == j else m
+                for k in range(args.n_pops) ]
+                for j in range(args.n_pops) ]
+        msprime_simulate_args['migration_matrix'] = migration_matrix
+
+    chromosomes = open(args.chromosomes).read().split()
+    recomb_rate = 3e-8
+
+    # RADinito options
+    muts_opts = radinitio.MutationModel()
+    library_opts = radinitio.LibraryOptions(
+        library_type = args.library_type,
+        renz_1 = args.enz,
+        renz_2 = args.enz2,
+        coverage=args.coverage)
+    pcr_opts = ri.PCRDups(
+        pcr_c = args.pcr_cycles)
+
+    # Call radinitio.simulate
+    radinitio.simulate(
+        out_dir = args.out_dir,
+        genome_fa = args.genome,
+        chromosomes = chromosomes,
+        chrom_recomb_rates = recomb_rate,
+        msprime_simulate_args = msprime_simulate_args,
+        library_opts = library_opts,
+        mutation_opts = muts_opts,
+        pcr_opts = pcr_opts)
+```
 
 ## Authors
 

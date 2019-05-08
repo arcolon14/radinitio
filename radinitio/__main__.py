@@ -122,8 +122,5 @@ def main():
         mutation_opts = muts_opts,
         pcr_opts = pcr_opts)
 
-    # Print PCR duplicate distribution
-    pcr_opts.print_seq_clone_dist(args.out_dir)
-
 if __name__ == '__main__':
     main()
