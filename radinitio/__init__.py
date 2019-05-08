@@ -90,7 +90,7 @@ def load_genome(fasta_f, chrom_selection=None):
                 seq = []
             else:
                 seq.append(line.upper())
-    if chrom_selection is None or name in chrom_selection: #FIXME: @Nicolas 2019-05-06: This seems like an `if True: ...`; also chroms that have been asked for shouldn't be filtered out.
+    if chrom_selection is None or name in chrom_selection:
         genome_dict[name] = Chromosome(name, ''.join(seq))
     return genome_dict
 
@@ -1540,7 +1540,7 @@ class PCRDups:
                  pcr_c=0,
                  pcr_mod_mu=0.45,
                  pcr_mod_sd=0.2,
-                 reads_to_templates_ratio=0.5, # TODO: good default value? # FIXME: @2019-05-07 Nicolas: "temp" stands for temporary. And do we actually need a default? (Also for pcr_c; if there's no PCR the user may just pass None instead of a PCRDups object)
+                 reads_to_templates_ratio=0.5, # TODO: good default value?
                  base=(2**0.1),
                  max_iter=100,
                  pol_error=4.4e-7,
