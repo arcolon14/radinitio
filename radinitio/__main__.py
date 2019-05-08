@@ -25,9 +25,9 @@ usage = '''\
 radinitio --genome path --chromosomes path --out-dir dir [(demographic model options)] [(library options)]
 
 Input/Output files:
-    -g, --genome:        Path to reference genome (fasta file, may be gzipped). Required.
-    -l, --chromosomes:   File containing the list of chromosomes (one per line) to simulate. Required.
-    -o, --out-dir:       Path to an output directory where all files will be written. Required.
+    -g, --genome:        Path to reference genome (fasta file, may be gzipped). (Required)
+    -l, --chromosomes:   File containing the list of chromosomes (one per line) to simulate. (Required)
+    -o, --out-dir:       Path to an output directory where all files will be written. Will be created and must not exist. (Required)
 
 Demographic model (simple island model)
     -p, --n-pops:        Number of populations in the island model  (default = 2)

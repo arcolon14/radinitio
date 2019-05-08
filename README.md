@@ -48,11 +48,11 @@ radinitio --genome path --chromosomes path --out-dir dir [(demographic model opt
 
 #### Input/Output files
 
-`-g`, `--genome` : Path to reference genome (fasta file)
+`-g`, `--genome` : Path to reference genome (fasta file, may be gzipped). Required.
 
-`-l`, `--chromosomes` : File containing the list of chromosomes (one per line) to simulate.
+`-l`, `--chromosomes` : File containing the list of chromosomes (one per line) to simulate. Required.
 
-`-o`, `--out-dir` : Path to an output directory where all files will be written
+`-o`, `--out-dir` : Path to an output directory where all files will be written. Will be created and must **not** exist. Required.
 
 #### Demographic model (simple island model)
 
@@ -110,13 +110,13 @@ chrom_3
 ...
 ```
 
-`--n-pops`, `--n-seq-indv`, and `--pop-eff-size` contains the parameters of a simple **msprime** island demographic model. In this example, we are simulating 4 populations with an effective population size of 2,500 individuals each, from which we sample 10 individuals each. More complex demographic parameters can be generated using additional **RADinitio** functions.
+`--n-pops`, `--n-seq-indv`, and `--pop-eff-size` contains the parameters of a simple **msprime** island demographic model. In this example, we are simulating 4 populations with an effective population size of 2,500 individuals each, from which we sample 10 individuals each. More complex demographic parameters can be generated using additional **RADinitio** functions. For more information regarding the demographic model parameters, please check the [**msprime** documentation](https://msprime.readthedocs.io/en/stable/ "msprime documentation").
 
 For our *sdRAD* example (`--library-type sdRAD`), `--enz` is the main restriction enzyme used for generating a single-digest RADseq library, as described by the protocols by [Baird, et al. 2008](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0003376 "Baird, et al. 2008") and [Etter, et al. 2011](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0018561 "Etter, et al. 2011"). In this example, the restriction enzyme *SbfI* is used, but other enzymes such as *EcoRI*, *PstI*, *BamHI*, among others, are available. The simulated library will have an average insert size of 350bp (+-35bp), and 2x150bp paired end reads. Additional library parameters can be generated using additional **RADinitio** functions.
 
 The *ddRAD* example (`--library-type ddRAD`), uses a double restriction enzyme combination, as described in the protocol by [Peterson, et al. 2012](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037135 "Peterson, et al. 2012"), where `--enz` is the rare (main) cutter, *PstI* in this case, and `--enz2` is the common (or double) cutter enzyme (*MspI*). The simulated library will have an minimum insert size of 250bp, a maximum insert size of 500bp, and 2x150bp paired end reads. Additional library parameters can be generated using additional **RADinitio** functions.
 
-`pcr-cycles` defines a RAD library enriched using 12 cycles of PCR. The library has a 2:1 template molecules to sequenced reads ratio. More complex PCR parameters can be generated using additional **RADinitio** functions.
+`--pcr-cycles` defines a RAD library enriched using 12 cycles of PCR. The library has a 2:1 template molecules to sequenced reads ratio. More complex PCR parameters can be generated using additional **RADinitio** functions.
 
 `--coverage` defines the per-locus sequencing depth of the library, in this case 30X. 
 
@@ -128,6 +128,7 @@ Running the `radinitio` wrapper script on the `simulations` directory will gener
 simulations:
     popmap.tsv
     radinitio.log
+    sequenced_clone_distrib.tsv
 
 simulations/msprime_vcfs:
     chrom_1.vcf.gz
@@ -167,6 +168,36 @@ msp_2   pop1
 msp_3   pop1
 msp_4   pop2
 ```
+
+The `sequenced_clone_distrib.tsv` contains information regarding the sequenced clone distribution generated during the most recent run. This distribution is the product of **RADinitio**'s PCR model and is representative of the PCR duplicates observed in the simulated reads, if any. By default, no PCR cycles are enabled, thus the model returns:
+
+```sh
+clone_size  n_errors  clone_prob
+0           0         0
+1           0         1.0
+1           1         0
+```
+
+In this distribution, 100% of reads originate from a sequenced clone of size 1 (a clone containing a single molecule) without any errors. Since there was no PCR amplification, the original template molecule is sampled and "sequenced". However, if PCR cycles are defined by the user using the `--pcr-cycles` option more complex clones can be sampled, resulting in PCR duplicates.
+
+```sh
+clone_size  n_errors  clone_prob
+0           0         0
+1           0         0.722149
+1           1         8.58233e-05
+2           0         0.211999
+2           1         3.77304e-05
+2           2         1.25639e-05
+3           0         0.0521028
+3           1         1.10092e-05
+3           2         5.04165e-06
+3           3         1.72311e-06
+...
+```
+
+Here, the `clone_size` describes the number of molecules in a clone. A clone size of *n* means that *n* molecules where sampled from a single clone. *n* copies of the same sequence will be saved as reads, with *n - 1* being PCR duplicates. Moreover, clones can also contain molecules with PCR error (`n_errors`). A clone of size *n* can contain up to *n* molecules with error. `clone_prob` is the probability if sampling a clone with given size and error properties, and describes the distribution of PCR duplicates and errors in the simulated data.
+
+The `radinitio.log` file is generated on the top level outoput directory. It contains information on the **RADinitio** version, a time stamp on the current run, as well as information on the different stages of the program.
 
 ### `msprime_vcfs/`
 
@@ -279,20 +310,20 @@ Now that we have the reference genome and the list of chromosomes we can run `ra
 
 ```sh
 radinitio --genome Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz --chromosomes chrom.list \
-    --out-dir ./ --library-type sdRAD --enz SbfI --n-pops 2 --n-seq-indv 10 --coverage 10
+    --out-dir ri_tutorial --library-type sdRAD --enz SbfI --n-pops 2 --n-seq-indv 10 --coverage 10
 ```
 
-Once completed, you can check the output directories by running:
+Once completed, you can move to the new output directory and check its contents by running:
 
 ```sh
+cd ri_tutorial
 ls *
 ```
 
 The output should look like this:
 
 ```sh
-Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz 
-popmap.tsv  chrom.list  radinitio.log
+popmap.tsv  radinitio.log  sequenced_clone_distrib.tsv
 
 msprime_vcfs:
 groupI.vcf.gz  groupII.vcf.gz  groupIII.vcf.gz

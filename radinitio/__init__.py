@@ -1581,12 +1581,11 @@ class PCRDups:
         # Convert into single list of clone sizes and calculate PCR duplicates
         dup_distrib = get_duplicate_only_distrib(self.seq_clone_errors_freq, self.seq_clone_errors_vals)
         self.perc_duplicates = calculate_perc_duplicates(dup_distrib)
-    # TODO: generate logs for the PCR distributions
-    def print_clone_histogram(self, out_dir):
+    # Function to print PCR sequenced clone distribution
+    def print_seq_clone_dist(self, out_dir):
         clone_dist = open('{}/sequenced_clone_distrib.tsv'.format(out_dir), 'w')
         clone_dist.write('clone_size\tn_errors\tclone_prob\n')
         for i in range(len(self.seq_clone_errors_vals)):
-            # print(self.seq_clone_errors_vals[i], self.seq_clone_errors_freq[i])
             clone_dist.write('{}\t{}\t{:.6g}\n'.format(self.seq_clone_errors_vals[i][0],
                 self.seq_clone_errors_vals[i][1],
                 self.seq_clone_errors_freq[i]))
