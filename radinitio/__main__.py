@@ -75,6 +75,7 @@ def main():
     args = parse_args()
 
     # Msprime parameters
+    # Create the population(s).
     pops = [
         msprime.PopulationConfiguration(
             sample_size = 2 * args.n_seq_indv,
@@ -85,13 +86,17 @@ def main():
         'mutation_rate' : 7e-8,
         'population_configurations' : pops }
     if args.n_pops > 1:
-        # Add the migration matrix.
-        mig_r = 0.001
-        m = mig_r / (4 * (args.n_pops - 1)) # per generation migration rate FIXME: @Nicolas 2019-05-06: This needs more explanation.
-        msprime_simulate_args['migration_matrix'] = [ [
-                0 if i == j else m
+        # Create the (symmetric) migration matrix.
+        # In msprime, each element `M[j,k]` of the migration matrix defines the fraction
+        # of population `j` that consists of migrants from population `k` in each generation.
+        # Additionally, there should be zeroes on the diagonal.
+        pop_immigration_rate = 0.001 # Total per-population per-generation immigration rate.
+        m = pop_immigration_rate / (args.n_pops - 1)
+        migration_matrix = [ [
+                0 if k == j else m
+                for k in range(args.n_pops) ]
                 for j in range(args.n_pops) ]
-                for i in range(args.n_pops) ]
+        msprime_simulate_args['migration_matrix'] = migration_matrix
 
     chromosomes = open(args.chromosomes).read().split()
     recomb_rate = 3e-8
