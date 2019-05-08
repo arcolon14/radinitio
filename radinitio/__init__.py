@@ -1771,6 +1771,7 @@ def simulate(
         pcr_opts.print_seq_clone_dist(out_dir)
         # Sequence samples
         print('Sequencing library...', flush=True)
+        sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
 
         print('radinitio.simulate completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
     finally:
