@@ -120,15 +120,15 @@ def print_msp_params(msprime_simulate_args, log_file):
     pop_conf = msprime_simulate_args['population_configurations']
     print('''\nmsprime demographic model options:
     Mutation rate : {}
-    Number of populations : {}'''.format(msprime_simulate_args['mutation_rate'], len(pop_conf)), file=log_file)
+    Number of populations : {}'''.format(msprime_simulate_args['mutation_rate'], len(pop_conf)), file=log_file, flush=True)
     for i in range(len(pop_conf)):
-        print('    Pop {} Ne : {}'.format(i+1, pop_conf[i].initial_size), file=log_file)
-        print('    Pop {} sample size : {}'.format(i+1, pop_conf[i].sample_size//2), file=log_file)
+        print('    Pop {} Ne : {}'.format(i+1, pop_conf[i].initial_size), file=log_file, flush=True)
+        print('    Pop {} sample size : {}'.format(i+1, pop_conf[i].sample_size//2), file=log_file, flush=True)
     if len(pop_conf) > 1:
-        print('    Migration matrix :',  file=log_file)
+        print('    Migration matrix :',  file=log_file, flush=True)
         mig_mat = msprime_simulate_args['migration_matrix']
         for row in mig_mat:
-            print('        ', row,  file=log_file)
+            print('        ', row,  file=log_file, flush=True)
 
 # Function to do msprime simulations for one chromosome
 def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
@@ -144,7 +144,7 @@ def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
 def sim_all_chromosomes(msprime_simulate_args, genome_dict, out_dir):
     assert os.path.isdir(out_dir)
     for chrom_name in sorted(genome_dict.keys()):
-        print('{}...'.format(chrom_name))
+        print('    {}...'.format(chrom_name), flush=True)
         chromosome = genome_dict[chrom_name]
         vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
         sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path)
@@ -635,10 +635,13 @@ class MutationModel:
             'C' : ['A','G','T'],
             'G' : ['A','C','T'],
             'T' : ['A','C','G']}
-        if ref == 'N':
+        if ref in mutations_comb.keys():
+            return mutations_comb[ref][np.random.randint(3)]
+        elif ref == 'N':
             return 'N'
         else:
-            return mutations_comb[ref][np.random.randint(3)]
+            print('Mutating a non \'ACGT\', non-N nucleotide!', file=sys.stderr)  # FIXME: @Angel 20190510: Should this be the right way of handing this?
+            return 'N'
     # Function to mutate reference allele for simulated variants
     def mutate(self, variant_position, chrom_sequence):
         nucleotides = ['A', 'C', 'G', 'T']
@@ -1721,16 +1724,16 @@ def simulate(
     try:
         # Open the log and report parameters.
         sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
-        print('RADinitio version {}'.format(__version__))
-        print('radinitio.simulate started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
-        print('Simulating for {} chromosomes.'.format(len(chromosomes)))
+        print('RADinitio version {}'.format(__version__), flush=True)
+        print('radinitio.simulate started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
         print_msp_params(msprime_simulate_args, sys.stdout)
-        print(mutation_opts)
-        print(library_opts)
-        print(pcr_opts)
+        print(mutation_opts, flush=True)
+        print(library_opts, flush=True)
+        print(pcr_opts, flush=True)
 
         # Load the genome.
-        print('Loading the genome...')
+        print('Loading the genome...', flush=True)
         genome_dict = load_genome(genome_fa, chromosomes)
 
         # Assign the chromosome recombination rates.
@@ -1743,7 +1746,7 @@ def simulate(
                 genome_dict[c].rec = chrom_recomb_rates
 
         # Run msprime
-        print('Simulating chromosomes with msprime...')
+        print('Simulating chromosomes with msprime...', flush=True)
         sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir)
         # Write the population map.
         print('Writing the popmap.tsv...', flush=True)
@@ -1756,7 +1759,7 @@ def simulate(
         # Extract reference RAD loci and generate loci dictionary.
         print('Extracting RAD loci...', flush=True)
         ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-        print('Extracted {} loci.'.format(sum([ len(chrom_loci) for chrom_loci in ref_loci_dict ])))
+        print('Extracted {} loci.'.format(sum([ len(chrom_loci) for chrom_loci in ref_loci_dict ])), flush=True)
 
         # Filter RAD variants
         # 1. Generate loci position set for filtering
@@ -1773,6 +1776,6 @@ def simulate(
         print('Sequencing library...', flush=True)
         sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
 
-        print('radinitio.simulate completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")))
+        print('\nradinitio.simulate completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
     finally:
         sys.stdout = sys_stdout_bak
