@@ -92,7 +92,56 @@ def load_genome(fasta_f, chrom_selection=None):
                 seq.append(line.upper())
     if chrom_selection is None or name in chrom_selection:
         genome_dict[name] = Chromosome(name, ''.join(seq))
+    # Check if there's any problems with genome
+    check_invalid_chars_in_genome(genome_dict)
+    # Return of all sequences are legal
     return genome_dict
+
+# Function to go over chromosome dictionary and tally characters
+# Will return error if they are non 'ACGTN' characters present
+def check_invalid_chars_in_genome(genome_dict):
+    assert type(genome_dict) == dict
+    # list to house all possible ascii chars
+    ascii_char_list = np.zeros(128, dtype=int)
+    # loop over chrom dict
+    for chrom in sorted(genome_dict.keys()):
+        chromosome = genome_dict[chrom]
+        assert isinstance(chromosome, Chromosome)
+        for bp in chromosome.seq:
+            index = ord(bp)
+            ascii_char_list[index] += 1
+    #
+    # Check the characters
+    #
+    # Allowed:
+    #   65 A * Adenine
+    #   67 C * Cytosine
+    #   71 G * Guanine
+    #   78 N * Any
+    #   84 T * Thymine
+
+    # Not Allowed
+    #   66 B * C or G or T
+    #   68 D * A or G or T
+    #   72 H * A or C or T
+    #   75 K * G or T
+    #   77 M * A or C
+    #   82 R * A or G
+    #   83 S * G or C
+    #   85 U * Uracyl
+    #   86 V * A or C or G
+    #   87 W * A or T
+    #   89 Y * C or T
+
+    # Check the found characters
+    found_chars = list()
+    for i in range(len(ascii_char_list)):
+        if ascii_char_list[i] != 0:
+            found_chars.append(chr(i))
+    found_chars = set(found_chars)
+    # Check for equality
+    if found_chars != set(['A','C','G','T','N']) or found_chars != set(['A','C','G','T']):
+        sys.exit('ERROR: Genome contains non-allowed characters. Only characters allowed in sequence are \'A\', \'C\', \'G\', \'T\', and \'N\'')
 
 # Function to generate the popmap from msprime model
 def write_popmap(popmap_file, population_configurations, ploidy = 2):
