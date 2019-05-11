@@ -74,6 +74,7 @@ class Chromosome:
 # TODO: how to handle other recombination rates; perhaps a tsv with chrom_id<tab>rec_rate that is matched with chrom id
 #   @Nicolas 2019-05-06: See my comment at the Chrom class; it's too early to assign recombination rates.
 def load_genome(fasta_f, chrom_selection=None):
+    nucleotides = ['A', 'C', 'G', 'T', 'N']
     if chrom_selection is not None:
         chrom_selection = set(chrom_selection)
     genome_dict = dict()
@@ -82,14 +83,18 @@ def load_genome(fasta_f, chrom_selection=None):
         seq = []
         for line in f:
             line = line.strip('\n')
+            # Check if its ID or sequence
             if line[0] == '>':
                 if name is not None:
                     if chrom_selection is None or name in chrom_selection:
                         genome_dict[name] = Chromosome(name, ''.join(seq))
                 name = line[1:].split()[0]
                 seq = []
-            else:
+            elif line[0].upper() in nucleotides:
                 seq.append(line.upper())
+            else:
+                # Ignore any other non-sequence, non-comment line
+                continue
     if chrom_selection is None or name in chrom_selection:
         genome_dict[name] = Chromosome(name, ''.join(seq))
     # Check if there's any problems with genome
