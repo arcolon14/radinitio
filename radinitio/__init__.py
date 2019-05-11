@@ -140,8 +140,9 @@ def check_invalid_chars_in_genome(genome_dict):
             found_chars.append(chr(i))
     found_chars = set(found_chars)
     # Check for equality
-    if found_chars != set(['A','C','G','T','N']) or found_chars != set(['A','C','G','T']):
-        sys.exit('ERROR: Genome contains non-allowed characters. Only characters allowed in sequence are \'A\', \'C\', \'G\', \'T\', and \'N\'')
+    if found_chars.issubset('ACGTN') is False:
+        sys.exit('''ERROR: Genome contains non-allowed characters.
+    Only characters allowed in the sequence are \'A\', \'C\', \'G\', \'T\', and \'N\'''')
 
 # Function to generate the popmap from msprime model
 def write_popmap(popmap_file, population_configurations, ploidy = 2):
