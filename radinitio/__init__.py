@@ -83,6 +83,9 @@ def load_genome(fasta_f, chrom_selection=None):
         seq = []
         for line in f:
             line = line.strip('\n')
+            # Ignore empty lines
+            if len(line) == 0:
+                continue
             # Check if its ID or sequence
             if line[0] == '>':
                 if name is not None:
