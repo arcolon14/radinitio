@@ -93,11 +93,12 @@ def load_genome(fasta_f, chrom_selection=None):
                         genome_dict[name] = Chromosome(name, ''.join(seq))
                 name = line[1:].split()[0]
                 seq = []
-            elif line[0].upper() in nucleotides:
-                seq.append(line.upper())
-            else:
-                # Ignore any other non-sequence, non-comment line
+            elif line[0] in ['#', '.']:
+                # Ignore comment lines
                 continue
+            else:
+                # if it is sequence
+                seq.append(line.upper())
     if chrom_selection is None or name in chrom_selection:
         genome_dict[name] = Chromosome(name, ''.join(seq))
     # Return genome dictionary
