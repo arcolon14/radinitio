@@ -100,9 +100,7 @@ def load_genome(fasta_f, chrom_selection=None):
                 continue
     if chrom_selection is None or name in chrom_selection:
         genome_dict[name] = Chromosome(name, ''.join(seq))
-    # Check if there's any problems with genome
-    check_invalid_chars_in_genome(genome_dict)
-    # Return of all sequences are legal
+    # Return genome dictionary
     return genome_dict
 
 # Function to go over chromosome dictionary and tally characters
@@ -1793,6 +1791,8 @@ def simulate(
         # Load the genome.
         print('Loading the genome...', flush=True)
         genome_dict = load_genome(genome_fa, chromosomes)
+        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
+        check_invalid_chars_in_genome(genome_dict)
 
         # Assign the chromosome recombination rates.
         assert type(chrom_recomb_rates) in [dict, float]
