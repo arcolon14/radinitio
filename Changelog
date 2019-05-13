@@ -1,3 +1,7 @@
+RADinitio 1.0.2 - 2018 May 13
+-----------------------------
+    Updated contents of package distribution build.
+
 RADinitio 1.0.1 - 2018 May 13
 -----------------------------
     FASTA parser now handles empty lines and comments.
@@ -5,4 +9,4 @@ RADinitio 1.0.1 - 2018 May 13
 
 RADinitio 1.0.0 - 2019 May 08
 -----------------------------
-    First public release of RADinitio
+    First public release of RADinitio.
