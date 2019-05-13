@@ -14,11 +14,17 @@ setuptools.setup(
     url="https://github.com/pypa/sampleproject",
     packages=setuptools.find_packages(),
     scripts=['scripts/radinitio'],
+    python_requires='>3.5',
+    include_package_data=True,
     classifiers=[
         "Programming Language :: Python :: 3",
         "License :: OSI Approved :: GNU General Public License (GPL)",
         "Operating System :: POSIX :: Linux",
     ],
+    project_urls={
+        'Manual'  : 'http://catchenlab.life.illinois.edu/radinitio/manual/',
+        'Website' : 'http://catchenlab.life.illinois.edu/radinitio',
+        'Source'  : 'https://bitbucket.org/angelgr2/radinitio/src/default/' },
     install_requires=[
         'scipy',
         'numpy',
