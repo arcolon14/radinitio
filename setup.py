@@ -11,7 +11,7 @@ setuptools.setup(
     description="A package for the simulation of RADseq data.",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/pypa/sampleproject",
+    url="http://catchenlab.life.illinois.edu/radinitio",
     packages=setuptools.find_packages(),
     scripts=['scripts/radinitio'],
     python_requires='>3.5',
@@ -22,9 +22,9 @@ setuptools.setup(
         "Operating System :: POSIX :: Linux",
     ],
     project_urls={
-        'Manual'  : 'http://catchenlab.life.illinois.edu/radinitio/manual/',
-        'Website' : 'http://catchenlab.life.illinois.edu/radinitio',
-        'Source'  : 'https://bitbucket.org/angelgr2/radinitio/src/default/' },
+        'Manual' : 'http://catchenlab.life.illinois.edu/radinitio/manual/',
+        'Source' : 'https://bitbucket.org/angelgr2/radinitio/src/default/'
+    },
     install_requires=[
         'scipy',
         'numpy',
