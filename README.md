@@ -72,7 +72,7 @@ radinitio --genome path --chromosomes path --out-dir dir [(demographic model opt
 
 `-l`, `--chromosomes` : File containing the list of chromosomes (one per line) to simulate. Required.
 
-`-o`, `--out-dir` : Path to an output directory where all files will be written. Will be created and must **not** exist. Required.
+`-o`, `--out-dir` : Path to an output directory where all files will be written.  Required.
 
 #### Demographic model (simple island model)
 
@@ -119,7 +119,7 @@ radinitio \
 
 `reference.fa.gz` is a genome fasta file. **RADinitio** can simulate using both compressed and uncompressed fasta files.
 
-The `--out-dir` is the output directory for the simulations. Inside it series of subdirectories and files will be generated (described bellow). This directory will be created automatically and must _not_ exist.
+The `--out-dir` is the output directory for the simulations. Inside it series of subdirectories and files will be generated (described bellow).
 
 `chrom.list` is contains a list with all the chromosome ids to simulate. Only the chromosomes on the list will be used as input for the simulations. This is important when working with highly fragmented assemblies or those with many small unplaced scaffolds. The structure of `chrom.list` is the following:
 
