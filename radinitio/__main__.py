@@ -27,7 +27,7 @@ radinitio --genome path --chromosomes path --out-dir dir [(demographic model opt
 Input/Output files:
     -g, --genome:        Path to reference genome (fasta file, may be gzipped). (Required)
     -l, --chromosomes:   File containing the list of chromosomes (one per line) to simulate. (Required)
-    -o, --out-dir:       Path to an output directory where all files will be written. Will be created and must not exist. (Required)
+    -o, --out-dir:       Path to an output directory where all files will be written. (Required)
 
 Demographic model (simple island model)
     -p, --n-pops:        Number of populations in the island model  (default = 2)
@@ -66,8 +66,8 @@ def parse_args():
     assert args.n_pops >= 1
     assert os.path.exists(args.genome)
     assert os.path.exists(args.chromosomes)
-    if os.path.exists(args.out_dir):
-        sys.exit("Error: '{}': cannot create directory (already exist).".format(args.out_dir))
+    if not os.path.exists(args.out_dir):
+        sys.exit("Error: '{}': output directory does not exist.".format(args.out_dir))
 
     return args
 

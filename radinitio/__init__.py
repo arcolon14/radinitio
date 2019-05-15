@@ -117,29 +117,6 @@ def check_invalid_chars_in_genome(genome_dict):
         for bp in chromosome.seq:
             index = ord(bp)
             ascii_char_list[index] += 1
-    #
-    # Check the characters
-    #
-    # Allowed:
-    #   65 A * Adenine
-    #   67 C * Cytosine
-    #   71 G * Guanine
-    #   78 N * Any
-    #   84 T * Thymine
-
-    # Not Allowed
-    #   66 B * C or G or T
-    #   68 D * A or G or T
-    #   72 H * A or C or T
-    #   75 K * G or T
-    #   77 M * A or C
-    #   82 R * A or G
-    #   83 S * G or C
-    #   85 U * Uracyl
-    #   86 V * A or C or G
-    #   87 W * A or T
-    #   89 Y * C or T
-
     # Check the found characters
     found_chars = list()
     for i in range(len(ascii_char_list)):
@@ -1751,7 +1728,13 @@ def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOpti
         sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
     # TODO parallelize
 
-# Main simulation wrapper
+#
+# MAIN WRAPPER OPTIONS
+# They run all or several parts of the pipeline.
+# Are called by `__main__` and `radinitio` wrapper
+#
+
+# Main simulation wrapper - default in `__main__`
 def simulate(
         out_dir,
         genome_fa,
@@ -1770,12 +1753,12 @@ def simulate(
 
     # Create the output directory.
     assert os.path.exists(genome_fa)
-    assert not os.path.exists(out_dir)
+    assert os.path.exists(out_dir)
     msprime_vcf_dir = '{}/msprime_vcfs'.format(out_dir)
     master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
     rad_alleles_dir = '{}/rad_alleles'.format(out_dir)
     rad_reads_dir   = '{}/rad_reads'.format(out_dir)
-    for d in [out_dir, msprime_vcf_dir, master_vcf_dir, rad_alleles_dir, rad_reads_dir]:
+    for d in [msprime_vcf_dir, master_vcf_dir, rad_alleles_dir, rad_reads_dir]:
         os.mkdir(d)
 
     sys_stdout_bak = sys.stdout
@@ -1839,6 +1822,80 @@ def simulate(
         print('\nradinitio.simulate completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
     finally:
         sys.stdout = sys_stdout_bak
+
+
+# Function to run RADinito variant generation and processing
+# Starts with reference genome, msprime model params, and mutation options
+# Produces msprime VCF, popmap, and processed genomic VCF
+def make_population(
+        out_dir,
+        genome_fa,
+        chromosomes,
+        chrom_recomb_rates,
+        msprime_simulate_args,
+        mutation_opts = MutationModel()):
+
+    # Check variables and classes
+    assert type(msprime_simulate_args) == dict
+    assert isinstance(mutation_opts, MutationModel)
+
+    # Create the output directory.
+    assert os.path.exists(genome_fa)
+    assert os.path.exists(out_dir)
+    out_dir = out_dir.rstrip('/')
+    msprime_vcf_dir = '{}/msprime_vcfs'.format(out_dir)
+    master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
+    for d in [msprime_vcf_dir, master_vcf_dir]:
+        os.mkdir(d)
+
+    sys_stdout_bak = sys.stdout
+    try:
+        # Open the log and report parameters.
+        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
+        print('RADinitio version {}'.format(__version__), flush=True)
+        print('radinitio.make_population started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
+        print_msp_params(msprime_simulate_args, sys.stdout)
+        print(mutation_opts, flush=True)
+
+        # Load the genome.
+        print('Loading the genome...', flush=True)
+        genome_dict = load_genome(genome_fa, chromosomes)
+        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
+        check_invalid_chars_in_genome(genome_dict)
+
+        # Assign the chromosome recombination rates.
+        assert type(chrom_recomb_rates) in [dict, float]
+        for c in genome_dict:
+            if type(chrom_recomb_rates) == dict:
+                assert c in chrom_recomb_rates
+                genome_dict[c].rec = chrom_recomb_rates[c]
+            else:
+                genome_dict[c].rec = chrom_recomb_rates
+
+        # Run msprime
+        print('Simulating chromosomes with msprime...', flush=True)
+        sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir)
+        # Write the population map.
+        print('Writing the popmap.tsv...', flush=True)
+        popmap_file = '{}/popmap.tsv'.format(out_dir)
+        write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
+        # Merge and process variants.
+        print('Merging msprime VCFs and generating variants...', flush=True)
+        merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
+
+        print('\nradinitio.make_population completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+    finally:
+        sys.stdout = sys_stdout_bak
+
+
+
+
+
+
+
+
+
 
 #
 # Other utility functions
