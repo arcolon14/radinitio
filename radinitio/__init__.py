@@ -148,8 +148,9 @@ def check_invalid_chars_in_genome(genome_dict):
     found_chars = set(found_chars)
     # Check for equality
     if found_chars.issubset('ACGTN') is False:
-        sys.exit('''ERROR: Genome contains non-allowed characters.
-    Only characters allowed in the sequence are \'A\', \'C\', \'G\', \'T\', and \'N\'''')
+        sys.exit('''ERROR: Genome contains non-canonical characters.
+
+Only characters allowed in the sequence are \'A\', \'C\', \'G\', \'T\', and \'N\'''')
 
 # Function to generate the popmap from msprime model
 def write_popmap(popmap_file, population_configurations, ploidy = 2):
@@ -1838,3 +1839,60 @@ def simulate(
         print('\nradinitio.simulate completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
     finally:
         sys.stdout = sys_stdout_bak
+
+#
+# Other utility functions
+#
+
+# Function to fix bases in reference genome
+def fix_genome_bases(genome_dict, output_fa_path):
+    # Check input classes
+    assert type(genome_dict) == dict
+    assert not os.path.exists(output_fa_path)
+    # Set output genome fasta path
+    if output_fa_path.endswith('.gz'):
+        output_fa_path = output_fa_path.strip('.gz')
+    out_fa = gzip.open('{}.gz'.format(output_fa_path), 'wt')
+    # Allowed nucleotides
+    allowed_nucleotides = ['A', 'C', 'G', 'T', 'N']
+    # Define dictionary of ambiguous nucleotides
+    ambiguous_nucleotides = {
+        'B' : ['C', 'G', 'T'],
+        'D' : ['A', 'G', 'T'],
+        'H' : ['A', 'C', 'T'],
+        'K' : ['G', 'T'],
+        'M' : ['A', 'C'],
+        'R' : ['A', 'G'],
+        'S' : ['G', 'C'],
+        'U' : ['T'],
+        'V' : ['A', 'C', 'G'],
+        'W' : ['A', 'T'],
+        'Y' : ['C', 'T'] }
+    # Loop through genome dictionary
+    for chrom in sorted(genome_dict.keys()):
+        chromosome = genome_dict[chrom]
+        # assert isinstance(chromosome, Chromosome)
+        assert isinstance(chromosome, Chromosome)
+        sequence_list = list(chromosome.seq)
+        for i, nuc in enumerate(sequence_list):
+            # Check the nucleotide
+            if nuc in allowed_nucleotides:
+                continue
+            # If an ambiguous nucleotide
+            elif nuc in ambiguous_nucleotides.keys():
+                sequence_list[i] = random.choice(ambiguous_nucleotides[nuc])
+            # If any other thing
+            else:
+                sequence_list[i] = 'N'
+        # Write output
+        out_fa.write('>{}\n'.format(chromosome.id))
+        line_width = 60
+        # Wrap the sequence lines up to `line_width` characters
+        seq_str = ''.join(sequence_list)
+        start = None
+        for start in range(0, len(seq_str), line_width):
+            seq_line = seq_str[start:(start+line_width)]
+            out_fa.write('{}\n'.format(seq_line))
+
+
+
