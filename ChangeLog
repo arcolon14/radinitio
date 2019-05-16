@@ -1,3 +1,8 @@
+RADinitio 1.0.3 - 2018 May 16
+-----------------------------
+    Fixed bug when reporting number of loci in log
+    Changed the requierements of the output directory - it now MUST exist
+
 RADinitio 1.0.2 - 2018 May 13
 -----------------------------
     Updated contents of package distribution build.
