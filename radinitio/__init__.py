@@ -1888,8 +1888,46 @@ def make_population(
     finally:
         sys.stdout = sys_stdout_bak
 
+# Provide a breakdown of the number of RAD loci in the genome following library parameters
+# Starts with a reference genome and library parameters
+# Returns reference loci fasta and loci status breakdown
+def tally_rad_loci(
+        out_dir,
+        genome_fa,
+        chromosomes,
+        library_opts = LibraryOptions()):
 
+    # Check variables and classes
+    assert isinstance(library_opts, LibraryOptions)
 
+    # Create the output directory.
+    assert os.path.exists(genome_fa)
+    assert os.path.exists(out_dir)
+    master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
+    if not os.path.exists(master_vcf_dir):
+        os.mkdir(master_vcf_dir)
+
+    sys_stdout_bak = sys.stdout
+    try:
+        # Open the log and report parameters.
+        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
+        print('RADinitio version {}'.format(__version__), flush=True)
+        print('radinitio.tally_rad_loci started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+
+        # Load the genome.
+        print('Loading the genome...', flush=True)
+        genome_dict = load_genome(genome_fa, chromosomes)
+        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
+        check_invalid_chars_in_genome(genome_dict)
+
+        # Extract reference RAD loci and generate loci dictionary.
+        print('Extracting RAD loci...', flush=True)
+        ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
+        print('Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+
+        print('\nradinitio.tally_rad_loci completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+    finally:
+        sys.stdout = sys_stdout_bak
 
 
 

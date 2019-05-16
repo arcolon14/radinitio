@@ -21,8 +21,28 @@ import os, sys, argparse
 import msprime
 import radinitio as ri
 
+#
+# RADinitio wrapper stages
+# ========================
+# Runs all the stages
+# This is the default
+simulate_all = True
+# Runs variant generation and processing
+make_population = False
+# Creates library and sequences it
+make_library_seq = False
+# Just tallies loci with the defined enzymes
+# No alleles, no reads
+tally_rad_loci = False
+
 usage = '''\
-radinitio --genome path --chromosomes path --out-dir dir [(demographic model options)] [(library options)]
+radinitio --genome path --chromosomes path --out-dir dir [pipeline-stage] [(demographic model options)] [(library options)]
+
+Pipeline stages (these options are mutually exclusive):
+    --simulate-all       Run all the RADinitio stages (simulate a population, make a library, and sequence) (Default)
+    --make-population    Simulate and process variants. Produces genome-wide VCF.
+    --make-library-seq   Simulate and sequence a RAD library. Requires exising variants.
+    --tally-rad-loci     Calculate the number of kept rad loci in the genome.
 
 Input/Output files:
     -g, --genome:        Path to reference genome (fasta file, may be gzipped). (Required)
@@ -44,17 +64,22 @@ Library preparation/sequencing:
 
 def parse_args():
     p = argparse.ArgumentParser(prog='radinitio')
-    p.add_argument('-g', '--genome',       required=True)
-    p.add_argument('-l', '--chromosomes',  required=True)
-    p.add_argument('-o', '--out-dir',      required=True)
-    p.add_argument('-p', '--n-pops',       type=int, default=2)
-    p.add_argument('-n', '--pop-eff-size', type=float, default=5e3)
-    p.add_argument('-s', '--n-seq-indv',   type=int, default=10)
-    p.add_argument('-b', '--library-type', default='sdRAD')
-    p.add_argument('-e', '--enz',          default='SbfI')
-    p.add_argument('-d', '--enz2',         default='MspI')
-    p.add_argument('-c', '--pcr-cycles',   type=int, default=0)
-    p.add_argument('-v', '--coverage',     type=int, default=20)
+    g = p.add_mutually_exclusive_group()
+    g.add_argument(      '--simulate-all',     action='store_true', default=True)
+    g.add_argument(      '--make-population',  action='store_true')
+    g.add_argument(      '--make-library-seq', action='store_true')
+    g.add_argument(      '--tally-rad-loci',   action='store_true')
+    p.add_argument('-g', '--genome',           required=True)
+    p.add_argument('-l', '--chromosomes',      required=True)
+    p.add_argument('-o', '--out-dir',          required=True)
+    p.add_argument('-p', '--n-pops',           type=int, default=2)
+    p.add_argument('-n', '--pop-eff-size',     type=float, default=5e3)
+    p.add_argument('-s', '--n-seq-indv',       type=int, default=10)
+    p.add_argument('-b', '--library-type',     default='sdRAD')
+    p.add_argument('-e', '--enz',              default='SbfI')
+    p.add_argument('-d', '--enz2',             default='MspI')
+    p.add_argument('-c', '--pcr-cycles',       type=int, default=0)
+    p.add_argument('-v', '--coverage',         type=int, default=20)
 
     # Overwrite the help/usage behavior.
     p.format_usage = lambda : usage
@@ -98,6 +123,7 @@ def main():
                 for j in range(args.n_pops) ]
         msprime_simulate_args['migration_matrix'] = migration_matrix
 
+    # Parse chromosomes
     chromosomes = open(args.chromosomes).read().split()
     recomb_rate = 3e-8
 
@@ -111,16 +137,44 @@ def main():
     pcr_opts = ri.PCRDups(
         pcr_c = args.pcr_cycles)
 
-    # Call radinitio.simulate
-    ri.simulate(
-        out_dir = args.out_dir,
-        genome_fa = args.genome,
-        chromosomes = chromosomes,
-        chrom_recomb_rates = recomb_rate,
-        msprime_simulate_args = msprime_simulate_args,
-        library_opts = library_opts,
-        mutation_opts = muts_opts,
-        pcr_opts = pcr_opts)
+    #
+    # Check stage arguments:
+    # ======================
+    # If only generating variants
+    if args.make_population is True:
+        # Call radinitio.make population
+        ri.make_population(
+            out_dir = args.out_dir,
+            genome_fa = args.genome,
+            chromosomes = chromosomes,
+            chrom_recomb_rates = recomb_rate,
+            msprime_simulate_args = msprime_simulate_args,
+            mutation_opts = muts_opts)
+
+    elif args.make_library_seq is True:
+        print('sequencing library')
+
+    # If only tallying cutsites
+    elif args.tally_rad_loci is True:
+        # Call radinitio.tally_rad_loci
+        ri.tally_rad_loci(
+            out_dir = args.out_dir,
+            genome_fa = args.genome,
+            chromosomes = chromosomes,
+            library_opts = library_opts)
+
+    # Default to running the whole pipeline like before
+    else:
+        # Call radinitio.simulate
+        ri.simulate(
+            out_dir = args.out_dir,
+            genome_fa = args.genome,
+            chromosomes = chromosomes,
+            chrom_recomb_rates = recomb_rate,
+            msprime_simulate_args = msprime_simulate_args,
+            library_opts = library_opts,
+            mutation_opts = muts_opts,
+            pcr_opts = pcr_opts)
 
 if __name__ == '__main__':
     main()
