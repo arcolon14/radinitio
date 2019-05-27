@@ -99,34 +99,12 @@ def parse_args():
 def main():
     args = parse_args()
 
-    # Msprime parameters
-    # Create the population(s).
-    pops = [
-        msprime.PopulationConfiguration(
-            sample_size = 2 * args.n_seq_indv,
-            initial_size = args.pop_eff_size,
-            growth_rate = 0.0)
-        for i in range(args.n_pops) ]
-    msprime_simulate_args = {
-        'mutation_rate' : 7e-8,
-        'population_configurations' : pops }
-    if args.n_pops > 1:
-        # Create the (symmetric) migration matrix.
-        # In msprime, each element `M[j,k]` of the migration matrix defines the fraction
-        # of population `j` that consists of migrants from population `k` in each generation.
-        # Additionally, there should be zeroes on the diagonal.
-        pop_immigration_rate = 0.001 # Total per-population per-generation immigration rate.
-        m = pop_immigration_rate / (args.n_pops - 1)
-        migration_matrix = [ [
-                0 if k == j else m
-                for k in range(args.n_pops) ]
-                for j in range(args.n_pops) ]
-        msprime_simulate_args['migration_matrix'] = migration_matrix
-
+    # Some general options
+    # ====================
     # Parse chromosomes
     chromosomes = open(args.chromosomes).read().split()
     recomb_rate = 3e-8
-
+    # ===================
     # RADinito options
     muts_opts = ri.MutationModel()
     library_opts = ri.LibraryOptions(
@@ -134,14 +112,14 @@ def main():
         renz_1 = args.enz,
         renz_2 = args.enz2,
         coverage=args.coverage)
-    pcr_opts = ri.PCRDups(
-        pcr_c = args.pcr_cycles)
 
     #
     # Check stage arguments:
     # ======================
     # If only generating variants
     if args.make_population is True:
+        # Define msprime population options
+        msprime_simulate_args = ri.simple_msp_island_model(args.n_seq_indv, args.pop_eff_size, args.n_pops)
         # Call radinitio.make population
         ri.make_population(
             out_dir = args.out_dir,
@@ -154,6 +132,8 @@ def main():
     elif args.make_library_seq is True:
         print('sequencing library')
 
+    #
+    # =========================
     # If only tallying cutsites
     elif args.tally_rad_loci is True:
         # Call radinitio.tally_rad_loci
@@ -163,8 +143,14 @@ def main():
             chromosomes = chromosomes,
             library_opts = library_opts)
 
+    #
+    # =================================================
     # Default to running the whole pipeline like before
     else:
+        # Define msprime population options
+        msprime_simulate_args = ri.simple_msp_island_model(args.n_seq_indv, args.pop_eff_size, args.n_pops)
+        # Define pcr_options
+        pcr_opts = ri.PCRDups(pcr_c = args.pcr_cycles)
         # Call radinitio.simulate
         ri.simulate(
             out_dir = args.out_dir,

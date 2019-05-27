@@ -149,6 +149,34 @@ def write_popmap(popmap_file, population_configurations, ploidy = 2):
         pop = 'pop'  + str(format(s[1], pad_p))
         popmap.write('{}\t{}\n'.format(sam, pop))
 
+#
+# Make simple msprime island model
+def simple_msp_island_model(n_seq_indv, pop_eff_size, n_pops, mutation_rate=7e-8, pop_immigration_rate=0.001, growth_rate=0.0):
+    # Msprime parameters
+    # Create the population(s).
+    pops = [
+        msprime.PopulationConfiguration(
+            sample_size = 2 * n_seq_indv,
+            initial_size = pop_eff_size,
+            growth_rate = growth_rate)
+        for i in range(n_pops) ]
+    msprime_simulate_args = {
+        'mutation_rate' : mutation_rate,
+        'population_configurations' : pops }
+    if n_pops > 1:
+        # Create the (symmetric) migration matrix.
+        # In msprime, each element `M[j,k]` of the migration matrix defines the fraction
+        # of population `j` that consists of migrants from population `k` in each generation.
+        # Additionally, there should be zeroes on the diagonal.
+        # `pop_immigration_rate` = Total per-population per-generation immigration rate.
+        m = pop_immigration_rate / (n_pops - 1)
+        migration_matrix = [ [
+                0 if k == j else m
+                for k in range(n_pops) ]
+                for j in range(n_pops) ]
+        msprime_simulate_args['migration_matrix'] = migration_matrix
+    return msprime_simulate_args
+
 # Print msprime parameters
 def print_msp_params(msprime_simulate_args, log_file):
     # Print msprime options
