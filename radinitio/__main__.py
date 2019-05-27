@@ -60,6 +60,9 @@ Library preparation/sequencing:
     -d, --enz2:          Second restriction enzyme for double digest (MspI, MseI, AluI, etc.)  (default = 'MspI')
     -c, --pcr-cycles:    Number of PCR cycles  (default = 0)
     -v, --coverage:      Sequencing coverage  (default = 20)
+
+make-library-seq()-specific options:
+    --make-pop-sim-dir   Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir
 '''
 
 def parse_args():
@@ -80,6 +83,7 @@ def parse_args():
     p.add_argument('-d', '--enz2',             default='MspI')
     p.add_argument('-c', '--pcr-cycles',       type=int, default=0)
     p.add_argument('-v', '--coverage',         type=int, default=20)
+    p.add_argument(      '--make-pop-sim-dir', default=None)
 
     # Overwrite the help/usage behavior.
     p.format_usage = lambda : usage
@@ -120,7 +124,7 @@ def main():
     if args.make_population is True:
         # Define msprime population options
         msprime_simulate_args = ri.simple_msp_island_model(args.n_seq_indv, args.pop_eff_size, args.n_pops)
-        # Call radinitio.make population
+        # Call radinitio.make_population
         ri.make_population(
             out_dir = args.out_dir,
             genome_fa = args.genome,
@@ -128,9 +132,6 @@ def main():
             chrom_recomb_rates = recomb_rate,
             msprime_simulate_args = msprime_simulate_args,
             mutation_opts = muts_opts)
-
-    elif args.make_library_seq is True:
-        print('sequencing library')
 
     #
     # =========================
@@ -144,8 +145,28 @@ def main():
             library_opts = library_opts)
 
     #
+    # =========================================
+    # If only generating library and sequencing
+    # Previous run of `make-populations` needed
+    elif args.make_library_seq is True:
+        # Check inputs
+        if args.make_pop_sim_dir is None:
+            sys.exit('Need to specify `make_populations` directory when simulating library & sequencing')
+        # Define pcr_options
+        pcr_opts = ri.PCRDups(pcr_c = args.pcr_cycles)
+        # Call radinitio.make-library_seq
+        ri.make_library_seq(
+            out_dir = args.out_dir,
+            genome_fa = args.genome,
+            chromosomes = chromosomes,
+            make_pop_sim_dir = args.make_pop_sim_dir, 
+            library_opts = library_opts,
+            mutation_opts = muts_opts,
+            pcr_opts = pcr_opts)
+
+    #
     # =================================================
-    # Default to running the whole pipeline like before
+    # Default to running the whole pipeline - radinitio.simulate()
     else:
         # Define msprime population options
         msprime_simulate_args = ri.simple_msp_island_model(args.n_seq_indv, args.pop_eff_size, args.n_pops)
