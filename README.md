@@ -63,8 +63,18 @@ pipeline.
 The program options are the following:
 
 ```sh
-radinitio --genome path --chromosomes path --out-dir dir [(demographic model options)] [(library options)]
+radinitio --genome path --chromosomes path --out-dir dir [pipeline-stage] [(demographic model options)] [(library options)]
 ```
+
+#### Pipeline stages (these options are mutually exclusive):
+
+`--simulate-all` : Run all the **RADinitio** stages (simulate a population, make a library, and sequence) (Default)
+
+`--make-population` : Simulate and process variants. Produces genome-wide VCF.
+
+`--make-library-seq` : Simulate and sequence a RAD library. Requires exising `make-population` run.
+
+`--tally-rad-loci` : Calculate the number of kept RAD loci in the genome.
 
 #### Input/Output files
 
@@ -94,28 +104,64 @@ radinitio --genome path --chromosomes path --out-dir dir [(demographic model opt
 
 `-v`, `--coverage` : (*int*) Sequencing coverage (default = 20)
 
+#### make-library-seq()-specific options:
+`--make-pop-sim-dir` : Directory containing a previous `radinitio.make_population` run. Cannot be the same as `out-dir`
+
 ### Examples
 
 ```sh
-# Simulating a sdRAD library:
-radinitio \
+# Simulating a sdRAD library (whole pipeline):
+radinitio --simulate-all \
     --genome ./genome/reference.fa.gz \
     --chromosomes ./genome/chrom.list \
     --out-dir ./simulations_sdRAD/ \
     --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10 \
-    --lib-type sdRAD --enz SbfI --pcr-cycles 12 --coverage 30
+    --lib-type sdRAD --enz SbfI --pcr-cycles 9 --coverage 20
 
-# Simulating a ddRAD library:
-radinitio \
+# Simulating a ddRAD library (whole pipeline):
+radinitio --simulate-all \
     --genome ./genome/reference.fa.gz \
     --chromosomes ./genome/chrom.list \
     --out-dir ./simulations_ddRAD/ \
     --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10 \
     --lib-type ddRAD --enz PstI --enz2 MspI \
-    --pcr-cycles 12 --coverage 30
+    --pcr-cycles 9 --coverage 20
+
+# Make a tally of RAD loci
+radinitio --tally-rad-loci \
+    --genome ./genome/reference.fa.gz \
+    --chromosomes ./genome/chrom.list \
+    --out-dir ./count_rad_loci/ \
+    --lib-type sdRAD --enz SbfI
+
+# Simulate a population only
+radinitio --make-population \
+    --genome ./genome/reference.fa.gz \
+    --chromosomes ./genome/chrom.list \
+    --out-dir ./simulated_population/ \
+    --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10
+
+# Simulate library and sequencing
+# Use population from previous simulation
+radinitio --make-library-seq \
+    --genome ./genome/reference.fa.gz \
+    --chromosomes ./genome/chrom.list \
+    --out-dir ./SbfI_library/ \
+    --make-pop-sim-dir ./simulated_population/ \
+    --lib-type sdRAD --enz SbfI --pcr-cycles 9 --coverage 20
 ```
 
 ### Explanation of options
+
+Different pipeline stages of **RADinitio** can be run independently:
+
+* `--simulate-all` runs all the **RADinitio** stages. Start with a reference genome and specify chromosomes, simulate a population, prepare a library and sequence. This is the default in the wrapper.
+
+* `--make-population` just generates a genome-wide VCF with the variants for a simulated population. A single simulated population can be later sequencing using different library parameters.
+
+* `--make-library-seq` simulates library preparatation and sequencing, resulting in paired-end reads for the simulated inidivuals. It requires a population of individuals, likely the output of a previous `make-population` run.
+
+* `--tally-rad-loci` for a given library configuration - library type and enzyme(s) - calculate the number of RAD loci in the genome.
 
 `reference.fa.gz` is a genome fasta file. **RADinitio** can simulate using both compressed and uncompressed fasta files.
 
@@ -136,9 +182,11 @@ For the *sdRAD* example below (`--library-type sdRAD`), `--enz` is the main rest
 
 The *ddRAD* example (`--library-type ddRAD`) uses a double restriction enzyme combination, as described in the protocol by [Peterson, et al. 2012](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037135 "Peterson, et al. 2012"), where `--enz` is the rare (main) cutter, *PstI* in this case, and `--enz2` is the common (or double) cutter enzyme (*MspI*). The simulated library will have an minimum insert size of 250bp, a maximum insert size of 500bp, and 2x150bp paired end reads. Additional library parameters can be generated using additional **RADinitio** functions.
 
-`--pcr-cycles` defines a RAD library enriched using 12 cycles of PCR. The library has a 2:1 template molecules to sequenced reads ratio. More complex PCR parameters can be generated using additional **RADinitio** functions.
+`--pcr-cycles` defines a RAD library enriched using 9 cycles of PCR. The library has a 2:1 template molecules to sequenced reads ratio. More complex PCR parameters can be generated using additional **RADinitio** functions.
 
-`--coverage` defines the per-locus sequencing depth of the library, in this case 30X. 
+`--coverage` defines the per-locus sequencing depth of the library, in this case 20X.
+
+`--make-pop-sim-dir` is the directory containing a previous `radinitio.make_population` simulation. This option is only used in `radinitio.make_library_seq` and defines the population sampled to simulate library preparation and sequencing. It **cannot** be the same as the output directory for the run.
 
 ## RADinitio manual
 
