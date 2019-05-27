@@ -1957,7 +1957,83 @@ def tally_rad_loci(
     finally:
         sys.stdout = sys_stdout_bak
 
+#
+# Simulate library generation and sequencing
+# Starts with the genome-wide VCF from msprime/merge_vcf and/or `make_population()`
+# Returns reference loci, allele fasta, reads fasta
+def make_library_seq(
+        out_dir,
+        genome_fa,
+        chromosomes,
+        make_pop_sim_dir,
+        library_opts = LibraryOptions(),
+        mutation_opts = MutationModel(),
+        pcr_opts = PCRDups()):
 
+    # Check variables and classes
+    assert isinstance(library_opts, LibraryOptions)
+    assert isinstance(mutation_opts, MutationModel)
+    assert isinstance(pcr_opts, PCRDups)
+    make_pop_sim_dir = make_pop_sim_dir.rstrip('/')
+    assert out_dir != make_pop_sim_dir
+
+    # Check needed input/outputs
+    assert os.path.exists(genome_fa)
+    assert os.path.exists(out_dir)
+    #   Check the `make_population` directory
+    assert os.path.exists(make_pop_sim_dir)
+    #   Check the genome-wide VCF
+    genome_vcf_dir = '{}/ref_loci_dir'.format(make_pop_sim_dir)
+    assert os.path.exists('{}/ri_master.vcf.gz'.format(genome_vcf_dir))
+    #   Check popmap
+    popmap_file = '{}/popmap.tsv'.format(make_pop_sim_dir)
+    assert os.path.exists(popmap_file)
+
+    # Create the output directory.
+    ref_loci_dir = '{}/ref_loci_vars'.format(out_dir)
+    rad_alleles_dir = '{}/rad_alleles'.format(out_dir)
+    rad_reads_dir   = '{}/rad_reads'.format(out_dir)
+    for d in [ref_loci_dir, rad_alleles_dir, rad_reads_dir]:
+        os.mkdir(d)
+
+    sys_stdout_bak = sys.stdout
+    try:
+        # Open the log and report parameters.
+        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
+        print('RADinitio version {}'.format(__version__), flush=True)
+        print('radinitio.make_library_seq started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print(library_opts, flush=True)
+        print(pcr_opts, flush=True)
+
+        # Load the genome.
+        print('Loading the genome...', flush=True)
+        genome_dict = load_genome(genome_fa, chromosomes)
+        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
+        check_invalid_chars_in_genome(genome_dict)
+
+        # Extract reference RAD loci and generate loci dictionary.
+        print('Extracting RAD loci...', flush=True)
+        ref_loci_dict = extract_reference_rad_loci(genome_dict, ref_loci_dir, library_opts)
+        print('Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+
+        # Filter RAD variants
+        # 1. Generate loci position set for filtering
+        loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
+        # 2. Filter
+        print('Filtering RAD variants...', flush=True)
+        rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, genome_vcf_dir)
+        # Extract RAD alleles
+        print('Extracting RAD alleles...', flush=True)
+        extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts)
+        # Print the distribution of PCR clone sizes.
+        pcr_opts.print_seq_clone_dist(out_dir)
+        # Sequence samples
+        print('Sequencing library...', flush=True)
+        sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
+
+        print('\nradinitio.make_library_seq completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+    finally:
+        sys.stdout = sys_stdout_bak
 
 
 
