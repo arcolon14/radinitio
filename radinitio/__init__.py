@@ -1794,7 +1794,7 @@ def simulate(
         # Open the log and report parameters.
         sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
         print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.simulate started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print('radinitio.simulate started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
         print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
         print_msp_params(msprime_simulate_args, sys.stdout)
         print(mutation_opts, flush=True)
@@ -1881,7 +1881,7 @@ def make_population(
         # Open the log and report parameters.
         sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
         print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.make_population started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print('radinitio.make_population started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
         print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
         print_msp_params(msprime_simulate_args, sys.stdout)
         print(mutation_opts, flush=True)
@@ -1940,7 +1940,7 @@ def tally_rad_loci(
         # Open the log and report parameters.
         sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
         print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.tally_rad_loci started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print('radinitio.tally_rad_loci started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
 
         # Load the genome.
         print('Loading the genome...', flush=True)
@@ -1983,7 +1983,7 @@ def make_library_seq(
     #   Check the `make_population` directory
     assert os.path.exists(make_pop_sim_dir)
     #   Check the genome-wide VCF
-    genome_vcf_dir = '{}/ref_loci_dir'.format(make_pop_sim_dir)
+    genome_vcf_dir = '{}/ref_loci_vars'.format(make_pop_sim_dir)
     assert os.path.exists('{}/ri_master.vcf.gz'.format(genome_vcf_dir))
     #   Check popmap
     popmap_file = '{}/popmap.tsv'.format(make_pop_sim_dir)
@@ -2001,7 +2001,7 @@ def make_library_seq(
         # Open the log and report parameters.
         sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
         print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.make_library_seq started on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print('radinitio.make_library_seq started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
         print(library_opts, flush=True)
         print(pcr_opts, flush=True)
 
