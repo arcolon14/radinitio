@@ -35,7 +35,8 @@ make_library_seq = False
 # No alleles, no reads
 tally_rad_loci = False
 
-usage = '''\
+usage = '''raditio version {}
+
 radinitio --genome path --chromosomes path --out-dir dir [pipeline-stage] [(demographic model options)] [(library options)]
 
 Pipeline stages (these options are mutually exclusive):
@@ -63,7 +64,8 @@ Library preparation/sequencing:
 
 make-library-seq()-specific options:
     --make-pop-sim-dir   Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir
-'''
+
+'''.format(ri.__version__)
 
 def parse_args():
     p = argparse.ArgumentParser(prog='radinitio')
