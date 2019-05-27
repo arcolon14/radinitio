@@ -792,7 +792,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
     # open output file
     out_f = gzip.open('{}/ri_master.vcf.gz'.format(out_dir), 'wt')
     # work on the vcf header
-    out_f.write('##fileformat=VCFv4.2\n##source=RADinitio - merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n')
+    out_f.write('##fileformat=VCFv4.2\n##source=RADinitio version {} - radinitio.merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n'.format(__version__))
     for chrom in sorted(genome_dict.keys()):
         out_f.write('##contig=<ID={},length={}>\n'.format(chrom,genome_dict[chrom].len))
     out_f.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
