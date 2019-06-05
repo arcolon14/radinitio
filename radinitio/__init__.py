@@ -984,7 +984,7 @@ def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, librar
     # Convert reference sequence into list for indexing
     seq_list = list(ref_locus_sequence)
     # Create base CIGAR
-    cigar = '{}M'.format(library_opts.base_locus_length)
+    cigar = '{}M'.format(library_opts.base_len)
     # Keep cutsite?
     discard = False
     # Iterate over the variants
@@ -1039,7 +1039,7 @@ def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, librar
 
 #
 # Function to extract alleles
-def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, library_opts=LibraryOptions(), ploidy = 2):
+def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, library_opts=LibraryOptions(), ploidy = 2, log_f=None):
     # Check variables and classes
     assert type(loci_dict) == dict
     assert type(rad_variants_dict) == dict
@@ -1054,6 +1054,23 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     samples = []
     for sample in open(popmap_file, 'r'):
         samples.append(sample.strip('\n').split('\t')[0])
+
+    # Structure to keep track of dropped alleles
+    #   locus_id             allele_1                    allele_2
+    # { locus_1 : ( [sample_1, ..., sample_n ], [sample_1, ..., sample_n ] ),
+    #  ...
+    #   locus_n : ( [sample_1, ..., sample_n ], [sample_1, ..., sample_n ] ) }
+    allele_stat_dict = dict()
+    # Only do this if log is wanted
+    if log_f is not None:
+        for chrom in sorted(loci_dict.keys()):
+            for loc_id in sorted(loci_dict[chrom].keys()):
+                alleles = [ [] for _ in range(ploidy) ]
+                for i in range(ploidy):
+                    samples_allele = [ '0' for _ in range(len(samples)) ]
+                    alleles[i] = samples_allele
+                allele_stat_dict[loc_id] = alleles
+
     # Iterate over the samples
     # TODO: split this into smaller function for parallelization
     for sam_i, sample in enumerate(samples):
@@ -1073,6 +1090,9 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                     allele_seq, allele_cig, discard = create_allele(curr_locus.seq, locus_vars, allele, sam_i, library_opts)
                     # Remove allele if needed
                     if discard == True:
+                        # Store discarded status in dictionary
+                        if log_f is not None:
+                            allele_stat_dict[loc_id][allele][sam_i] = '1'
                         continue
                     # Save sequences into output file
                     al_fasta.write('>{}:{}:a{:d} cig={}\n{}\n'.format(curr_locus.id,
@@ -1080,6 +1100,13 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                                                                       allele+1,
                                                                       allele_cig,
                                                                       allele_seq))
+    # Report dropped alleles
+    if log_f is not None:
+        log_f.write('locus\tallele\t{}\n'.format('\t'.join(samples)))
+        for loc_id in sorted(allele_stat_dict.keys()):
+            for a_i, allele in enumerate(allele_stat_dict[loc_id]):
+                log_f.write('{}\ta{}\t{}\n'.format(loc_id, a_i+1, '\t'.join(allele)))
+
 
 #
 # Function to load the alleles of a single sample
@@ -1846,13 +1873,14 @@ def simulate(
         rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, master_vcf_dir)
         # Extract RAD alleles
         print('Extracting RAD alleles...', flush=True)
-        extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts)
+        # Create log for dropped alleles
+        allele_log = gzip.open('{}/dropped_alleles.tsv.gz'.format(rad_alleles_dir), 'wt')
+        extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts, log_f=allele_log)
         # Print the distribution of PCR clone sizes.
         pcr_opts.print_seq_clone_dist(out_dir)
         # Sequence samples
         print('Sequencing library...', flush=True)
         sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
-
         print('\nradinitio.simulate completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
     finally:
         sys.stdout = sys_stdout_bak
@@ -1947,6 +1975,8 @@ def tally_rad_loci(
         sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
         print('RADinitio version {}'.format(__version__), flush=True)
         print('radinitio.tally_rad_loci started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
+        print(library_opts, flush=True)
 
         # Load the genome.
         print('Loading the genome...', flush=True)
@@ -2008,6 +2038,7 @@ def make_library_seq(
         sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
         print('RADinitio version {}'.format(__version__), flush=True)
         print('radinitio.make_library_seq started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
         print(library_opts, flush=True)
         print(pcr_opts, flush=True)
 
@@ -2030,7 +2061,9 @@ def make_library_seq(
         rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, genome_vcf_dir)
         # Extract RAD alleles
         print('Extracting RAD alleles...', flush=True)
-        extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts)
+        # Create log for dropped alleles
+        allele_log = gzip.open('{}/dropped_alleles.tsv.gz'.format(rad_alleles_dir), 'wt')
+        extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts, log_f=allele_log)
         # Print the distribution of PCR clone sizes.
         pcr_opts.print_seq_clone_dist(out_dir)
         # Sequence samples
