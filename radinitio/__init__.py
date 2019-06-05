@@ -978,13 +978,13 @@ def filter_rad_variants(loci_dict, pos_set_dict, m_vcf_dir, library_opts=Library
 
 #
 # Function to create allele from template sequence
-def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, enzyme):
+def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, library_opts=LibraryOptions()):
     # Check classes
-    assert isinstance(enzyme, RestrictionEnzyme)
+    assert isinstance(library_opts, LibraryOptions)
     # Convert reference sequence into list for indexing
     seq_list = list(ref_locus_sequence)
     # Create base CIGAR
-    cigar = '1000M'
+    cigar = '{}M'.format(library_opts.base_locus_length)
     # Keep cutsite?
     discard = False
     # Iterate over the variants
@@ -1022,9 +1022,17 @@ def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, enzyme
                         continue
     allele_seq = ''.join(seq_list)
     # Check forward cutsite
+    enzyme = library_opts.renz_1
     if discard == False:
         cut_1 = allele_seq[:len(enzyme.remainder)]
         if cut_1 != enzyme.remainder:
+            discard = True
+    # Check reverse cutsite if ddRAD
+    elif library_opts.type == 'ddrad':
+        # Find all 'good' dd cutsites
+        dd_cuts = double_digest(allele_seq, library_opts.renz_2, library_opts.ins_min, library_opts.ins_max)
+        if dd_cuts is None:
+            # Discard if no goood dd cutsites are found
             discard = True
     # Return new sequence string, new CIGAR (TODO), and status of allele
     return allele_seq, cigar, discard
@@ -1046,8 +1054,6 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     samples = []
     for sample in open(popmap_file, 'r'):
         samples.append(sample.strip('\n').split('\t')[0])
-    # set restriction enzyme
-    enz = library_opts.renz_1
     # Iterate over the samples
     # TODO: split this into smaller function for parallelization
     for sam_i, sample in enumerate(samples):
@@ -1064,7 +1070,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                     # Check if cutsite needs to be discarded
                     discard = False
                     # Generate allele sequence
-                    allele_seq, allele_cig, discard = create_allele(curr_locus.seq, locus_vars, allele, sam_i, enz)
+                    allele_seq, allele_cig, discard = create_allele(curr_locus.seq, locus_vars, allele, sam_i, library_opts)
                     # Remove allele if needed
                     if discard == True:
                         continue
