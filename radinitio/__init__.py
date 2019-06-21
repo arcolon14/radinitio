@@ -331,12 +331,12 @@ class LibraryOptions:
     def __str__(self):
         if self.type == 'sdrad':
             return '''RAD Library Options:
-    library type : {}
+    library type : sdRAD
     restriction enzyme : {} ({})
     insert size mean : {} bp
     insert size std dev : {} bp
     read length : {} bp
-    sequencing coverage : {} X'''.format(self.type,
+    sequencing coverage : {} X'''.format(
             self.renz_1.name,
             self.renz_1.cut_pattern,
             self.ins_mu,
@@ -345,13 +345,13 @@ class LibraryOptions:
             self.cov)
         elif self.type == 'ddrad':
             return '''RAD Library Options:
-    library type : {}
+    library type : ddRAD
     restriction enzyme 1 : {} ({})
     restriction enzyme 2 : {} ({})
     insert size max : {} bp
     insert size min : {} bp
     read length : {} bp
-    sequencing coverage : {} X'''.format(self.type,
+    sequencing coverage : {} X'''.format(
             self.renz_1.name,
             self.renz_1.cut_pattern,
             self.renz_2.name,
@@ -1711,7 +1711,7 @@ class PCRDups:
     PCR cyles : {}
     PCR model mu : {}
     PCR model sigma : {}
-    template/teads ratio : {:0.3f}
+    template/reads ratio : {:0.3f}
     PCR duplicates : {:.2%}'''.format(
             self.pcr_cyc,
             self.pcr_mu,
