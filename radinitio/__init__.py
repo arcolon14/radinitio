@@ -1711,7 +1711,7 @@ class PCRDups:
     PCR cyles : {}
     PCR model mu : {}
     PCR model sigma : {}
-    template/reads ratio : {:0.3f}
+    reads to template ratio : {:0.3f}
     PCR duplicates : {:.2%}'''.format(
             self.pcr_cyc,
             self.pcr_mu,
