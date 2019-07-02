@@ -285,8 +285,6 @@ class LibraryOptions:
                  renz_2='MspI',
                  insert_mu=350,
                  insert_sigma=35,
-                 insert_min=250,
-                 insert_max=500,
                  coverage=20,
                  read_len=150,
                  barcode_len=6,
@@ -302,27 +300,26 @@ class LibraryOptions:
         assert insert_min < insert_max
         assert insert_min > read_len
         # General library options
-        self.type = library_type.lower()            # library type (ddRAD, sdRAD (aka baird))
-        self.renz_1 = RestrictionEnzyme(renz_1)     # name of first restriction enzyme
-        self.min_dist = min_distance                # mininum inter-locus distance
-        self.cov = coverage                         # per-locus sequencing coverage
-        self.rlen = read_len                        # read length in bp
-        self.bar_len = barcode_len                  # length of the sample barcode in forward read
-        self.base_len = base_locus_length           # base length of a locus
+        self.type = library_type.lower()                  # library type (ddRAD, sdRAD (aka baird))
+        self.renz_1 = RestrictionEnzyme(renz_1)           # name of first restriction enzyme
+        self.min_dist = min_distance                      # mininum inter-locus distance
+        self.cov = coverage                               # per-locus sequencing coverage
+        self.rlen = read_len                              # read length in bp
+        self.bar_len = barcode_len                        # length of the sample barcode in forward read
+        self.base_len = base_locus_length                 # base length of a locus
         # sdRAD options
-        self.ins_mu = insert_mu                     # insert size mean
-        self.ins_sig = insert_sigma                 # insert size standard deviation
+        self.ins_mu = insert_mu                           # insert size mean
+        self.ins_sig = insert_sigma                       # insert size standard deviation
         self.ins_len = lambda: int(np.random.normal(self.ins_mu, self.ins_sig))
         # ddRAD options
-        self.renz_2 = RestrictionEnzyme(renz_2)     # name of second restriction enzyme (for ddRAD)
-        self.ins_min = insert_min                   # insert size min for ddRAD
-        self.ins_max = insert_max                   # insert size max for ddRAD
-        self.bar2_len = barcode2_len                # length of the sample barcode in reverse  read
+        self.renz_2 = RestrictionEnzyme(renz_2)           # name of second restriction enzyme (for ddRAD)
+        self.ins_min = int(insert_mu - (insert_sig * 2))  # insert size min for ddRAD
+        self.ins_max = int(insert_mu + (insert_sig * 2))  # insert size max for ddRAD
+        self.bar2_len = barcode2_len                      # length of the sample barcode in reverse read
         # TODO: add proper assert statements for the classes
-        # TODO: generate log for the library parameters
         # Sequencing error parameters
-        self.ierr = ierr                            # 5' error
-        self.ferr = ferr                            # 3' error
+        self.ierr = ierr                                  # 5' error
+        self.ferr = ferr                                  # 3' error
         big_int = 1e6
         self.err_probs = (big_int,
             np.array([
@@ -432,8 +429,6 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
         cutsite_last  = cutsite_first + len(enz.cutsite) - 1
         # ddRAD parameters
         enz_2 = library_opts.renz_2
-        minbp = library_opts.ins_min
-        maxbp = library_opts.ins_max
         # process depending on direction
         if direction is 'positive':
             # Define boundaries for positive tag
@@ -442,7 +437,7 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
             # get base sequence
             seq = chrom_sequence[start_bp:end_bp+1]
             # double digest
-            dd_cuts = double_digest(seq, enz_2, minbp, maxbp)
+            dd_cuts = double_digest(seq, enz_2, library_opts.ins_min, library_opts.ins_max)
             if dd_cuts is None:
                 rag_tag = None
             else:
@@ -537,19 +532,15 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
 
             # Process ddRAD loci
             elif library_opts.type == 'ddrad':
-                # Define ddRAD library parameters
-                enz_2 = library_opts.renz_2
-                min_bp = library_opts.ins_min
-                max_bp = library_opts.ins_max
                 # If ddcuts founds
                 if rad_tag is not None:
                     # Define cut boundaries
                     cutsite_first = rad_tag.cut
                     cutsite_last  = cutsite_first + len(enz.cutsite) - 1
                     # First check if they are close to the chromosome ends
-                    if rad_tag.sta + 1 <= max_bp or rad_tag.end + 1 >= len(chrom_sequence):
+                    if rad_tag.sta + 1 <= library_opts.ins_max or rad_tag.end + 1 >= len(chrom_sequence):
                         if tag_dir is 'negative':
-                            if rad_tag.sta <= max_bp:
+                            if rad_tag.sta <= library_opts.ins_max:
                                 # too close to chromosome end
                                 status = 'rm_chrom_end'
                         elif tag_dir is 'positive':
