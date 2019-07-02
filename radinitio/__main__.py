@@ -59,8 +59,11 @@ Library preparation/sequencing:
     -b, --library-type:  Library type (sdRAD or ddRAD)  (default = 'sdRAD')
     -e, --enz:           Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)  (default = 'SbfI')
     -d, --enz2:          Second restriction enzyme for double digest (MspI, MseI, AluI, etc.)  (default = 'MspI')
+    -m, --insert-mean:   Insert size mean in bp  (default = 350)
+    -t, --insert-stdev:  Insert size standard deviation in bp  (default = 35)
     -c, --pcr-cycles:    Number of PCR cycles  (default = 0)
     -v, --coverage:      Sequencing coverage  (default = 20)
+    -r, --read-length:   Sequence read length  (default = 150)
 
 make-library-seq()-specific options:
     --make-pop-sim-dir   Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir
@@ -83,8 +86,11 @@ def parse_args():
     p.add_argument('-b', '--library-type',     default='sdRAD')
     p.add_argument('-e', '--enz',              default='SbfI')
     p.add_argument('-d', '--enz2',             default='MspI')
+    p.add_argument('-m', '--insert-mean',      type=int, default=350)
+    p.add_argument('-t', '--insert-stdev',     type=int, default=35)
     p.add_argument('-c', '--pcr-cycles',       type=int, default=0)
     p.add_argument('-v', '--coverage',         type=int, default=20)
+    p.add_argument('-r', '--read-length',      type=int, default=150)
     p.add_argument(      '--make-pop-sim-dir', default=None)
 
     # Overwrite the help/usage behavior.
@@ -117,7 +123,10 @@ def main():
         library_type = args.library_type,
         renz_1 = args.enz,
         renz_2 = args.enz2,
-        coverage=args.coverage)
+        insert_mu = args.insert_mean,
+        insert_sigma = args.insert_stdev,
+        coverage = args.coverage.
+        read_len = args.read_length)
 
     #
     # Check stage arguments:

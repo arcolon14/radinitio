@@ -100,9 +100,15 @@ radinitio --genome path --chromosomes path --out-dir dir [pipeline-stage] [(demo
 
 `-d`, `--enz2` : Second restriction enzyme for double digest (MspI, MseI, AluI, etc.). (default = 'MspI')
 
+`-m`, `--insert-mean` : (*int*) Insert size mean in bp (default = 350)
+
+`-t`, `--insert-stdev` : (*int*) Insert size standard deviation in bp (default = 35)
+
 `-c`, `--pcr-cycles` : (*int*) Number of PCR cycles (default = 0)
 
 `-v`, `--coverage` : (*int*) Sequencing coverage (default = 20)
+
+`r`, `--read-length` : (*int*) Sequence read length (default = 150)
 
 #### make-library-seq()-specific options:
 `--make-pop-sim-dir` : Directory containing a previous `radinitio.make_population` run. Cannot be the same as `out-dir`
@@ -116,7 +122,8 @@ radinitio --simulate-all \
     --chromosomes ./genome/chrom.list \
     --out-dir ./simulations_sdRAD/ \
     --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10 \
-    --lib-type sdRAD --enz SbfI --pcr-cycles 9 --coverage 20
+    --lib-type sdRAD --enz SbfI --insert-mean 350 --insert-stdev 35 \
+    --pcr-cycles 9 --coverage 20 --read-length 150
 
 # Simulating a ddRAD library (whole pipeline):
 radinitio --simulate-all \
@@ -125,7 +132,8 @@ radinitio --simulate-all \
     --out-dir ./simulations_ddRAD/ \
     --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10 \
     --lib-type ddRAD --enz PstI --enz2 MspI \
-    --pcr-cycles 9 --coverage 20
+    --insert-mean 350 --insert-stdev 35 \
+    --pcr-cycles 9 --coverage 20 --read-length 150
 
 # Make a tally of RAD loci
 radinitio --tally-rad-loci \
@@ -148,7 +156,9 @@ radinitio --make-library-seq \
     --chromosomes ./genome/chrom.list \
     --out-dir ./SbfI_library/ \
     --make-pop-sim-dir ./simulated_population/ \
-    --lib-type sdRAD --enz SbfI --pcr-cycles 9 --coverage 20
+    --lib-type sdRAD --enz SbfI \
+    --insert-mean 350 --insert-stdev 35 \
+    --pcr-cycles 9 --coverage 20 --read-length 150
 ```
 
 ### Explanation of options
@@ -178,9 +188,9 @@ chromosome_3
 
 `--n-pops`, `--n-seq-indv`, and `--pop-eff-size` contains the parameters of a simple **msprime** island demographic model. In this example, we are simulating 4 populations with an effective population size of 2,500 individuals each, from which we sample 10 individuals each. More complex demographic parameters can be generated using additional **RADinitio** functions. For more information regarding the demographic model parameters, please check the [**msprime** documentation](https://msprime.readthedocs.io/en/stable/ "msprime documentation").
 
-For the *sdRAD* example below (`--library-type sdRAD`), `--enz` is the main restriction enzyme used for generating a single-digest RADseq library, as described by the protocols by [Baird, et al. 2008](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0003376 "Baird, et al. 2008") and [Etter, et al. 2011](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0018561 "Etter, et al. 2011"). In this example, the restriction enzyme *SbfI* is used, but other enzymes such as *EcoRI*, *PstI*, *BamHI*, among others, are available. The simulated library will have an average insert size of 350bp (+-35bp), and 2x150bp paired end reads. Additional library parameters can be generated using additional **RADinitio** functions.
+For the *sdRAD* example above (`--library-type sdRAD`), `--enz` is the main restriction enzyme used for generating a single-digest RADseq library, as described by the protocols by [Baird, et al. 2008](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0003376 "Baird, et al. 2008") and [Etter, et al. 2011](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0018561 "Etter, et al. 2011"). In this example, the restriction enzyme *SbfI* is used, but other enzymes such as *EcoRI*, *PstI*, *BamHI*, among others, are available. The simulated library will have a mean insert size (`--insert-mean`) of 350bp, with a standard deviation (`--insert-stdev`) of +-35bp, and 2x150bp paired end reads (`--read-length`).
 
-The *ddRAD* example (`--library-type ddRAD`) uses a double restriction enzyme combination, as described in the protocol by [Peterson, et al. 2012](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037135 "Peterson, et al. 2012"), where `--enz` is the rare (main) cutter, *PstI* in this case, and `--enz2` is the common (or double) cutter enzyme (*MspI*). The simulated library will have an minimum insert size of 250bp, a maximum insert size of 500bp, and 2x150bp paired end reads. Additional library parameters can be generated using additional **RADinitio** functions.
+The *ddRAD* example (`--library-type ddRAD`) uses a double restriction enzyme combination, as described in the protocol by [Peterson, et al. 2012](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037135 "Peterson, et al. 2012"), where `--enz` is the rare (main) cutter, *PstI* in this case, and `--enz2` is the common (or double) cutter enzyme (*MspI*). The simulated library will have a mean insert size (`--insert-mean`) of 350bp, with a standard deviation (`--insert-stdev`) of 35bp. This size distribution will create a range of insert sizes between 280bp and 420bp (insert mean +- 2 x insert st.deviation). The simulation will produce 2x150bp paired end reads (`--read-length`).
 
 `--pcr-cycles` defines a RAD library enriched using 9 cycles of PCR. The library has a 2:1 template molecules to sequenced reads ratio. More complex PCR parameters can be generated using additional **RADinitio** functions.
 
