@@ -294,32 +294,33 @@ class LibraryOptions:
                  min_distance=500,
                  base_locus_length=1000):
         # Check inputs
-        assert library_type.lower() in ['sdrad', 'ddrad']
-        assert insert_mu < 1000
-        assert insert_mu > read_len
-        assert insert_min < insert_max
-        assert insert_min > read_len
+        assert (library_type.lower() in ['sdrad', 'ddrad']), "Library types are: sdRAD and ddRAD."
+        assert (insert_mu < base_locus_length), "Insert size mean larger than base locus length."
+        assert (insert_mu > read_len), "Insert size mean smaller than read length."
         # General library options
-        self.type = library_type.lower()                  # library type (ddRAD, sdRAD (aka baird))
-        self.renz_1 = RestrictionEnzyme(renz_1)           # name of first restriction enzyme
-        self.min_dist = min_distance                      # mininum inter-locus distance
-        self.cov = coverage                               # per-locus sequencing coverage
-        self.rlen = read_len                              # read length in bp
-        self.bar_len = barcode_len                        # length of the sample barcode in forward read
-        self.base_len = base_locus_length                 # base length of a locus
+        self.type = library_type.lower()                    # library type (ddRAD, sdRAD (aka baird))
+        self.renz_1 = RestrictionEnzyme(renz_1)             # name of first restriction enzyme
+        self.min_dist = min_distance                        # mininum inter-locus distance
+        self.cov = coverage                                 # per-locus sequencing coverage
+        self.rlen = read_len                                # read length in bp
+        self.bar_len = barcode_len                          # length of the sample barcode in forward read
+        self.base_len = base_locus_length                   # base length of a locus
         # sdRAD options
-        self.ins_mu = insert_mu                           # insert size mean
-        self.ins_sig = insert_sigma                       # insert size standard deviation
+        self.ins_mu = insert_mu                             # insert size mean
+        self.ins_sig = insert_sigma                         # insert size standard deviation
         self.ins_len = lambda: int(np.random.normal(self.ins_mu, self.ins_sig))
         # ddRAD options
-        self.renz_2 = RestrictionEnzyme(renz_2)           # name of second restriction enzyme (for ddRAD)
-        self.ins_min = int(insert_mu - (insert_sig * 2))  # insert size min for ddRAD
-        self.ins_max = int(insert_mu + (insert_sig * 2))  # insert size max for ddRAD
-        self.bar2_len = barcode2_len                      # length of the sample barcode in reverse read
+        self.renz_2 = RestrictionEnzyme(renz_2)             # name of second restriction enzyme (for ddRAD)
+        self.ins_min = int(insert_mu - (insert_sigma * 2))  # insert size min for ddRAD
+        assert (self.ins_min > read_len), "Minimum insert size smaller than read length."
+        self.ins_max = int(insert_mu + (insert_sigma * 2))  # insert size max for ddRAD
+        if self.ins_max > base_locus_length:
+            self.ins_max = base_locus_length
+        self.bar2_len = barcode2_len                        # length of the sample barcode in reverse read
         # TODO: add proper assert statements for the classes
         # Sequencing error parameters
-        self.ierr = ierr                                  # 5' error
-        self.ferr = ferr                                  # 3' error
+        self.ierr = ierr                                    # 5' error
+        self.ferr = ferr                                    # 3' error
         big_int = 1e6
         self.err_probs = (big_int,
             np.array([
