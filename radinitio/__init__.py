@@ -285,6 +285,8 @@ class LibraryOptions:
                  renz_2='MspI',
                  insert_mu=350,
                  insert_sigma=35,
+                 insert_min=None,
+                 insert_max=None,
                  coverage=20,
                  read_len=150,
                  barcode_len=6,
@@ -297,6 +299,8 @@ class LibraryOptions:
         assert (library_type.lower() in ['sdrad', 'ddrad']), "Library types are: sdRAD and ddRAD."
         assert (insert_mu < base_locus_length), "Insert size mean larger than base locus length."
         assert (insert_mu > read_len), "Insert size mean smaller than read length."
+        if insert_max is not None:
+            assert (insert_max < base_locus_length), "Insert size max larger than base locus length."
         # General library options
         self.type = library_type.lower()                    # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)             # name of first restriction enzyme
@@ -311,9 +315,21 @@ class LibraryOptions:
         self.ins_len = lambda: int(np.random.normal(self.ins_mu, self.ins_sig))
         # ddRAD options
         self.renz_2 = RestrictionEnzyme(renz_2)             # name of second restriction enzyme (for ddRAD)
-        self.ins_min = int(insert_mu - (insert_sigma * 2))  # insert size min for ddRAD
+        self.ins_min = None                                 # insert size min for ddRAD
+        if insert_min is None:
+            # Calculate based on the size distributon, min = mean - (2x st.dev)
+            self.ins_min = int(insert_mu - (insert_sigma * 2))
+        else:
+            # Provide absolute min value.
+            self.ins_min = insert_min
         assert (self.ins_min > read_len), "Minimum insert size smaller than read length."
-        self.ins_max = int(insert_mu + (insert_sigma * 2))  # insert size max for ddRAD
+        self.ins_max = None                                 # insert size max for ddRAD
+        if insert_max is None:
+            # Calculate based on the size distributon, max = mean + (2x st.dev)
+            self.ins_max = int(insert_mu + (insert_sigma * 2))
+        else:
+            # Provide absolute max value
+            self.ins_max = insert_max
         if self.ins_max > base_locus_length:
             self.ins_max = base_locus_length
         self.bar2_len = barcode2_len                        # length of the sample barcode in reverse read
@@ -453,7 +469,7 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
             # get base sequence
             seq = rev_comp(chrom_sequence[start_bp:end_bp+1])
             # double digest
-            dd_cuts = double_digest(seq, enz_2, minbp, maxbp)
+            dd_cuts = double_digest(seq, enz_2, library_opts.ins_min, library_opts.ins_max)
             if dd_cuts is None:
                 rag_tag = None
             else:
