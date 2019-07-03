@@ -227,7 +227,7 @@ known_enzymes = { e[0].lower() : e for e in [
     ('MluCI',   '/AATT'),
     ('MseI',    'T/TAA'),
     ('MspI',    'C/CGG'),
-    ('NlaIII',  '/GTAC'),
+    ('NlaIII',  '/CATG'),
     ('RsaI',    'GT/AC'),
     ('Sau3AI',  '/GATC'),
     ('TaqI',    'T/CGA'),
