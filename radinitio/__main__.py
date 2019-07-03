@@ -125,7 +125,7 @@ def main():
         renz_2 = args.enz2,
         insert_mu = args.insert_mean,
         insert_sigma = args.insert_stdev,
-        coverage = args.coverage.
+        coverage = args.coverage,
         read_len = args.read_length)
 
     #
