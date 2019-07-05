@@ -1647,7 +1647,7 @@ class PCRDups:
                  pcr_c=0,
                  pcr_mod_mu=0.45,
                  pcr_mod_sd=0.2,
-                 reads_to_templates_ratio=0.5, # TODO: good default value?
+                 reads_to_templates_ratio=0.25, # TODO: good default value?
                  base=(2**0.1),
                  max_iter=100,
                  pol_error=4.4e-7,
