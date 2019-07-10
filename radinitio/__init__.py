@@ -364,7 +364,7 @@ class LibraryOptions:
     restriction enzyme 2 : {} ({})
     insert size mean : {} bp
     insert size min : {} bp
-    insert size min : {} bp
+    insert size max : {} bp
     read length : {} bp
     sequencing coverage : {} X'''.format(
             self.renz_1.name,
