@@ -362,7 +362,8 @@ class LibraryOptions:
     library type : ddRAD
     restriction enzyme 1 : {} ({})
     restriction enzyme 2 : {} ({})
-    insert size max : {} bp
+    insert size mean : {} bp
+    insert size min : {} bp
     insert size min : {} bp
     read length : {} bp
     sequencing coverage : {} X'''.format(
@@ -370,6 +371,7 @@ class LibraryOptions:
             self.renz_1.cut_pattern,
             self.renz_2.name,
             self.renz_2.cut_pattern,
+            self.ins_mu,
             self.ins_min,
             self.ins_max,
             self.rlen,
