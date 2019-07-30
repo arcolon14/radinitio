@@ -78,40 +78,47 @@ radinitio --genome path --chromosomes path --out-dir dir [pipeline-stage] [(demo
 
 #### Input/Output files
 
-`-g`, `--genome` : Path to reference genome (fasta file, may be gzipped). Required.
+`-g`, `--genome` : Path to reference genome (fasta file, may be gzipped). **Required**
 
-`-l`, `--chromosomes` : File containing the list of chromosomes (one per line) to simulate. Required.
+`-l`, `--chromosomes` : File containing the list of chromosomes (one per line) to simulate. **Required**
 
-`-o`, `--out-dir` : Path to an output directory where all files will be written.  Required.
+`-o`, `--out-dir` : Path to an output directory where all files will be written. **Required**
 
 #### Demographic model (simple island model)
 
-`-p`, `--n-pops`: (*int*) Number of populations (demes) in the island model (default = 2)
+`-p`, `--n-pops`: (*int*) Number of populations (demes) in the island model. (default = 2)
 
-`-n`, `--pop-eff-size` : (*float*) Effective population size of each simulated deme (default = 5000)
+`-n`, `--pop-eff-size` : (*float*) Effective population size of each simulated deme. (default = 5000)
 
-`-s`, `--n-seq-indv` : (*int*) Number of individuals sampled from each population (default = 10)
+`-s`, `--n-seq-indv` : (*int*) Number of individuals sampled from each population. (default = 10)
 
 #### Library preparation/sequencing
 
-`-b`, `--library-type` : Library type (sdRAD or ddRAD) (default = 'sdRAD')
+`-b`, `--library-type` : Library type (sdRAD or ddRAD). (default = 'sdRAD')
 
-`-e`, `--enz` : Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.) (default = 'SbfI')
+`-e`, `--enz` : Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.). (default = 'SbfI')
 
 `-d`, `--enz2` : Second restriction enzyme for double digest (MspI, MseI, AluI, etc.). (default = 'MspI')
 
-`-m`, `--insert-mean` : (*int*) Insert size mean in bp (default = 350)
+`-m`, `--insert-mean` : (*int*) Insert size mean in bp. (default = 350)
 
-`-t`, `--insert-stdev` : (*int*) Insert size standard deviation in bp (default = 35)
+`-t`, `--insert-stdev` : (*int*) Insert size standard deviation in bp. (default = 35)
 
-`-c`, `--pcr-cycles` : (*int*) Number of PCR cycles (default = 0)
+`-c`, `--pcr-cycles` : (*int*) Number of PCR cycles. (default = 0)
 
-`-v`, `--coverage` : (*int*) Sequencing coverage (default = 20)
+`-v`, `--coverage` : (*int*) Sequencing coverage. (default = 20)
 
-`r`, `--read-length` : (*int*) Sequence read length (default = 150)
+`r`, `--read-length` : (*int*) Sequence read length. (default = 150)
 
 #### make-library-seq()-specific options:
-`--make-pop-sim-dir` : Directory containing a previous `radinitio.make_population` run. Cannot be the same as `out-dir`
+
+`--make-pop-sim-dir` : Directory containing a previous `radinitio.make_population` run. Cannot be the same as `out-dir`.
+
+#### Additional options
+
+`-V,` `--version` : Print program version.
+
+`-h`, `--help` : Display this help message.
 
 ### Examples
 
