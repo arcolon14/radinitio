@@ -51,23 +51,26 @@ Input/Output files:
     -o, --out-dir:       Path to an output directory where all files will be written. (Required)
 
 Demographic model (simple island model)
-    -p, --n-pops:        Number of populations in the island model  (default = 2)
-    -n, --pop-eff-size:  Effective population size of simulated demes  (default = 5000)
-    -s, --n-seq-indv:    Number of individuals sampled from each population  (default = 10)
+    -p, --n-pops:        Number of populations in the island model.  (default = 2)
+    -n, --pop-eff-size:  Effective population size of simulated demes.  (default = 5000)
+    -s, --n-seq-indv:    Number of individuals sampled from each population.  (default = 10)
 
 Library preparation/sequencing:
-    -b, --library-type:  Library type (sdRAD or ddRAD)  (default = 'sdRAD')
-    -e, --enz:           Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.)  (default = 'SbfI')
-    -d, --enz2:          Second restriction enzyme for double digest (MspI, MseI, AluI, etc.)  (default = 'MspI')
-    -m, --insert-mean:   Insert size mean in bp  (default = 350)
-    -t, --insert-stdev:  Insert size standard deviation in bp  (default = 35)
-    -c, --pcr-cycles:    Number of PCR cycles  (default = 0)
-    -v, --coverage:      Sequencing coverage  (default = 20)
-    -r, --read-length:   Sequence read length  (default = 150)
+    -b, --library-type:  Library type (sdRAD or ddRAD).  (default = 'sdRAD')
+    -e, --enz:           Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.).  (default = 'SbfI')
+    -d, --enz2:          Second restriction enzyme for double digest (MspI, MseI, AluI, etc.).  (default = 'MspI')
+    -m, --insert-mean:   Insert size mean in bp.  (default = 350)
+    -t, --insert-stdev:  Insert size standard deviation in bp.  (default = 35)
+    -c, --pcr-cycles:    Number of PCR cycles.  (default = 0)
+    -v, --coverage:      Sequencing coverage.  (default = 20)
+    -r, --read-length:   Sequence read length.  (default = 150)
 
 make-library-seq()-specific options:
-    --make-pop-sim-dir   Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir
+    --make-pop-sim-dir   Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir.
 
+Additional options:
+    -V, --version:       Print program version.
+    -h, --help:          Display this help message.
 '''.format(ri.__version__)
 
 def parse_args():
@@ -92,6 +95,7 @@ def parse_args():
     p.add_argument('-v', '--coverage',         type=int, default=20)
     p.add_argument('-r', '--read-length',      type=int, default=150)
     p.add_argument(      '--make-pop-sim-dir', default=None)
+    p.add_argument('-V', '--version',          action='version', version='radinitio version {}\n'.format(ri.__version__))
 
     # Overwrite the help/usage behavior.
     p.format_usage = lambda : usage
