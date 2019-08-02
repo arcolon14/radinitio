@@ -102,7 +102,7 @@ radinitio --genome path --chromosomes path --out-dir dir [pipeline-stage] [(demo
 
 `-m`, `--insert-mean` : (*int*) Insert size mean in bp. (default = 350)
 
-`-t`, `--insert-stdev` : (*int*) Insert size standard deviation in bp. (default = 35)
+`-t`, `--insert-stdev` : (*int*) Insert size standard deviation in bp. (default = 37)
 
 `-c`, `--pcr-cycles` : (*int*) Number of PCR cycles. (default = 0)
 

@@ -284,7 +284,7 @@ class LibraryOptions:
                  renz_1='SbfI',
                  renz_2='MspI',
                  insert_mu=350,
-                 insert_sigma=35,
+                 insert_sigma=37,
                  insert_min=None,
                  insert_max=None,
                  coverage=20,

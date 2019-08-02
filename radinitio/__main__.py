@@ -21,20 +21,6 @@ import os, sys, argparse
 import msprime
 import radinitio as ri
 
-#
-# RADinitio wrapper stages
-# ========================
-# Runs all the stages
-# This is the default
-simulate_all = True
-# Runs variant generation and processing
-make_population = False
-# Creates library and sequences it
-make_library_seq = False
-# Just tallies loci with the defined enzymes
-# No alleles, no reads
-tally_rad_loci = False
-
 usage = '''raditio version {}
 
 radinitio --genome path --chromosomes path --out-dir dir [pipeline-stage] [(demographic model options)] [(library options)]
@@ -60,7 +46,7 @@ Library preparation/sequencing:
     -e, --enz:           Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.).  (default = 'SbfI')
     -d, --enz2:          Second restriction enzyme for double digest (MspI, MseI, AluI, etc.).  (default = 'MspI')
     -m, --insert-mean:   Insert size mean in bp.  (default = 350)
-    -t, --insert-stdev:  Insert size standard deviation in bp.  (default = 35)
+    -t, --insert-stdev:  Insert size standard deviation in bp.  (default = 37)
     -c, --pcr-cycles:    Number of PCR cycles.  (default = 0)
     -v, --coverage:      Sequencing coverage.  (default = 20)
     -r, --read-length:   Sequence read length.  (default = 150)
@@ -75,11 +61,11 @@ Additional options:
 
 def parse_args():
     p = argparse.ArgumentParser(prog='radinitio')
-    g = p.add_mutually_exclusive_group()
-    g.add_argument(      '--simulate-all',     action='store_true', default=True)
-    g.add_argument(      '--make-population',  action='store_true')
-    g.add_argument(      '--make-library-seq', action='store_true')
-    g.add_argument(      '--tally-rad-loci',   action='store_true')
+    s = p.add_mutually_exclusive_group() # For the different pipeline stages
+    s.add_argument(      '--simulate-all',     action='store_true', default=True)
+    s.add_argument(      '--make-population',  action='store_true')
+    s.add_argument(      '--make-library-seq', action='store_true')
+    s.add_argument(      '--tally-rad-loci',   action='store_true')
     p.add_argument('-g', '--genome',           required=True)
     p.add_argument('-l', '--chromosomes',      required=True)
     p.add_argument('-o', '--out-dir',          required=True)
@@ -90,7 +76,7 @@ def parse_args():
     p.add_argument('-e', '--enz',              default='SbfI')
     p.add_argument('-d', '--enz2',             default='MspI')
     p.add_argument('-m', '--insert-mean',      type=int, default=350)
-    p.add_argument('-t', '--insert-stdev',     type=int, default=35)
+    p.add_argument('-t', '--insert-stdev',     type=int, default=37)
     p.add_argument('-c', '--pcr-cycles',       type=int, default=0)
     p.add_argument('-v', '--coverage',         type=int, default=20)
     p.add_argument('-r', '--read-length',      type=int, default=150)
