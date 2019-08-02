@@ -5,8 +5,9 @@ RADinitio 1.1.0 - 2018 Aug 02
     Bug Fix: Fixed report of insert sizes in various logs
     Bug Fix: Fixed error in `NlaIII` enzyme
     Other: msprime model generation now added as a function in `__init__`
-    Other: Changed default value for reads/template ratio in PCR model
+    Other: Changed default value for template/read ratio in PCR model
     Other: Added `--version` flag in main wrapper. Also reported in other intermediary files.
+    Other: General formatting updates to logs.
 
 RADinitio 1.0.3 - 2018 May 16
 -----------------------------
