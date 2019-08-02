@@ -154,7 +154,9 @@ def main():
         if args.make_pop_sim_dir is None:
             sys.exit('Need to specify `make_populations` directory when simulating library & sequencing')
         # Define pcr_options
-        pcr_opts = ri.PCRDups(pcr_c = args.pcr_cycles)
+        pcr_opts = ri.PCRDups(
+            pcr_c = args.pcr_cycles,
+            library_opts = library_opts)
         # Call radinitio.make-library_seq
         ri.make_library_seq(
             out_dir = args.out_dir,
@@ -172,7 +174,9 @@ def main():
         # Define msprime population options
         msprime_simulate_args = ri.simple_msp_island_model(args.n_seq_indv, args.pop_eff_size, args.n_pops)
         # Define pcr_options
-        pcr_opts = ri.PCRDups(pcr_c = args.pcr_cycles)
+        pcr_opts = ri.PCRDups(
+            pcr_c = args.pcr_cycles,
+            library_opts = library_opts)
         # Call radinitio.simulate
         ri.simulate(
             out_dir = args.out_dir,

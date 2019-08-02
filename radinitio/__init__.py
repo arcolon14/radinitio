@@ -1649,7 +1649,7 @@ class PCRDups:
                  pcr_c=0,
                  pcr_mod_mu=0.45,
                  pcr_mod_sd=0.2,
-                 reads_to_templates_ratio=0.25, # TODO: good default value?
+                 templates_to_reads_ratio=4.00, # TODO: Good Default value? Now, 4:1 templates to reads
                  base=(2**0.1),
                  max_iter=100,
                  pol_error=4.4e-7,
@@ -1659,7 +1659,7 @@ class PCRDups:
         self.pcr_cyc = pcr_c
         self.pcr_mu  = pcr_mod_mu
         self.pcr_sig = pcr_mod_sd
-        self.ratio   = reads_to_templates_ratio
+        self.ratio   = 1/templates_to_reads_ratio # Functions use inverse.
         self.base    = base
         self.max_it  = max_iter
         self.pol_er  = pol_error
@@ -1721,12 +1721,12 @@ class PCRDups:
     PCR cyles : {}
     PCR model mu : {}
     PCR model sigma : {}
-    reads to template ratio : {:0.3f}
+    Template to reads ratio : {:0.3f}
     PCR duplicates : {:.2%}'''.format(
             self.pcr_cyc,
             self.pcr_mu,
             self.pcr_sig,
-            self.ratio,
+            (1/self.ratio),
             self.perc_duplicates)
 
 #
@@ -1840,12 +1840,12 @@ def simulate(
         print('radinitio.simulate started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
         print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
         print_msp_params(msprime_simulate_args, sys.stdout)
-        print(mutation_opts, flush=True)
-        print(library_opts, flush=True)
-        print(pcr_opts, flush=True)
+        print('\n{}'.format(mutation_opts), flush=True)
+        print('\n{}'.format(library_opts), flush=True)
+        print('\n{}'.format(pcr_opts), flush=True)
 
         # Load the genome.
-        print('Loading the genome...', flush=True)
+        print('\nLoading the genome...', flush=True)
         genome_dict = load_genome(genome_fa, chromosomes)
         # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
         check_invalid_chars_in_genome(genome_dict)
@@ -1860,36 +1860,36 @@ def simulate(
                 genome_dict[c].rec = chrom_recomb_rates
 
         # Run msprime
-        print('Simulating chromosomes with msprime...', flush=True)
+        print('\nSimulating chromosomes with msprime...', flush=True)
         sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir)
         # Write the population map.
-        print('Writing the popmap.tsv...', flush=True)
+        print('\nWriting the popmap.tsv...', flush=True)
         popmap_file = '{}/popmap.tsv'.format(out_dir)
         write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
         # Merge and process variants.
-        print('Merging msprime VCFs and generating variants...', flush=True)
+        print('\nMerging msprime VCFs and generating variants...', flush=True)
         merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
 
         # Extract reference RAD loci and generate loci dictionary.
-        print('Extracting RAD loci...', flush=True)
+        print('\nExtracting RAD loci...', flush=True)
         ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-        print('Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+        print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
 
         # Filter RAD variants
         # 1. Generate loci position set for filtering
         loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
         # 2. Filter
-        print('Filtering RAD variants...', flush=True)
+        print('\nFiltering RAD variants...', flush=True)
         rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, master_vcf_dir)
         # Extract RAD alleles
-        print('Extracting RAD alleles...', flush=True)
+        print('\nExtracting RAD alleles...', flush=True)
         # Create log for dropped alleles
         allele_log = gzip.open('{}/dropped_alleles.tsv.gz'.format(rad_alleles_dir), 'wt')
         extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts, log_f=allele_log)
         # Print the distribution of PCR clone sizes.
         pcr_opts.print_seq_clone_dist(out_dir)
         # Sequence samples
-        print('Sequencing library...', flush=True)
+        print('\nSequencing library...', flush=True)
         sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
         print('\nradinitio.simulate completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
     finally:
@@ -1928,10 +1928,10 @@ def make_population(
         print('radinitio.make_population started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
         print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
         print_msp_params(msprime_simulate_args, sys.stdout)
-        print(mutation_opts, flush=True)
+        print('\n{}'.format(mutation_opts), flush=True)
 
         # Load the genome.
-        print('Loading the genome...', flush=True)
+        print('\nLoading the genome...', flush=True)
         genome_dict = load_genome(genome_fa, chromosomes)
         # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
         check_invalid_chars_in_genome(genome_dict)
@@ -1946,14 +1946,14 @@ def make_population(
                 genome_dict[c].rec = chrom_recomb_rates
 
         # Run msprime
-        print('Simulating chromosomes with msprime...', flush=True)
+        print('\nSimulating chromosomes with msprime...', flush=True)
         sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir)
         # Write the population map.
-        print('Writing the popmap.tsv...', flush=True)
+        print('\nWriting the popmap.tsv...', flush=True)
         popmap_file = '{}/popmap.tsv'.format(out_dir)
         write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
         # Merge and process variants.
-        print('Merging msprime VCFs and generating variants...', flush=True)
+        print('\nMerging msprime VCFs and generating variants...', flush=True)
         merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
 
         print('\nradinitio.make_population completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
@@ -1986,18 +1986,18 @@ def tally_rad_loci(
         print('RADinitio version {}'.format(__version__), flush=True)
         print('radinitio.tally_rad_loci started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
         print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
-        print(library_opts, flush=True)
+        print('\n{}'.format(library_opts), flush=True)
 
         # Load the genome.
-        print('Loading the genome...', flush=True)
+        print('\nLoading the genome...', flush=True)
         genome_dict = load_genome(genome_fa, chromosomes)
         # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
         check_invalid_chars_in_genome(genome_dict)
 
         # Extract reference RAD loci and generate loci dictionary.
-        print('Extracting RAD loci...', flush=True)
+        print('\nExtracting RAD loci...', flush=True)
         ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-        print('Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+        print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
 
         print('\nradinitio.tally_rad_loci completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
     finally:
@@ -2049,35 +2049,35 @@ def make_library_seq(
         print('RADinitio version {}'.format(__version__), flush=True)
         print('radinitio.make_library_seq started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
         print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
-        print(library_opts, flush=True)
-        print(pcr_opts, flush=True)
+        print('\n{}'.format(library_opts), flush=True)
+        print('\n{}'.format(pcr_opts), flush=True)
 
         # Load the genome.
-        print('Loading the genome...', flush=True)
+        print('\nLoading the genome...', flush=True)
         genome_dict = load_genome(genome_fa, chromosomes)
         # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
         check_invalid_chars_in_genome(genome_dict)
 
         # Extract reference RAD loci and generate loci dictionary.
-        print('Extracting RAD loci...', flush=True)
+        print('\nExtracting RAD loci...', flush=True)
         ref_loci_dict = extract_reference_rad_loci(genome_dict, ref_loci_dir, library_opts)
-        print('Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+        print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
 
         # Filter RAD variants
         # 1. Generate loci position set for filtering
         loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
         # 2. Filter
-        print('Filtering RAD variants...', flush=True)
+        print('\nFiltering RAD variants...', flush=True)
         rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, genome_vcf_dir)
         # Extract RAD alleles
-        print('Extracting RAD alleles...', flush=True)
+        print('\nExtracting RAD alleles...', flush=True)
         # Create log for dropped alleles
         allele_log = gzip.open('{}/dropped_alleles.tsv.gz'.format(rad_alleles_dir), 'wt')
         extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts, log_f=allele_log)
         # Print the distribution of PCR clone sizes.
         pcr_opts.print_seq_clone_dist(out_dir)
         # Sequence samples
-        print('Sequencing library...', flush=True)
+        print('\nSequencing library...', flush=True)
         sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
 
         print('\nradinitio.make_library_seq completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
