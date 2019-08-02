@@ -1,3 +1,13 @@
+RADinitio 1.1.0 - 2018 Aug 02
+-----------------------------
+    Feature: Added pipeline substage functions (`make-population`, `make-library-seq`, `tally-rad-loci`)
+    Feature: Added log of dropped alleles when inserting variants.
+    Bug Fix: Fixed report of insert sizes in various logs
+    Bug Fix: Fixed error in `NlaIII` enzyme
+    Other: msprime model generation now added as a function in `__init__`
+    Other: Changed default value for reads/template ratio in PCR model
+    Other: Added `--version` flag in main wrapper. Also reported in other intermediary files.
+
 RADinitio 1.0.3 - 2018 May 16
 -----------------------------
     Fixed bug when reporting number of loci in log
