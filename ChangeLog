@@ -1,4 +1,4 @@
-RADinitio 1.1.0 - 2018 Aug 02
+RADinitio 1.1.0 - 2018 Aug 06
 -----------------------------
     Feature: Added pipeline substage functions (`make-population`, `make-library-seq`, `tally-rad-loci`)
     Feature: Added log of dropped alleles when inserting variants.

@@ -142,12 +142,20 @@ radinitio --simulate-all \
     --insert-mean 350 --insert-stdev 35 \
     --pcr-cycles 9 --coverage 20 --read-length 150
 
-# Make a tally of RAD loci
+# Make a tally of sdRAD loci
 radinitio --tally-rad-loci \
     --genome ./genome/reference.fa.gz \
     --chromosomes ./genome/chrom.list \
     --out-dir ./count_rad_loci/ \
     --lib-type sdRAD --enz SbfI
+
+# Make a tally of ddRAD loci
+radinitio --tally-rad-loci \
+    --genome ./genome/reference.fa.gz \
+    --chromosomes ./genome/chrom.list \
+    --out-dir ./count_ddrad_loci/ \
+    --lib-type ddRAD --enz NlaIII --enz2 MluCI \
+    --insert-mean 320 --insert-stdev 25
 
 # Simulate a population only
 radinitio --make-population \
