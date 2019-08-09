@@ -129,7 +129,7 @@ radinitio --simulate-all \
     --chromosomes ./genome/chrom.list \
     --out-dir ./simulations_sdRAD/ \
     --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10 \
-    --lib-type sdRAD --enz SbfI --insert-mean 350 --insert-stdev 35 \
+    --library-type sdRAD --enz SbfI --insert-mean 350 --insert-stdev 35 \
     --pcr-cycles 9 --coverage 20 --read-length 150
 
 # Simulating a ddRAD library (whole pipeline):
@@ -138,7 +138,7 @@ radinitio --simulate-all \
     --chromosomes ./genome/chrom.list \
     --out-dir ./simulations_ddRAD/ \
     --n-pops 4 --pop-eff-size 2500 --n-seq-indv 10 \
-    --lib-type ddRAD --enz PstI --enz2 MspI \
+    --library-type ddRAD --enz PstI --enz2 MspI \
     --insert-mean 350 --insert-stdev 35 \
     --pcr-cycles 9 --coverage 20 --read-length 150
 
@@ -147,14 +147,14 @@ radinitio --tally-rad-loci \
     --genome ./genome/reference.fa.gz \
     --chromosomes ./genome/chrom.list \
     --out-dir ./count_rad_loci/ \
-    --lib-type sdRAD --enz SbfI
+    --library-type sdRAD --enz SbfI
 
 # Make a tally of ddRAD loci
 radinitio --tally-rad-loci \
     --genome ./genome/reference.fa.gz \
     --chromosomes ./genome/chrom.list \
     --out-dir ./count_ddrad_loci/ \
-    --lib-type ddRAD --enz NlaIII --enz2 MluCI \
+    --library-type ddRAD --enz NlaIII --enz2 MluCI \
     --insert-mean 320 --insert-stdev 25
 
 # Simulate a population only
@@ -171,7 +171,7 @@ radinitio --make-library-seq \
     --chromosomes ./genome/chrom.list \
     --out-dir ./SbfI_library/ \
     --make-pop-sim-dir ./simulated_population/ \
-    --lib-type sdRAD --enz SbfI \
+    --library-type sdRAD --enz SbfI \
     --insert-mean 350 --insert-stdev 35 \
     --pcr-cycles 9 --coverage 20 --read-length 150
 ```
