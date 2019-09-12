@@ -789,7 +789,7 @@ class MutationModel:
 def merge_vcf(genome_dict,                       # Genome dictionary
               msp_vcf_dir,                       # Directory containing msprime VCFs
               out_dir,                           # Directory to save master VCF
-              mutation_opts=MutationModel() ):  # Mutation model class
+              mutation_opts=MutationModel() ):   # Mutation model class
     # Check variables and classes
     assert type(genome_dict) == dict
     assert isinstance(mutation_opts, MutationModel)
@@ -822,7 +822,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
                 if line[0:6] == '#CHROM' and chr_i == 0:
                     fields = line.strip('\n').split('\t')
                     for f in fields:
-                        if f[0:3] == 'msp':
+                        if f[0:3] in ('msp', 'tsk'):
                             msp.append(f)
                         else:
                             iden.append(f)
