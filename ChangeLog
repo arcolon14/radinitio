@@ -1,6 +1,6 @@
 RADinitio 1.1.1 - 2018 Sep 12
 -----------------------------
-    Other: Updated compatibility with updated version of `msprime` and `tskit`
+    Bug Fix: Fixed compatibility with updated version of `msprime` and `tskit`
 
 RADinitio 1.1.0 - 2019 Aug 06
 -----------------------------
