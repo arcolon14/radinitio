@@ -1,4 +1,8 @@
-RADinitio 1.1.1 - 2018 Sep 12
+RADinitio 1.1.1 - 2020 June 24
+------------------------------
+    Migrated to new `git` repository.
+
+RADinitio 1.1.1 - 2019 Sep 12
 -----------------------------
     Bug Fix: Fixed compatibility with updated version of `msprime` and `tskit`
 
