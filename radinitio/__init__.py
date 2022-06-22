@@ -151,6 +151,7 @@ def write_popmap(popmap_file, population_configurations, ploidy = 2):
 
 #
 # Make simple msprime island model
+# TODO: Upgrade to MSPRIME v1
 def simple_msp_island_model(n_seq_indv, pop_eff_size, n_pops, mutation_rate=7e-8, pop_immigration_rate=0.001, growth_rate=0.0):
     # Msprime parameters
     # Create the population(s).
