@@ -4,7 +4,9 @@ from scipy.stats import poisson, binom
 import msprime
 
 #
-# Copyright 2019, Julian Catchen <jcatchen@illinois.edu>
+# Copyright 2023:
+#     Julian Catchen <jcatchen@illinois.edu>
+#     Angel G. Rivera-Colon <angelgr2@illinois.edu>
 #
 # This file is part of RADinitio.
 #
@@ -51,11 +53,33 @@ def rev_comp(sequence):
 #
 # function to load chromosome list into a set
 # structure:      set('chrom1', 'chrom2', ... )
-def chrom_set(chrom_listats_path):
+def chrom_set(chrom_list_path):
     chrom_s = set()
-    for line in open(chrom_listats_path, 'r'):
-        chrom_s.add(line.strip('\n'))
+    found_bracket = False
+    for line in open(chrom_list_path, 'r'):
+        line = line.strip('\n')
+        if line.startswith('>'):
+            found_bracket = True
+        chrom_s.add(line)
     return chrom_s
+
+# Print a warning if the brackets from the
+# fasta headers (>) are present in the IDs
+def check_brackets_in_chr_ids(chromosomes):
+    '''
+    Check for the fasta header bracket (>) in a list
+    of chromosome IDs
+    Args:
+        chromosomes : (list) list of chromosome IDs
+    Returns:
+        None'''
+    found_bracket = False
+    for chromosome in chromosomes:
+        if chromosome.startswith('>'):
+            found_bracket = True
+    if found_bracket:
+        print('    Warning: \'>\' found in the chromosome list.')
+
 
 #
 # Create a chromosome class
@@ -74,25 +98,35 @@ class Chromosome:
 # TODO: how to handle other recombination rates; perhaps a tsv with chrom_id<tab>rec_rate that is matched with chrom id
 #   @Nicolas 2019-05-06: See my comment at the Chrom class; it's too early to assign recombination rates.
 def load_genome(fasta_f, chrom_selection=None):
-    nucleotides = ['A', 'C', 'G', 'T', 'N']
+    '''
+    Load a genome sequence in FASTA format.
+
+    Args:
+        fasta_f : (str) Path to genome FASTA (can be gzipped)
+        chrom_selection : (list or None) IDs of target sequence IDs
+
+    Returns:
+        genome_dict : (dict) Dictionary of the selected genomic sequences
+    '''
+    print('\nLoading the genome...', flush=True)
     if chrom_selection is not None:
         chrom_selection = set(chrom_selection)
     genome_dict = dict()
     with gzip.open(fasta_f, 'rt') if fasta_f.endswith('.gz') else open(fasta_f) as f:
         name = None
-        seq = []
+        seq = list()
         for line in f:
             line = line.strip('\n')
             # Ignore empty lines
             if len(line) == 0:
                 continue
             # Check if its ID or sequence
-            if line[0] == '>':
+            if line.startswith('>'):
                 if name is not None:
                     if chrom_selection is None or name in chrom_selection:
                         genome_dict[name] = Chromosome(name, ''.join(seq))
-                name = line[1:].split()[0]
-                seq = []
+                name = line.lstrip('>').split()[0]
+                seq = list()
             elif line[0] in ['#', '.']:
                 # Ignore comment lines
                 continue
@@ -101,6 +135,11 @@ def load_genome(fasta_f, chrom_selection=None):
                 seq.append(line.upper())
     if chrom_selection is None or name in chrom_selection:
         genome_dict[name] = Chromosome(name, ''.join(seq))
+    # Report sequences loaded
+    n_chrs = len(genome_dict)
+    print(f'    Loaded {n_chrs:,} chromsome/scaffold sequences.', flush=True)
+    # Check for invalid characters in the genome
+    check_invalid_chars_in_genome(genome_dict)
     # Return genome dictionary
     return genome_dict
 
@@ -111,7 +150,7 @@ def check_invalid_chars_in_genome(genome_dict):
     # list to house all possible ascii chars
     ascii_char_list = np.zeros(128, dtype=int)
     # loop over chrom dict
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         assert isinstance(chromosome, Chromosome)
         for bp in chromosome.seq:
@@ -1964,6 +2003,7 @@ def make_population(
 # Provide a breakdown of the number of RAD loci in the genome following library parameters
 # Starts with a reference genome and library parameters
 # Returns reference loci fasta and loci status breakdown
+# TODO: Updating this function first. Will expand to other wrappers.
 def tally_rad_loci(
         out_dir,
         genome_fa,
@@ -1987,13 +2027,11 @@ def tally_rad_loci(
         print('RADinitio version {}'.format(__version__), flush=True)
         print('radinitio.tally_rad_loci started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
         print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
+        check_brackets_in_chr_ids(chromosomes)
         print('\n{}'.format(library_opts), flush=True)
 
-        # Load the genome.
-        print('\nLoading the genome...', flush=True)
+        # Load and check the genome
         genome_dict = load_genome(genome_fa, chromosomes)
-        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
-        check_invalid_chars_in_genome(genome_dict)
 
         # Extract reference RAD loci and generate loci dictionary.
         print('\nExtracting RAD loci...', flush=True)
@@ -2183,7 +2221,7 @@ def extract_sample_reads(sample, reads_dir):
     return sample_reads
 
 # Loop through samples and extract info for all reads
-def extract_reads_all_samples(samples, reads_dir):
+def extract_reads_all_samples(samples, reads_dir, ploidy=2):
     assert type(samples) == list
     assert os.path.exists(reads_dir)
     # Allele coverage dictionary
