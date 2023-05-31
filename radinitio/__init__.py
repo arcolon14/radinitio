@@ -246,7 +246,7 @@ def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
 
 def sim_all_chromosomes(msprime_simulate_args, genome_dict, out_dir):
     assert os.path.isdir(out_dir)
-    for chrom_name in sorted(genome_dict.keys()):
+    for chrom_name in sorted(genome_dict):
         print('    {}...'.format(chrom_name), flush=True)
         chromosome = genome_dict[chrom_name]
         vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
@@ -297,7 +297,7 @@ known_enzymes = { e[0].lower() : e for e in [
     ('NotI',    'GC/GGCCGC'),
     ('SbfI',    'CC/TGCAGG')
     ]}
-known_enz_names = [ known_enzymes[e][0] for e in sorted(known_enzymes.keys()) ]
+known_enz_names = [ known_enzymes[e][0] for e in sorted(known_enzymes) ]
 known_enz_set = set([ e.lower() for e in known_enz_names ])
 
 #
@@ -652,20 +652,20 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     tag_dict = dict()
     loc_num = -1
     # Loop throught chromosomes
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         assert isinstance(chromosome, Chromosome)
         # Find tags in that chromosome.
         tag_dict[chrom] = find_loci(chrom, chromosome.seq, library_opts, log_f=stats_log)
     # Determine total number of kept tags
-    total_tags = sum([ len(tag_dict[chrom]) for chrom in genome_dict.keys() ])
+    total_tags = sum([ len(tag_dict[chrom]) for chrom in genome_dict ])
     # Create dictionary of all reference RAD loci
     loci_dict = dict()
     # Each locus is a ReferenceRADLocus() class object
     # loci_dict = { chrom1 : { loc1 : RefLoc1, loc2 : RefLoc2 },
     #               chrom2 : { loc3 : RefLoc3, loc4 : RefLoc4 } }
     # Loop throught chromosomes again, extract tags, and convert to Loci objects
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         assert isinstance(chromosome, Chromosome)
         chrom_loci = dict()   # Loci in this chromosome.
@@ -748,7 +748,7 @@ class MutationModel:
             'C' : ['A','G','T'],
             'G' : ['A','C','T'],
             'T' : ['A','C','G']}
-        if ref in mutations_comb.keys():
+        if ref in mutations_comb:
             return mutations_comb[ref][np.random.randint(3)]
         elif ref == 'N':
             return 'N'
@@ -843,11 +843,11 @@ def merge_vcf(genome_dict,                       # Genome dictionary
     out_f = gzip.open('{}/ri_master.vcf.gz'.format(out_dir), 'wt')
     # work on the vcf header
     out_f.write('##fileformat=VCFv4.2\n##source=RADinitio version {} - radinitio.merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n'.format(__version__))
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         out_f.write('##contig=<ID={},length={}>\n'.format(chrom,genome_dict[chrom].len))
     out_f.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
     # Loop throught chromosomes
-    for chr_i, chrom in enumerate(sorted(genome_dict.keys())):
+    for chr_i, chrom in enumerate(sorted(genome_dict)):
         assert isinstance(genome_dict[chrom], Chromosome)
         # Extract working sequence
         seq = genome_dict[chrom].seq
@@ -900,10 +900,10 @@ def create_rad_pos_set_dict(loci_dict):
     # Create empty output dictionary
     pos_set_dict = dict()
     # iterate over chroms in loci_dict
-    for chrom in sorted(loci_dict.keys()):
+    for chrom in sorted(loci_dict):
         curr_chrom_dict = dict()
         # Iterate over the chromosome's loci
-        for locus in sorted(loci_dict[chrom].keys()):
+        for locus in sorted(loci_dict[chrom]):
             curr_locus = loci_dict[chrom][locus]
             assert isinstance(curr_locus, ReferenceRADLocus)
             # Select data current locus
@@ -1113,8 +1113,8 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     allele_stat_dict = dict()
     # Only do this if log is wanted
     if log_f is not None:
-        for chrom in sorted(loci_dict.keys()):
-            for loc_id in sorted(loci_dict[chrom].keys()):
+        for chrom in sorted(loci_dict):
+            for loc_id in sorted(loci_dict[chrom]):
                 alleles = [ [] for _ in range(ploidy) ]
                 for i in range(ploidy):
                     samples_allele = [ '0' for _ in range(len(samples)) ]
@@ -1127,8 +1127,8 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
         # create an output file for the sample
         al_fasta = gzip.open('{}/{}.alleles.fa.gz'.format(out_dir, sample), 'wt')
         # iterate over the loci dictionary
-        for chrom in sorted(loci_dict.keys()):
-            for loc_id in sorted(loci_dict[chrom].keys()):
+        for chrom in sorted(loci_dict):
+            for loc_id in sorted(loci_dict[chrom]):
                 # Set sequence and variant info for the current locus
                 curr_locus = loci_dict[chrom][loc_id]
                 locus_vars = rad_variants_dict.get(curr_locus.id, []) # In case there are loci with no variants
@@ -1153,7 +1153,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     # Report dropped alleles
     if log_f is not None:
         log_f.write('locus\tallele\t{}\n'.format('\t'.join(samples)))
-        for loc_id in sorted(allele_stat_dict.keys()):
+        for loc_id in sorted(allele_stat_dict):
             for a_i, allele in enumerate(allele_stat_dict[loc_id]):
                 log_f.write('{}\ta{}\t{}\n'.format(loc_id, a_i+1, '\t'.join(allele)))
 
@@ -1355,7 +1355,7 @@ def avg_num_reads(genome_dict, library_opts=LibraryOptions(), ploidy=2):
     # Number of Tags
     tag_n = 0
     # Iterate over genome dict
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         assert isinstance(chromosome, Chromosome)
         # Find the kept tags in each chromosome
@@ -1651,7 +1651,7 @@ def get_duplicate_only_distrib(seq_clone_errors_freq, seq_clone_errors_vals):
         clone_size = seq_clone_errors_vals[i][0]
         dup_distrib.setdefault(clone_size, 0)
         dup_distrib[clone_size] += seq_clone_errors_freq[i]
-    dup_distrib = [ dup_distrib[clone_size] for clone_size in sorted(dup_distrib.keys()) ]
+    dup_distrib = [ dup_distrib[clone_size] for clone_size in sorted(dup_distrib) ]
     # Return a list containing the per-sequenced clone size frequencies
     return dup_distrib
 
@@ -2156,7 +2156,7 @@ def fix_genome_bases(genome_dict, output_fa_path):
         'W' : ['A', 'T'],
         'Y' : ['C', 'T'] }
     # Loop through genome dictionary
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         # assert isinstance(chromosome, Chromosome)
         assert isinstance(chromosome, Chromosome)
@@ -2166,7 +2166,7 @@ def fix_genome_bases(genome_dict, output_fa_path):
             if nuc in allowed_nucleotides:
                 continue
             # If an ambiguous nucleotide
-            elif nuc in ambiguous_nucleotides.keys():
+            elif nuc in ambiguous_nucleotides:
                 sequence_list[i] = random.choice(ambiguous_nucleotides[nuc])
             # If any other thing
             else:
@@ -2254,7 +2254,7 @@ def write_read_dropout_log(samples, reads_dir, out_dir, min_cov=3):
     out_f = open('{}/dropped_alleles_reads.tsv'.format(out_dir), 'w')
     out_f.write('allele_id\t{}\n'.format('\t'.join(samples)))
     # Loop through dictionary and save output
-    for locus in sorted(allele_cov_dict.keys()):
+    for locus in sorted(allele_cov_dict):
         this_loc = allele_cov_dict[locus]
         for a_i, allele in enumerate(this_loc):
             # Create new list to determine kept or loss alleles
