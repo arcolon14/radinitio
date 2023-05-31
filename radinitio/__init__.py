@@ -470,7 +470,7 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
         cutsite_first = cut_position
         cutsite_last  = cutsite_first + len(enz.cutsite) - 1
         # process depending on direction
-        if direction is 'positive':
+        if direction == 'positive':
             # Define boundaries for positive tag
             start_bp = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
             end_bp = start_bp + library_opts.base_len - 1
@@ -489,7 +489,7 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
         # ddRAD parameters
         enz_2 = library_opts.renz_2
         # process depending on direction
-        if direction is 'positive':
+        if direction == 'positive':
             # Define boundaries for positive tag
             start_bp = cutsite_first + (len(enz.cutsite) - len(enz.remainder)) # for first
             end_bp = start_bp + library_opts.base_len - 1 # for last
@@ -571,11 +571,11 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
                 cutsite_last  = cutsite_first + len(enz.cutsite) - 1
                 # First check if they are close to the chromosome ends
                 if rad_tag.sta + 1 <= library_opts.base_len or rad_tag.end + 1 >= len(chrom_sequence):
-                    if tag_dir is 'negative':
+                    if tag_dir == 'negative':
                         if rad_tag.sta <= library_opts.base_len:
                             # too close to chromosome end
                             status = 'rm_chrom_end'
-                    elif tag_dir is 'positive':
+                    elif tag_dir == 'positive':
                         if rad_tag.end + 1 >= len(chrom_sequence):
                             # too close to chromosome end
                             status = 'rm_chrom_end'
@@ -598,11 +598,11 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
                     cutsite_last  = cutsite_first + len(enz.cutsite) - 1
                     # First check if they are close to the chromosome ends
                     if rad_tag.sta + 1 <= library_opts.ins_max or rad_tag.end + 1 >= len(chrom_sequence):
-                        if tag_dir is 'negative':
+                        if tag_dir == 'negative':
                             if rad_tag.sta <= library_opts.ins_max:
                                 # too close to chromosome end
                                 status = 'rm_chrom_end'
-                        elif tag_dir is 'positive':
+                        elif tag_dir == 'positive':
                             if rad_tag.end + 1 >= len(chrom_sequence):
                                 # too close to chromosome end
                                 status = 'rm_chrom_end'
@@ -619,7 +619,7 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
                 else:
                     status = 'rm_no_dd_cuts'
             # Save the Tag if kept
-            if status is 'kept':
+            if status == 'kept':
                 kept_tags.append(rad_tag)
             # Write into log file
             if log_f is not None:
