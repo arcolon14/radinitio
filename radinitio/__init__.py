@@ -543,6 +543,7 @@ class ReferenceRADLocus:
 #
 # Function to find RAD loci in a chromosome sequence.
 # Returns a list containing all the tag coordinates for a given sequence
+# TODO: Improve log and discard of adjacent tags
 def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=None):
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
@@ -633,7 +634,7 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
 # Extract reference RAD loci from reference genome
 # Returns dictionary of all loci ID and positions
 # Also writes reference RAD loci fasta and statistics file
-# TODO: parallelize
+# TODO: Improve log and discard of adjacent tags
 def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions()):
     # Check for class types and directories.
     assert type(genome_dict) == dict
