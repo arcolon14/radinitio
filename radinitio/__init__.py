@@ -78,7 +78,9 @@ def check_brackets_in_chr_ids(chromosomes):
         if chromosome.startswith('>'):
             found_bracket = True
     if found_bracket:
-        print('    Warning: \'>\' found in the chromosome list.')
+        print('    Warning: \'>\' found in the chromosome list.', flush=True)
+        # TODO: @Gio: Color the warning characters?
+        sys.stderr.write('Warning: \'>\' found in the chromosome list. Program will run assuming these are part of the sequence IDs.\n')
 
 
 #
@@ -112,6 +114,7 @@ def load_genome(fasta_f, chrom_selection=None):
     if chrom_selection is not None:
         chrom_selection = set(chrom_selection)
     genome_dict = dict()
+    seqs_read = 0
     with gzip.open(fasta_f, 'rt') if fasta_f.endswith('.gz') else open(fasta_f) as f:
         name = None
         seq = list()
@@ -122,6 +125,7 @@ def load_genome(fasta_f, chrom_selection=None):
                 continue
             # Check if its ID or sequence
             if line.startswith('>'):
+                seqs_read += 1
                 if name is not None:
                     if chrom_selection is None or name in chrom_selection:
                         genome_dict[name] = Chromosome(name, ''.join(seq))
@@ -137,6 +141,7 @@ def load_genome(fasta_f, chrom_selection=None):
         genome_dict[name] = Chromosome(name, ''.join(seq))
     # Report sequences loaded
     n_chrs = len(genome_dict)
+    print(f'    Read {seqs_read:,} sequences from the input FASTA.', flush=True)
     print(f'    Loaded {n_chrs:,} chromsome/scaffold sequences.', flush=True)
     # Check for invalid characters in the genome
     check_invalid_chars_in_genome(genome_dict)
@@ -2033,11 +2038,11 @@ def tally_rad_loci(
 
         # Load and check the genome
         genome_dict = load_genome(genome_fa, chromosomes)
-
-        # Extract reference RAD loci and generate loci dictionary.
-        print('\nExtracting RAD loci...', flush=True)
-        ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-        print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+        if len(genome_dict) > 0:
+            # Extract reference RAD loci and generate loci dictionary.
+            print('\nExtracting RAD loci...', flush=True)
+            ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
+            print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
 
         print('\nradinitio.tally_rad_loci completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
     finally:
