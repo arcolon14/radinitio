@@ -336,7 +336,7 @@ class LibraryOptions:
                  insert_max=None,
                  coverage=20,
                  read_len=150,
-                 barcode_len=6,
+                 barcode_len=5,
                  barcode2_len=0,
                  ierr=0.001,
                  ferr=0.01,
@@ -391,38 +391,24 @@ class LibraryOptions:
                 ], dtype=np.int64) )
     def __str__(self):
         if self.type == 'sdrad':
-            return '''RAD Library Options:
+            return f'''RAD Library Options:
     library type : sdRAD
-    restriction enzyme : {} ({})
-    insert size mean : {} bp
-    insert size std dev : {} bp
-    read length : {} bp
-    sequencing coverage : {} X'''.format(
-            self.renz_1.name,
-            self.renz_1.cut_pattern,
-            self.ins_mu,
-            self.ins_sig,
-            self.rlen,
-            self.cov)
+    restriction enzyme : {self.renz_1.name} ({self.renz_1.cut_pattern})
+    insert size mean : {self.ins_mu} bp
+    insert size std dev : {self.ins_sig} bp
+    read length : {self.rlen} bp
+    sequencing coverage : {self.cov} x'''
+
         elif self.type == 'ddrad':
-            return '''RAD Library Options:
+            return f'''RAD Library Options:
     library type : ddRAD
-    restriction enzyme 1 : {} ({})
-    restriction enzyme 2 : {} ({})
-    insert size mean : {} bp
-    insert size min : {} bp
-    insert size max : {} bp
-    read length : {} bp
-    sequencing coverage : {} X'''.format(
-            self.renz_1.name,
-            self.renz_1.cut_pattern,
-            self.renz_2.name,
-            self.renz_2.cut_pattern,
-            self.ins_mu,
-            self.ins_min,
-            self.ins_max,
-            self.rlen,
-            self.cov)
+    restriction enzyme 1 : {self.renz_1.name} ({self.renz_1.cut_pattern})
+    restriction enzyme 2 : {self.renz_2.name} ({self.renz_2.cut_pattern})
+    insert size mean : {self.ins_mu} bp
+    insert size min : {self.ins_min} bp
+    insert size max : {self.ins_max} bp
+    read length : {self.rlen} bp
+    sequencing coverage : {self.cov} x'''
 
 #
 # Base RADtag Class
@@ -632,7 +618,7 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
             # Write into log file
             if log_f is not None:
                 # chrom_id cut_pos tag_dir status
-                log_f.write('{}\t{}\t{}\t{}\n'.format(chrom_name, cut, tag_dir[0:3], status))
+                log_f.write(f'{chrom_name}\t{cut}\t{tag_dir[0:3]}\t{status}\n')
 
     # Return the good tags only
     return kept_tags
@@ -643,6 +629,18 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
 # Also writes reference RAD loci fasta and statistics file
 # TODO: Improve log and discard of adjacent tags
 def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions()):
+    '''
+    Tally and process the reference RAD loci in a reference FASTA
+    
+    Args:
+        genome_dict : (dict) Dictionary of the reference sequences
+        out_dir : (str) path to output directory
+        library_opts : (LibraryOptions) library configuration and options
+
+    Returns:
+        loci_dict : (dict) Dictionary of the reference RAD loci (as ReferenceRADLocus objects)
+    '''
+    print('\nExtracting RAD loci...', flush=True)
     # Check for class types and directories.
     assert type(genome_dict) == dict
     assert isinstance(library_opts, LibraryOptions)
@@ -653,8 +651,8 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
         sys.exit('oops')
     # Open output FASTA and stats file.
     enz = library_opts.renz_1
-    fa_f = gzip.open('{}/reference_rad_loci.fa.gz'.format(out_dir), 'wt')
-    stats_log = gzip.open('{}/reference_rad_loci.stats.gz'.format(out_dir), 'wt')
+    fa_f = gzip.open(f'{out_dir}/reference_rad_loci.fa.gz', 'wt')
+    stats_log = gzip.open(f'{out_dir}/reference_rad_loci.stats.gz', 'wt')
     stats_log.write('#chrom_id\tcut_pos\ttag_dir\tstatus\n')
     # Tag ID information
     tag_dict = dict()
@@ -690,12 +688,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                     this_locus = ReferenceRADLocus(l_id, chrom, tag.cut, tag.sta, tag.end, seq, loc_type=library_opts.type)
                     chrom_loci[l_id] = this_locus
                     # Save as an entry in FASTA file
-                    fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                        this_locus.id,
-                        this_locus.chrom,
-                        this_locus.sta + 1,
-                        this_locus.end + 1,
-                        this_locus.seq ))
+                    fa_f.write(f'>{this_locus.id} ref_pos={this_locus.chrom}:{(this_locus.sta+1)}-{(this_locus.end+1)}\n{this_locus.seq}\n')
             # Process negative tags
             else:
                 seq = rev_comp(chromosome.seq[ tag.sta : tag.end + 1 ])
@@ -705,12 +698,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                     this_locus = ReferenceRADLocus(l_id, chrom, tag.cut, tag.sta, tag.end, seq, loc_type=library_opts.type)
                     chrom_loci[l_id] = this_locus
                     # Save as an entry in FASTA file
-                    fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                        this_locus.id,
-                        this_locus.chrom,
-                        this_locus.sta + 1,
-                        this_locus.end + 1,
-                        this_locus.seq ))
+                    fa_f.write(f'>{this_locus.id} ref_pos={this_locus.chrom}:{(this_locus.sta+1)}-{(this_locus.end+1)}\n{this_locus.seq}\n')
 
         loci_dict[chrom] = chrom_loci
     return loci_dict
@@ -2042,7 +2030,6 @@ def tally_rad_loci(
         genome_dict = load_genome(genome_fa, chromosomes)
         if len(genome_dict) > 0:
             # Extract reference RAD loci and generate loci dictionary.
-            print('\nExtracting RAD loci...', flush=True)
             ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
             n_loci = sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])
             print(f'    Extracted {n_loci:,} loci.', flush=True)
