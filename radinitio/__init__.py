@@ -537,7 +537,20 @@ class ReferenceRADLocus:
 # Function to find RAD loci in a chromosome sequence.
 # Returns a list containing all the tag coordinates for a given sequence
 # TODO: Improve log and discard of adjacent tags
-def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=None):
+def find_loci(chrom_name, chrom_sequence, locus_stat_dict, library_opts=LibraryOptions(), log_f=None):
+    '''
+    Find RAD loci for a single chromosome/scaffold sequence
+
+    Args:
+        chrom_name : (str) chromosome/scaffold ID
+        chrom_sequence : (str) chromosome/scaffold sequence
+        locus_stat_dict : (dict) dictonary tallying the status of each locus
+        library_opts : (LibraryOptions) library configuration and options
+
+    Returns:
+        kept_tags : (list) kept tags (in RADTag format)
+        locus_stat_dict : (dict) updated tally dictionary
+        '''
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
     enz = library_opts.renz_1
@@ -619,9 +632,12 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
             if log_f is not None:
                 # chrom_id cut_pos tag_dir status
                 log_f.write(f'{chrom_name}\t{cut}\t{tag_dir[0:3]}\t{status}\n')
+            # Increment tally
+            locus_stat_dict.setdefault(status, 0)
+            locus_stat_dict[status] += 1
 
-    # Return the good tags only
-    return kept_tags
+    # Return the good tags only and the current tally
+    return kept_tags, locus_stat_dict
 
 #
 # Extract reference RAD loci from reference genome
@@ -654,6 +670,12 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     fa_f = gzip.open(f'{out_dir}/reference_rad_loci.fa.gz', 'wt')
     stats_log = gzip.open(f'{out_dir}/reference_rad_loci.stats.gz', 'wt')
     stats_log.write('#chrom_id\tcut_pos\ttag_dir\tstatus\n')
+    # Make the locus status dictionary
+    locus_stat_dict = { 'kept'          : 0,
+                        'rm_chrom_end'  : 0,
+                        'rm_too_close'  : 0,
+                        'rm_no_dd_cuts' : 0,
+                        'rm_excess_Ns'  : 0 }
     # Tag ID information
     tag_dict = dict()
     loc_num = -1
@@ -661,9 +683,11 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         assert isinstance(chromosome, Chromosome)
-        # Find tags in that chromosome.
-        tag_dict[chrom] = find_loci(chrom, chromosome.seq, library_opts, log_f=stats_log)
-    # Determine total number of kept tags
+        # Find tags in that chromosome and increment tally
+        chrom_tags, locus_stat_dict = find_loci(chrom, chromosome.seq, locus_stat_dict, library_opts, log_f=stats_log)
+        tag_dict[chrom] = chrom_tags
+    # Determine total number of kept tags.
+    # TODO: Recalculate based on the kept tags in the tally dict
     total_tags = sum([ len(tag_dict[chrom]) for chrom in genome_dict ])
     # Create dictionary of all reference RAD loci
     loci_dict = dict()
@@ -699,8 +723,8 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                     chrom_loci[l_id] = this_locus
                     # Save as an entry in FASTA file
                     fa_f.write(f'>{this_locus.id} ref_pos={this_locus.chrom}:{(this_locus.sta+1)}-{(this_locus.end+1)}\n{this_locus.seq}\n')
-
         loci_dict[chrom] = chrom_loci
+    # TODO: Pretty print the tally dictionary
     return loci_dict
 
 
