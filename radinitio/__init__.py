@@ -29,9 +29,11 @@ try:
 except Exception:
     __version__ = 'unknown'
 
-starttime = time.time()
-def elapsed():
-    return '{:.2f}'.format(time.time()-starttime)
+def now():
+    '''
+    Print current date and time
+    '''
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 #
 # function to reverse complete sequence. It finds complement and inverts the order
@@ -92,7 +94,7 @@ class Chromosome:
         self.len = len(self.seq)
         self.rec = None
     def __str__(self):
-        return '{} : {:,} bp : {}'.format(self.id, self.len, self.rec)
+        return f'{self.id} : {self.len:,} bp : {self.rec}'
 
 #
 # function to generate genome dictionary
@@ -2022,19 +2024,19 @@ def tally_rad_loci(
     # Create the output directory.
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
-    master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
+    master_vcf_dir  = f'{out_dir}/ref_loci_vars'
     if not os.path.exists(master_vcf_dir):
         os.mkdir(master_vcf_dir)
 
     sys_stdout_bak = sys.stdout
     try:
         # Open the log and report parameters.
-        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
-        print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.tally_rad_loci started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
-        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
+        sys.stdout = open(f'{out_dir}/radinitio.log', "w")
+        print(f'RADinitio version {__version__}', flush=True)
+        print(f'radinitio.tally_rad_loci started on {now()}.\n', flush=True)
+        print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
         check_brackets_in_chr_ids(chromosomes)
-        print('\n{}'.format(library_opts), flush=True)
+        print(f'\n{library_opts}', flush=True)
 
         # Load and check the genome
         genome_dict = load_genome(genome_fa, chromosomes)
@@ -2042,9 +2044,10 @@ def tally_rad_loci(
             # Extract reference RAD loci and generate loci dictionary.
             print('\nExtracting RAD loci...', flush=True)
             ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-            print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+            n_loci = sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])
+            print(f'    Extracted {n_loci:,} loci.', flush=True)
 
-        print('\nradinitio.tally_rad_loci completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print(f'\nradinitio.tally_rad_loci completed on {now()}.', flush=True)
     finally:
         sys.stdout = sys_stdout_bak
 
