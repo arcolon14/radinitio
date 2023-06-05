@@ -449,9 +449,20 @@ def double_digest(sequence, enzyme, min_size, max_size):
     else:
         return kept_cutsites
 
-#
 # Function to find a base RADtag based on a sequence and a cut
 def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=LibraryOptions()):
+    '''
+    Find a base RAD-tag based on a sequence and enzyme cutsites
+
+    Args:
+        chrom_sequence : (str) reference sequence of a chromosome/scaffold
+        chrom_id : (str) ID of the reference sequence
+        cut_position : (int) position (index) of the main cutter in the sequence
+        direction : (str) DNA strand orientation [positive, negative]
+        library_opts : (LibraryOptions)
+
+    Returns:
+        rad_rag : RADTag object or None'''
     # Check class and types
     assert isinstance(library_opts, LibraryOptions)
     assert cut_position in range(0, len(chrom_sequence))
@@ -560,14 +571,14 @@ def find_loci(chrom_name, chrom_sequence, locus_stat_dict, library_opts=LibraryO
     raw_cuts = [ match.start() for match in re.finditer(enz.cutsite, chrom_sequence) ]
     # Filter cutsites - generate two tags per cutsite
     kept_tags = list()
-    # Cutsite status
-    status = None
     # Iterate over all the found cuts
     for i, cut in enumerate(raw_cuts):
         tag_dir = None
         rad_tag = None
         # For each cut, process both directions
         for direction in ['negative', 'positive']:
+            # Cutsite status
+            status = 'kept'
             tag_dir = direction
             # Get corresponding tag
             rad_tag = def_rad_tag(chrom_sequence, chrom_name, cut, tag_dir, library_opts)
@@ -580,24 +591,35 @@ def find_loci(chrom_name, chrom_sequence, locus_stat_dict, library_opts=LibraryO
                 cutsite_first = rad_tag.cut
                 cutsite_last  = cutsite_first + len(enz.cutsite) - 1
                 # First check if they are close to the chromosome ends
-                if rad_tag.sta + 1 <= library_opts.base_len or rad_tag.end + 1 >= len(chrom_sequence):
-                    if tag_dir == 'negative':
-                        if rad_tag.sta <= library_opts.base_len:
-                            # too close to chromosome end
-                            status = 'rm_chrom_end'
-                    elif tag_dir == 'positive':
-                        if rad_tag.end + 1 >= len(chrom_sequence):
-                            # too close to chromosome end
-                            status = 'rm_chrom_end'
-                elif i > 0 and cutsite_first - raw_cuts[i-1] < library_opts.min_dist - enz.olap_len():
-                    # too close to another cutsite
-                    status = 'rm_too_close'
-                elif i < len(raw_cuts) - 1 and raw_cuts[i+1] - cutsite_first < library_opts.min_dist - enz.olap_len():
-                    # too close to another cutsite
-                    status = 'rm_too_close'
+                if tag_dir == 'negative' and rad_tag.sta < library_opts.base_len:
+                    # Cutsite is close to the beginning, negative tag will start before 0
+                    status = 'rm_chrom_end'
+                elif tag_dir == 'positive' and rad_tag.end+1 >= len(chrom_sequence):
+                    # Cutsite is close to the end, positive tag will go past the end of the sequence
+                    status = 'rm_chrom_end'
+                # Check if they are too close to nearest site
+                if i < len(raw_cuts) - 1:
+                    min_dist = library_opts.min_dist - enz.olap_len()
+                    # Positive tags can "hit" the next tag
+                    if tag_dir == 'positive':
+                        next_cut = raw_cuts[i+1]
+                        assert next_cut > rad_tag.sta
+                        if (next_cut-rad_tag.sta) < min_dist:
+                            status = 'rm_too_close'
+                    # The negative tags can "hit" the previous tag
+                    else:
+                        if i > 0:
+                            # TODO: Sometimes not working?
+                            prev_cut = raw_cuts[i-1]
+                            assert rad_tag.end > prev_cut
+                            if (rad_tag.end-prev_cut) < min_dist:
+                                status = 'rm_too_close'
+                # Check if they have too many Ns
                 else:
-                    # Keep tag
-                    status = 'kept'
+                    tag_seq = chrom_sequence[ rad_tag.sta : rad_tag.end + 1 ]
+                    tag_ns = tag_seq.upper().count('N')
+                    if tag_ns > (library_opts.base_len * library_opts.max_n_prop):
+                        status = 'rm_excess_Ns'
 
             # Process ddRAD loci
             elif library_opts.type == 'ddrad':
@@ -628,6 +650,7 @@ def find_loci(chrom_name, chrom_sequence, locus_stat_dict, library_opts=LibraryO
                 # No ddcuts found, rad_tag == None
                 else:
                     status = 'rm_no_dd_cuts'
+
             # Save the Tag if kept
             if status == 'kept':
                 kept_tags.append(rad_tag)
@@ -661,19 +684,19 @@ def report_locus_stats(locus_stat_dict, library_opts=LibraryOptions):
         # No dd cut
         no_dd_cut = locus_stat_dict.get('rm_no_dd_cuts', 0)
         if no_dd_cut > 0:
-            print(f'    Removed {no_dd_cut:,} loci with {library_opts.renz_2.name} cut outside the insert size range.', flush=True)
+            print(f'    Removed {no_dd_cut:,} loci ({no_dd_cut/total:.1%}) with {library_opts.renz_2.name} cut outside the insert size range.', flush=True)
     # Too close to the ends
     rm_chrom_end = locus_stat_dict.get('rm_chrom_end', 0)
     if rm_chrom_end> 0:
-        print(f'    Removed {rm_chrom_end:,} loci too close to the ends of the reference sequences.', flush=True)
+        print(f'    Removed {rm_chrom_end:,} loci ({rm_chrom_end/total:.1%}) too close to the ends of the reference sequences.', flush=True)
     # Excess Ns in sequence
     rm_excess_ns = locus_stat_dict.get('rm_excess_Ns', 0)
     if rm_excess_ns > 0:
-        print(f'    Removed {rm_excess_ns:,} loci containing excess (>{library_opts.max_n_prop:.1%}) of Ns in sequence.')
+        print(f'    Removed {rm_excess_ns:,} loci ({rm_excess_ns/total:.1%}) containing excess (>{library_opts.max_n_prop:.1%}) of Ns in sequence.')
     # Too close
     rm_too_close = locus_stat_dict.get('rm_too_close', 0)
     if rm_too_close > 0:
-        print(f'    Removed {rm_too_close:,} loci in close proximity (<{library_opts.min_dist}bp) to another locus.', flush=True)
+        print(f'    Removed {rm_too_close:,} loci ({rm_too_close/total:.1%}) in close proximity (<{library_opts.min_dist}bp) to another locus.', flush=True)
     # Kept
     kept = locus_stat_dict.get('kept', 0)
     p_kept = kept/total
