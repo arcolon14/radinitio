@@ -341,13 +341,15 @@ class LibraryOptions:
                  ierr=0.001,
                  ferr=0.01,
                  min_distance=500,
-                 base_locus_length=1000):
+                 base_locus_length=1000,
+                 max_n_prop=0.10):
         # Check inputs
         assert (library_type.lower() in ['sdrad', 'ddrad']), "Library types are: sdRAD and ddRAD."
         assert (insert_mu < base_locus_length), "Insert size mean larger than base locus length."
         assert (insert_mu > read_len), "Insert size mean smaller than read length."
         if insert_max is not None:
             assert (insert_max < base_locus_length), "Insert size max larger than base locus length."
+        assert 0 <= max_n_prop < 1.0
         # General library options
         self.type = library_type.lower()                    # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)             # name of first restriction enzyme
@@ -356,6 +358,7 @@ class LibraryOptions:
         self.rlen = read_len                                # read length in bp
         self.bar_len = barcode_len                          # length of the sample barcode in forward read
         self.base_len = base_locus_length                   # base length of a locus
+        self.max_n_prop = max_n_prop
         # sdRAD options
         self.ins_mu = insert_mu                             # insert size mean
         self.ins_sig = insert_sigma                         # insert size standard deviation
@@ -639,6 +642,48 @@ def find_loci(chrom_name, chrom_sequence, locus_stat_dict, library_opts=LibraryO
     # Return the good tags only and the current tally
     return kept_tags, locus_stat_dict
 
+# Print the locus statistics distribution to the log
+def report_locus_stats(locus_stat_dict, library_opts=LibraryOptions):
+    '''
+    Print the tally of locus statistics to the raditinio.log
+    Args:
+        locus_stat_dict : (dict) Locus stats dictionary
+        library_opts : (LibraryOptions) Library configuration
+    Returns:
+        None'''
+    total = sum(locus_stat_dict.values())
+    # Process as single or double digest
+    if library_opts.type == 'sdrad':
+        print(f'    Found a total of {total:,} {library_opts.renz_1.name} loci in the genome.', flush=True)
+    elif library_opts.type == 'ddrad':
+        # TODO: re-specify the total in ddRAD (maybe?)
+        print(f'    Found a total of {total:,} {library_opts.renz_1.name}-{library_opts.renz_2.name} loci (insert length {library_opts.ins_min}-{library_opts.ins_max}bp) in the genome.', flush=True)
+        # No dd cut
+        no_dd_cut = locus_stat_dict.get('rm_no_dd_cuts', 0)
+        if no_dd_cut > 0:
+            print(f'    Removed {no_dd_cut:,} loci with {library_opts.renz_2.name} cut outside the insert size range.', flush=True)
+    # Too close to the ends
+    rm_chrom_end = locus_stat_dict.get('rm_chrom_end', 0)
+    if rm_chrom_end> 0:
+        print(f'    Removed {rm_chrom_end:,} loci too close to the ends of the reference sequences.', flush=True)
+    # Excess Ns in sequence
+    rm_excess_ns = locus_stat_dict.get('rm_excess_Ns', 0)
+    if rm_excess_ns > 0:
+        print(f'    Removed {rm_excess_ns:,} loci containing excess (>{library_opts.max_n_prop:.1%}) of Ns in sequence.')
+    # Too close
+    rm_too_close = locus_stat_dict.get('rm_too_close', 0)
+    if rm_too_close > 0:
+        print(f'    Removed {rm_too_close:,} loci in close proximity (<{library_opts.min_dist}bp) to another locus.', flush=True)
+    # Kept
+    kept = locus_stat_dict.get('kept', 0)
+    p_kept = kept/total
+    print(f'    Retained {kept:,} loci ({p_kept:.1%}) for downstream analysis.', flush=True)
+
+    # else:
+    #     return
+    # # print(locus_stat_dict)
+
+
 #
 # Extract reference RAD loci from reference genome
 # Returns dictionary of all loci ID and positions
@@ -725,6 +770,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                     fa_f.write(f'>{this_locus.id} ref_pos={this_locus.chrom}:{(this_locus.sta+1)}-{(this_locus.end+1)}\n{this_locus.seq}\n')
         loci_dict[chrom] = chrom_loci
     # TODO: Pretty print the tally dictionary
+    report_locus_stats(locus_stat_dict, library_opts)
     return loci_dict
 
 
@@ -2055,8 +2101,8 @@ def tally_rad_loci(
         if len(genome_dict) > 0:
             # Extract reference RAD loci and generate loci dictionary.
             ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-            n_loci = sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])
-            print(f'    Extracted {n_loci:,} loci.', flush=True)
+            # n_loci = sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])
+            # print(f'    Extracted {n_loci:,} loci.', flush=True)
 
         print(f'\nradinitio.tally_rad_loci completed on {now()}.', flush=True)
     finally:
