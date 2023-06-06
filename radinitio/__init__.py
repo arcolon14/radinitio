@@ -340,7 +340,7 @@ class LibraryOptions:
                  barcode2_len=0,
                  ierr=0.001,
                  ferr=0.01,
-                 min_distance=500,
+                 min_distance=1000,
                  base_locus_length=1000,
                  max_n_prop=0.10):
         # Check inputs
@@ -350,6 +350,7 @@ class LibraryOptions:
         if insert_max is not None:
             assert (insert_max < base_locus_length), "Insert size max larger than base locus length."
         assert 0 <= max_n_prop < 1.0
+        assert min_distance >= base_locus_length
         # General library options
         self.type = library_type.lower()                    # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)             # name of first restriction enzyme
@@ -358,7 +359,7 @@ class LibraryOptions:
         self.rlen = read_len                                # read length in bp
         self.bar_len = barcode_len                          # length of the sample barcode in forward read
         self.base_len = base_locus_length                   # base length of a locus
-        self.max_n_prop = max_n_prop
+        self.max_n_prop = max_n_prop                        # Maximum proportion of Ns in the refernece locus sequence
         # sdRAD options
         self.ins_mu = insert_mu                             # insert size mean
         self.ins_sig = insert_sigma                         # insert size standard deviation
@@ -428,7 +429,7 @@ class RADTag:
         self.dir = direction
         self.type = lib_type
     def __str__(self):
-        return '{}\t{}\t{}'.format(self.chrom, self.cut, self.dir)
+        return f'{self.chrom}\t{self.cut}\t{self.dir}\t{self.sta}\t{self.end}'
 
 #
 # Function to do second digest of the base locus
@@ -591,29 +592,27 @@ def find_loci(chrom_name, chrom_sequence, locus_stat_dict, library_opts=LibraryO
                 cutsite_first = rad_tag.cut
                 cutsite_last  = cutsite_first + len(enz.cutsite) - 1
                 # First check if they are close to the chromosome ends
-                if tag_dir == 'negative' and rad_tag.sta < library_opts.base_len:
+                if tag_dir == 'negative' and rad_tag.end < library_opts.base_len:
                     # Cutsite is close to the beginning, negative tag will start before 0
                     status = 'rm_chrom_end'
                 elif tag_dir == 'positive' and rad_tag.end+1 >= len(chrom_sequence):
                     # Cutsite is close to the end, positive tag will go past the end of the sequence
                     status = 'rm_chrom_end'
                 # Check if they are too close to nearest site
-                if i < len(raw_cuts) - 1:
-                    min_dist = library_opts.min_dist - enz.olap_len()
-                    # Positive tags can "hit" the next tag
-                    if tag_dir == 'positive':
-                        next_cut = raw_cuts[i+1]
-                        assert next_cut > rad_tag.sta
-                        if (next_cut-rad_tag.sta) < min_dist:
-                            status = 'rm_too_close'
-                    # The negative tags can "hit" the previous tag
-                    else:
-                        if i > 0:
-                            # TODO: Sometimes not working?
-                            prev_cut = raw_cuts[i-1]
-                            assert rad_tag.end > prev_cut
-                            if (rad_tag.end-prev_cut) < min_dist:
-                                status = 'rm_too_close'
+                # Positive tags can "hit" the next tag
+                elif tag_dir == 'positive' and i < len(raw_cuts)-1:
+                    next_cut = raw_cuts[i+1]
+                    next_end = next_cut + len(enz.remainder)
+                    assert next_end > rad_tag.sta
+                    if (next_end-rad_tag.sta) < library_opts.min_dist:
+                        status = 'rm_too_close'
+                # The negative tags can "hit" the previous tag
+                elif tag_dir == 'negative' and i > 0:
+                    prev_cut = raw_cuts[i-1]
+                    prev_sta = prev_cut+(len(enz.cutsite)-len(enz.remainder))
+                    assert rad_tag.end > prev_sta
+                    if (rad_tag.end-prev_sta) < library_opts.min_dist:
+                        status = 'rm_too_close'
                 # Check if they have too many Ns
                 else:
                     tag_seq = chrom_sequence[ rad_tag.sta : rad_tag.end + 1 ]
@@ -661,7 +660,7 @@ def find_loci(chrom_name, chrom_sequence, locus_stat_dict, library_opts=LibraryO
             # Increment tally
             locus_stat_dict.setdefault(status, 0)
             locus_stat_dict[status] += 1
-
+            # print(rad_tag, status)
     # Return the good tags only and the current tally
     return kept_tags, locus_stat_dict
 
