@@ -344,13 +344,13 @@ class LibraryOptions:
                  base_locus_length=1000,
                  max_n_prop=0.10):
         # Check inputs
-        assert (library_type.lower() in ['sdrad', 'ddrad']), "Library types are: sdRAD and ddRAD."
-        assert (insert_mu < base_locus_length), "Insert size mean larger than base locus length."
-        assert (insert_mu > read_len), "Insert size mean smaller than read length."
+        assert (library_type.lower() in ['sdrad', 'ddrad']), "Library types must be: sdRAD and ddRAD."
+        assert (insert_mu < base_locus_length), f"Insert size mean ({insert_mu}) must be smaller than base locus length ({base_locus_length:,})."
+        assert (insert_mu > read_len), f"Insert size mean ({insert_mu}) must be greater than read length ({read_len})."
         if insert_max is not None:
-            assert (insert_max < base_locus_length), "Insert size max larger than base locus length."
-        assert 0 <= max_n_prop < 1.0
-        assert min_distance >= base_locus_length
+            assert (insert_max < base_locus_length), f"Insert size max ({insert_max}) must be smaller than base locus length ({base_locus_length:,})."
+        assert 0 <= max_n_prop < 1.0, f"Max proportion of Ns in reference sequence must be >= 0 and < 1."
+        assert min_distance >= base_locus_length, f"Min inter-locus ({min_distance}) distance must be >= than base locus length ({base_locus_length:,})."
         # General library options
         self.type = library_type.lower()                    # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)             # name of first restriction enzyme
@@ -373,7 +373,7 @@ class LibraryOptions:
         else:
             # Provide absolute min value.
             self.ins_min = insert_min
-        assert (self.ins_min > read_len), "Minimum insert size smaller than read length."
+        assert (self.ins_min > read_len), f"Minimum insert size ({insert_max}) must be greater than read length ({read_len})."
         self.ins_max = None                                 # insert size max for ddRAD
         if insert_max is None:
             # Calculate based on the size distributon, max = mean + (2x st.dev)
