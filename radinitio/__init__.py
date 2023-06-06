@@ -383,6 +383,7 @@ class LibraryOptions:
             self.ins_max = insert_max
         if self.ins_max > base_locus_length:
             self.ins_max = base_locus_length
+        assert self.ins_min < self.ins_max
         self.bar2_len = barcode2_len                        # length of the sample barcode in reverse read
         # TODO: add proper assert statements for the classes
         # Sequencing error parameters
@@ -418,7 +419,7 @@ class LibraryOptions:
 # Base RADtag Class
 # Class is just for quick tally of loci number
 class RADTag:
-    def __init__(self, chrom_id, cut_position, start_bp, end_bp, direction, lib_type):
+    def __init__(self, chrom_id, cut_position, start_bp, end_bp, direction, lib_type, no_cuts=False):
         assert direction in ['positive', 'negative']
         assert lib_type in ['sdrad', 'ddrad']
         self.id = id
@@ -428,27 +429,39 @@ class RADTag:
         self.end = end_bp
         self.dir = direction
         self.type = lib_type
+        self.nocuts = no_cuts
     def __str__(self):
         return f'{self.chrom}\t{self.cut}\t{self.dir}\t{self.sta}\t{self.end}'
 
 #
 # Function to do second digest of the base locus
-def double_digest(sequence, enzyme, min_size, max_size):
+def double_digest(sequence, enzyme, library_opts=LibraryOptions()):
+    '''
+    Find the second restriction digest site for a sequence that has the main (5\') cutter.
+
+    Args:
+        sequence : (str) Sequence of the locus
+        enzyme : (RestrictionEnzyme) common cutter enzyme
+        library_opts : (LibraryOptions) configuration and options for the library
+
+    Returns:
+        kept_cutsites : (list) list of the indexes of the second cutsites in the sequence. Length 0 when none are found in range, (None) when none are found AT ALL.
+'''
     # Check inputs
     assert isinstance(enzyme, RestrictionEnzyme)
-    assert max_size > min_size
+    assert isinstance(library_opts, LibraryOptions)
     # Find all cutsites in base sequence
     raw_cuts = [ match.start() for match in re.finditer(enzyme.cutsite, sequence) ]
-    # filter cutsites
-    kept_cutsites = []
-    for cut in raw_cuts:
-        if cut >= min_size and cut <= max_size:
-            kept_cutsites.append(cut)
-    # Return None if no cutsites are kept
-    if len(kept_cutsites) == 0:
+    # Return None when no cutsites are found AT ALL
+    if len(raw_cuts) == 0:
         return None
-    else:
-        return kept_cutsites
+    # Filter cutsites
+    kept_cutsites = list()
+    for cut in raw_cuts:
+        if library_opts.ins_min <= cut <= library_opts.ins_max:
+            kept_cutsites.append(cut)
+    # Return the list of kept cutsites (empty when none in range)
+    return kept_cutsites
 
 # Function to find a base RADtag based on a sequence and a cut
 def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=LibraryOptions()):
@@ -504,9 +517,12 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
             # get base sequence
             seq = chrom_sequence[start_bp:end_bp+1]
             # double digest
-            dd_cuts = double_digest(seq, enz_2, library_opts.ins_min, library_opts.ins_max)
+            dd_cuts = double_digest(seq, enz_2, library_opts)
             if dd_cuts is None:
                 rag_tag = None
+            elif len(dd_cuts) == 0:
+                end_bp = start_bp + library_opts.base_len-1
+                rad_tag = RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type, no_cuts=True)
             else:
                 # create new tag
                 end_bp = start_bp + max(dd_cuts) + len(enz_2.cutsite) - 1
@@ -519,9 +535,12 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
             # get base sequence
             seq = rev_comp(chrom_sequence[start_bp:end_bp+1])
             # double digest
-            dd_cuts = double_digest(seq, enz_2, library_opts.ins_min, library_opts.ins_max)
+            dd_cuts = double_digest(seq, enz_2, library_opts)
             if dd_cuts is None:
                 rag_tag = None
+            elif len(dd_cuts) == 0:
+                end_bp = start_bp - library_opts.base_len-1
+                rad_tag = RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type, no_cuts=True)
             else:
                 # create new tag
                 start_bp = end_bp - max(dd_cuts) - len(enz_2.cutsite) + 1
@@ -1117,7 +1136,7 @@ def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, librar
     # Convert reference sequence into list for indexing
     seq_list = list(ref_locus_sequence)
     # Create base CIGAR
-    cigar = '{}M'.format(library_opts.base_len)
+    cigar = f'{library_opts.base_len}M'
     # Keep cutsite?
     discard = False
     # Iterate over the variants
@@ -1156,15 +1175,15 @@ def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, librar
     allele_seq = ''.join(seq_list)
     # Check forward cutsite
     enzyme = library_opts.renz_1
-    if discard == False:
+    if not discard:
         cut_1 = allele_seq[:len(enzyme.remainder)]
         if cut_1 != enzyme.remainder:
             discard = True
     # Check reverse cutsite if ddRAD
     elif library_opts.type == 'ddrad':
         # Find all 'good' dd cutsites
-        dd_cuts = double_digest(allele_seq, library_opts.renz_2, library_opts.ins_min, library_opts.ins_max)
-        if dd_cuts is None:
+        dd_cuts = double_digest(allele_seq, library_opts.renz_2, library_opts)
+        if dd_cuts is None or len(dd_cuts) == 0:
             # Discard if no goood dd cutsites are found
             discard = True
     # Return new sequence string, new CIGAR (TODO), and status of allele
@@ -1292,7 +1311,9 @@ def sample_a_template(alleles_list, library_opts=LibraryOptions()):
             # Pick alleles
             allele = random.choice(alleles_list)
             # find all 'good' dd cutsites
-            dd_cuts = double_digest(allele[1], library_opts.renz_2, library_opts.ins_min, library_opts.ins_max)
+            temp_dd_cuts = double_digest(allele[1], library_opts.renz_2, library_opts)
+            if len(temp_dd_cuts) > 0:
+                dd_cuts = temp_dd_cuts
         # Once you find a "good" allele return one insert length
         insert_len = random.choice(dd_cuts) + len(library_opts.renz_2.remainder)
     # return: allele=(id, seq) , insert_len bp
