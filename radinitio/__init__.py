@@ -665,18 +665,19 @@ def find_loci(chrom_name, chrom_sequence, locus_stat_dict, library_opts=LibraryO
     return kept_tags, locus_stat_dict
 
 # Print the locus statistics distribution to the log
-def report_locus_stats(locus_stat_dict, library_opts=LibraryOptions):
+def report_locus_stats(locus_stat_dict, out_dir='.', library_opts=LibraryOptions):
     '''
     Print the tally of locus statistics to the raditinio.log
     Args:
         locus_stat_dict : (dict) Locus stats dictionary
+        out_dir : (str) Path to output directory
         library_opts : (LibraryOptions) Library configuration
     Returns:
         None'''
     total = sum(locus_stat_dict.values())
     # Process as single or double digest
     if library_opts.type == 'sdrad':
-        print(f'    Found a total of {total:,} {library_opts.renz_1.name} loci in the genome.', flush=True)
+        print(f'    Found a total of {total:,} {library_opts.renz_1.name} loci in the genome (use this number for coverage calculations).', flush=True)
     elif library_opts.type == 'ddrad':
         # TODO: re-specify the total in ddRAD (maybe?)
         print(f'    Found a total of {total:,} {library_opts.renz_1.name}-{library_opts.renz_2.name} loci (insert length {library_opts.ins_min}-{library_opts.ins_max}bp) in the genome.', flush=True)
@@ -700,10 +701,9 @@ def report_locus_stats(locus_stat_dict, library_opts=LibraryOptions):
     kept = locus_stat_dict.get('kept', 0)
     p_kept = kept/total
     print(f'    Retained {kept:,} loci ({p_kept:.1%}) for downstream analysis.', flush=True)
-
-    # else:
-    #     return
-    # # print(locus_stat_dict)
+    # Summary
+    print(f'\n    See `{out_dir}/reference_rad_loci.stats.gz` for a detailed description of the per-cutsite position and status.', flush=True)
+    return
 
 
 #
@@ -738,11 +738,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     stats_log = gzip.open(f'{out_dir}/reference_rad_loci.stats.gz', 'wt')
     stats_log.write('#chrom_id\tcut_pos\ttag_dir\tstatus\n')
     # Make the locus status dictionary
-    locus_stat_dict = { 'kept'          : 0,
-                        'rm_chrom_end'  : 0,
-                        'rm_too_close'  : 0,
-                        'rm_no_dd_cuts' : 0,
-                        'rm_excess_Ns'  : 0 }
+    locus_stat_dict = dict()
     # Tag ID information
     tag_dict = dict()
     loc_num = -1
@@ -754,8 +750,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
         chrom_tags, locus_stat_dict = find_loci(chrom, chromosome.seq, locus_stat_dict, library_opts, log_f=stats_log)
         tag_dict[chrom] = chrom_tags
     # Determine total number of kept tags.
-    # TODO: Recalculate based on the kept tags in the tally dict
-    total_tags = sum([ len(tag_dict[chrom]) for chrom in genome_dict ])
+    total_tags = locus_stat_dict['kept']
     # Create dictionary of all reference RAD loci
     loci_dict = dict()
     # Each locus is a ReferenceRADLocus() class object
@@ -791,8 +786,8 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                     # Save as an entry in FASTA file
                     fa_f.write(f'>{this_locus.id} ref_pos={this_locus.chrom}:{(this_locus.sta+1)}-{(this_locus.end+1)}\n{this_locus.seq}\n')
         loci_dict[chrom] = chrom_loci
-    # TODO: Pretty print the tally dictionary
-    report_locus_stats(locus_stat_dict, library_opts)
+    # Pretty print the tally dictionary
+    report_locus_stats(locus_stat_dict, out_dir, library_opts)
     return loci_dict
 
 
