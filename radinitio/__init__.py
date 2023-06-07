@@ -1868,6 +1868,8 @@ class PCRDups:
             ampl_clone_size_distrib = get_library_clone_size_distribution(pcr_model)
             # Log convert amplified clone size distribution
             log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, self.base)
+            # TODO: Update these to the decoratio.AmplModel class. They should generate the log_ampl_cz_d right away.
+            # The args need to be changes. Simply the decoratio.model specification, PCR cyles, and de-co ratio. Error stays the same.
             # Adjusted amplified PCR error distribution
             single_adj_error_distrib = adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, library_opts.rlen, self.base, self.max_it, self.pol_er)
             # Generate a single distribution that convined probabilities of duplicates and error for PCR clones

@@ -131,7 +131,9 @@ def main():
     # Some general options
     # ====================
     # Parse chromosomes
+    # TODO: Make these optional
     chromosomes = open(args.chromosomes).read().split()
+    # TODO: Add to the chrom.list file if available?
     recomb_rate = 3e-8
 
     # ===================
