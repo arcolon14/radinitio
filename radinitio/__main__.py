@@ -21,8 +21,9 @@ import os, sys, argparse
 import radinitio as ri
 
 PROG = sys.argv[0]
+VERSION = ri.__version__
 
-usage = f'''raditio version {ri.__version__}
+usage = f'''raditio version {VERSION}
 
 radinitio --genome path --chromosomes path --out-dir dir [pipeline-stage] [(demographic model options)] [(library options)]
 
@@ -51,6 +52,7 @@ Library preparation/sequencing:
     -c, --pcr-cycles:    Number of PCR cycles.  (default = 0)
     -v, --coverage:      Sequencing depth of coverage.  (default = 20)
     -r, --read-length:   Sequence read length in bp.  (default = 150)
+    -f, --read-out-fmt   Format for the output reads, FASTA or FASTQ.  (default = FASTA)
 
 make-library-seq()-specific options:
     --make-pop-sim-dir   Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir.
@@ -60,7 +62,7 @@ Additional options:
     -h, --help:          Display this help message.
 
 
-Advanced options:
+Advanced options (can be left default for the majority of cases):
     --lib-bar1-len       LibraryOptions: Length of the forward-read barcode in bp.  (default = 5)
     --lib-bar2-len       LibraryOptions: Length of the reverse-read barcode in bp.  (default = 0)
     --lib-5-error        LibraryOptions: Frequency of errors at the 5' end of the reads.  (default = 0.001)
@@ -94,8 +96,9 @@ def parse_args():
     p.add_argument('-c', '--pcr-cycles',       type=int, default=0)
     p.add_argument('-v', '--coverage',         type=int, default=20)
     p.add_argument('-r', '--read-length',      type=int, default=150)
+    p.add_argument('-f', '--read-out-fmt',     type=str, default='fasta')
     p.add_argument(      '--make-pop-sim-dir', default=None)
-    p.add_argument('-V', '--version',          action='version', version='radinitio version {}\n'.format(ri.__version__))
+    p.add_argument('-V', '--version',          action='version', version=f'radinitio version {VERSION}\n')
     p.add_argument(      '--lib-bar1-len',     type=int, default=5)
     p.add_argument(      '--lib-bar2-len',     type=int, default=0)
     p.add_argument(      '--lib-5-error',      type=float, default=0.001)
@@ -153,7 +156,8 @@ def main():
         ferr=args.lib_3_error,
         min_distance=args.lib_min_dist,
         base_locus_length=args.lib_base_len,
-        max_n_prop=args.lib_max_prop_n)
+        max_n_prop=args.lib_max_prop_n,
+        output_format=args.read_out_fmt)
 
     #
     # Check stage arguments:
