@@ -1,5 +1,6 @@
 import random, re, gzip, time, sys, argparse, os, multiprocessing, math, pkg_resources, datetime
 import numpy as np
+import scipy as sc
 from scipy.stats import poisson, binom
 import msprime
 
@@ -34,6 +35,15 @@ def now():
     Print current date and time
     '''
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+def print_dependencies():
+    # TODO: Add decoratio
+    text = f'''Dependency versions:
+    msprime:    {msprime.__version__}
+    decoratio:  X.X.X
+    numpy:      {np.__version__}
+    scipy:      {sc.__version__}\n'''
+    print(text, flush=True)
 
 #
 # function to reverse complete sequence. It finds complement and inverts the order
@@ -357,7 +367,6 @@ class LibraryOptions:
         self.min_dist = min_distance                        # mininum inter-locus distance
         self.cov = coverage                                 # per-locus sequencing coverage
         self.rlen = read_len                                # read length in bp
-        self.bar_len = barcode_len                          # length of the sample barcode in forward read
         self.base_len = base_locus_length                   # base length of a locus
         self.max_n_prop = max_n_prop                        # Maximum proportion of Ns in the refernece locus sequence
         # sdRAD options
@@ -384,9 +393,15 @@ class LibraryOptions:
         if self.ins_max > base_locus_length:
             self.ins_max = base_locus_length
         assert self.ins_min < self.ins_max
+        # Barcodes
+        assert barcode_len < read_len, f"Barcode 1 length ({barcode_len}) must be smaller than read length ({read_len})"
+        assert barcode2_len < read_len, f"Barcode 2 length ({barcode_len}) must be smaller than read length ({read_len})"
+        self.bar_len = barcode_len                          # length of the sample barcode in forward read
         self.bar2_len = barcode2_len                        # length of the sample barcode in reverse read
-        # TODO: add proper assert statements for the classes
         # Sequencing error parameters
+        assert 0.0 <= ierr < 1.0, f"Probability of error at the 5' end ({ierr}) must be between 0 and 1"
+        assert 0.0 <= ferr < 1.0, f"Probability of error at the 3' end ({ferr}) must be between 0 and 1"
+        assert ferr >= ierr, f"3'-end error ({ferr}) but be higher than 5'-end error."
         self.ierr = ierr                                    # 5' error
         self.ferr = ferr                                    # 3' error
         big_int = 1e6
@@ -571,7 +586,6 @@ class ReferenceRADLocus:
 #
 # Function to find RAD loci in a chromosome sequence.
 # Returns a list containing all the tag coordinates for a given sequence
-# TODO: Improve log and discard of adjacent tags
 def find_loci(chrom_name, chrom_sequence, locus_stat_dict, library_opts=LibraryOptions(), log_f=None):
     '''
     Find RAD loci for a single chromosome/scaffold sequence
@@ -745,7 +759,6 @@ def report_locus_stats(locus_stat_dict, out_dir='.', library_opts=LibraryOptions
 # Extract reference RAD loci from reference genome
 # Returns dictionary of all loci ID and positions
 # Also writes reference RAD loci fasta and statistics file
-# TODO: Improve log and discard of adjacent tags
 def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions()):
     '''
     Tally and process the reference RAD loci in a reference FASTA
@@ -825,28 +838,43 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
     report_locus_stats(locus_stat_dict, out_dir, library_opts)
     return loci_dict
 
-
-# Default substitution matrix. Equal probabilities for all substitutions.
-#                            A    C    G    T
-def_substitution_matrix = [[0.0, 1/3, 1/3, 1/3], # A
-                           [1/3, 0.0, 1/3, 1/3], # C
-                           [1/3, 1/3, 0.0, 1/3], # G
-                           [1/3, 1/3, 1/3, 0.0]] # T
+# Substitution matrices
+substitution_matrices = {
+               # A    C    G    T
+    # Equal probability across all states
+    'equal' : [[0.0, 1/3, 1/3, 1/3],  # A
+               [1/3, 0.0, 1/3, 1/3],  # C
+               [1/3, 1/3, 0.0, 1/3],  # G
+               [1/3, 1/3, 1/3, 0.0]], # T
+    # Transitions are 2x more likely
+    'ts'    : [[0.0, 1/4, 1/2, 1/4],  # A
+               [1/4, 0.0, 1/2, 1/4],  # C
+               [1/2, 1/4, 0.0, 1/4],  # G
+               [1/4, 1/2, 1/4, 0.0]], # T
+    # Transversions are 2x more likely
+    'tv'    : [[0.0, 2/5, 1/5, 2/5],  # A
+               [2/5, 0.0, 2/5, 1/5],  # C
+               [1/5, 2/5, 0.0, 2/5],  # G
+               [2/5, 1/5, 2/5, 0.0]]  # T
+}
 
 # Class defining substitution probabilities
 class MutationModel:
     def __init__(
             self,
-            substitution_matrix = def_substitution_matrix,
+            substitution_matrix = 'equal',                 # Equal probability across all
             indel_prob = 0.01,                             # 1% indels
             ins_del_ratio = 1.0,                           # 1:1 insertions and deletions
             indel_model = lambda: np.random.poisson(lam=1) ):
+        assert substitution_matrix in substitution_matrices.keys(), f"Subsitution matrices must be in ['equal', 'ts', 'tv']"
+        assert 0.0 <= indel_prob <= 0.25, f"Probability of indels ({indel_prob}) must be between 0.0 and 0.25"
+        assert 0.0 <= ins_del_ratio, f"Insertion/deletion ratio ({ins_del_ratio}) must be greater than 0."
         self.indel_p = indel_prob
         self.ins_del_ratio = ins_del_ratio
         sub_p = 1 - self.indel_p                           # prob of a substitution
         del_p = self.indel_p / (1 + self.ins_del_ratio)    # prob of a deletion
         ins_p = self.indel_p - del_p                       # prob of an insertion
-        self.sub_mat = substitution_matrix
+        self.sub_mat = substitution_matrices[substitution_matrix]
         m = self.sub_mat
         a, c, g, t = m[0], m[1], m[2], m[3]                # per nucleotide probs
         self.mutation_matrix = [
@@ -935,11 +963,9 @@ class MutationModel:
                 return deletion, ref
     # Function to print output to log
     def __str__(self):
-        return '''Mutation options:
-    indel probability : {}
-    insertion/deletion ratio : {}'''.format(
-            self.indel_p,
-            self.ins_del_ratio)
+        return f'''Mutation options:
+    indel probability : {self.indel_p:.2f}
+    insertion/deletion ratio : {self.ins_del_ratio:.2f}'''
 
 #
 # Function to merge msprime VCFs into master VCF
@@ -1995,20 +2021,23 @@ def simulate(
     sys_stdout_bak = sys.stdout
     try:
         # Open the log and report parameters.
-        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
-        print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.simulate started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
-        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
+        sys.stdout = open(f'{out_dir}/radinitio.log', "w")
+        print(f'RADinitio version {__version__}', flush=True)
+        print(f'radinitio.simulate started on {now()}.\n', flush=True)
+        print_dependencies()
+        print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+        check_brackets_in_chr_ids(chromosomes)
         print_msp_params(msprime_simulate_args, sys.stdout)
-        print('\n{}'.format(mutation_opts), flush=True)
-        print('\n{}'.format(library_opts), flush=True)
-        print('\n{}'.format(pcr_opts), flush=True)
+        print(f'\n{mutation_opts}', flush=True)
+        print(f'\n{library_opts}', flush=True)
+        print(f'\n{pcr_opts}', flush=True)
 
         # Load the genome.
-        print('\nLoading the genome...', flush=True)
         genome_dict = load_genome(genome_fa, chromosomes)
-        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
-        check_invalid_chars_in_genome(genome_dict)
+        if not len(genome_dict) > 0:
+            print('No chromosomes/scaffolds loaded.')
+            print(f'\nradinitio.completed completed on {now()}.', flush=True)
+            return
 
         # Assign the chromosome recombination rates.
         assert type(chrom_recomb_rates) in [dict, float]
@@ -2031,9 +2060,11 @@ def simulate(
         merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
 
         # Extract reference RAD loci and generate loci dictionary.
-        print('\nExtracting RAD loci...', flush=True)
         ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-        print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+        if not len(ref_loci_dict) > 0:
+            print('No RAD loci retained.')
+            print(f'\nradinitio.completed completed on {now()}.', flush=True)
+            return
 
         # Filter RAD variants
         # 1. Generate loci position set for filtering
@@ -2051,7 +2082,7 @@ def simulate(
         # Sequence samples
         print('\nSequencing library...', flush=True)
         sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
-        print('\nradinitio.simulate completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print(f'\nradinitio.completed completed on {now()}.', flush=True)
     finally:
         sys.stdout = sys_stdout_bak
 
@@ -2123,7 +2154,6 @@ def make_population(
 # Provide a breakdown of the number of RAD loci in the genome following library parameters
 # Starts with a reference genome and library parameters
 # Returns reference loci fasta and loci status breakdown
-# TODO: Updating this function first. Will expand to other wrappers.
 def tally_rad_loci(
         out_dir,
         genome_fa,
@@ -2136,9 +2166,9 @@ def tally_rad_loci(
     # Create the output directory.
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
-    master_vcf_dir  = f'{out_dir}/ref_loci_vars'
-    if not os.path.exists(master_vcf_dir):
-        os.mkdir(master_vcf_dir)
+    reference_dir  = f'{out_dir}/ref_loci_vars'
+    if not os.path.exists(reference_dir):
+        os.mkdir(reference_dir)
 
     sys_stdout_bak = sys.stdout
     try:
@@ -2146,6 +2176,7 @@ def tally_rad_loci(
         sys.stdout = open(f'{out_dir}/radinitio.log', "w")
         print(f'RADinitio version {__version__}', flush=True)
         print(f'radinitio.tally_rad_loci started on {now()}.\n', flush=True)
+        print_dependencies()
         print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
         check_brackets_in_chr_ids(chromosomes)
         print(f'\n{library_opts}', flush=True)
@@ -2154,9 +2185,9 @@ def tally_rad_loci(
         genome_dict = load_genome(genome_fa, chromosomes)
         if len(genome_dict) > 0:
             # Extract reference RAD loci and generate loci dictionary.
-            ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-            # n_loci = sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])
-            # print(f'    Extracted {n_loci:,} loci.', flush=True)
+            ref_loci_dict = extract_reference_rad_loci(genome_dict, reference_dir, library_opts)
+        else:
+            print('No chromosomes/scaffolds loaded.')
 
         print(f'\nradinitio.tally_rad_loci completed on {now()}.', flush=True)
     finally:
