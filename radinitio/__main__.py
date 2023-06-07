@@ -18,10 +18,11 @@
 #
 
 import os, sys, argparse
-import msprime
 import radinitio as ri
 
-usage = '''raditio version {}
+PROG = sys.argv[0]
+
+usage = f'''raditio version {ri.__version__}
 
 radinitio --genome path --chromosomes path --out-dir dir [pipeline-stage] [(demographic model options)] [(library options)]
 
@@ -48,8 +49,8 @@ Library preparation/sequencing:
     -m, --insert-mean:   Insert size mean in bp.  (default = 350)
     -t, --insert-stdev:  Insert size standard deviation in bp.  (default = 37)
     -c, --pcr-cycles:    Number of PCR cycles.  (default = 0)
-    -v, --coverage:      Sequencing coverage.  (default = 20)
-    -r, --read-length:   Sequence read length.  (default = 150)
+    -v, --coverage:      Sequencing depth of coverage.  (default = 20)
+    -r, --read-length:   Sequence read length in bp.  (default = 150)
 
 make-library-seq()-specific options:
     --make-pop-sim-dir   Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir.
@@ -57,10 +58,23 @@ make-library-seq()-specific options:
 Additional options:
     -V, --version:       Print program version.
     -h, --help:          Display this help message.
-'''.format(ri.__version__)
+
+
+Advanced options:
+    --lib-bar1-len       LibraryOptions: Length of the forward-read barcode in bp.  (default = 5)
+    --lib-bar2-len       LibraryOptions: Length of the reverse-read barcode in bp.  (default = 0)
+    --lib-5-error        LibraryOptions: Frequency of errors at the 5' end of the reads.  (default = 0.001)
+    --lib-3-error        LibraryOptions: Frequency of errors at the 3' end of the reads.  (default = 0.01)
+    --lib-min-dist       LibraryOptions: Minimum distance between adjacent loci from different cutsites in bp.  (default = 1000)
+    --lib-base-len       LibraryOptions: Base length for reference locus extraction in bp.  (default = 1000)
+    --lib-max-prop-n     LibraryOptions: Maximum proportion of Ns that cab be present in the reference locus sequence.  (default = 0.1)
+    --mut-indel-prob     MutationModel: Probability of indels.  (default = 0.01)
+    --mut-ins-del-ratio  MutationModel: Ratio of insertions to deletions.  (default = 1.0)
+    --mut-subs-model     MutationModel: Substitution Model, equal probability (equal), transitions (ts), or transversions (tv).  (default = equal)
+'''
 
 def parse_args():
-    p = argparse.ArgumentParser(prog='radinitio')
+    p = argparse.ArgumentParser(prog=PROG)
     s = p.add_mutually_exclusive_group() # For the different pipeline stages
     s.add_argument(      '--simulate-all',     action='store_true', default=True)
     s.add_argument(      '--make-population',  action='store_true')
@@ -82,6 +96,16 @@ def parse_args():
     p.add_argument('-r', '--read-length',      type=int, default=150)
     p.add_argument(      '--make-pop-sim-dir', default=None)
     p.add_argument('-V', '--version',          action='version', version='radinitio version {}\n'.format(ri.__version__))
+    p.add_argument(      '--lib-bar1-len',     type=int, default=5)
+    p.add_argument(      '--lib-bar2-len',     type=int, default=0)
+    p.add_argument(      '--lib-5-error',      type=float, default=0.001)
+    p.add_argument(      '--lib-3-error',      type=float, default=0.01)
+    p.add_argument(      '--lib-min-dist',     type=int, default=1000)
+    p.add_argument(      '--lib-base-len',     type=int, default=1000)
+    p.add_argument(      '--lib-max-prop-n',   type=float, default=0.10)
+    p.add_argument(      '--mut-indel-prob',   type=float, default=0.01)
+    p.add_argument(      '--mut-ins-del-ratio',type=float, default=1.0)
+    p.add_argument(      '--mut-subs-model',   type=str, default='equal')
 
     # Overwrite the help/usage behavior.
     p.format_usage = lambda : usage
@@ -91,10 +115,10 @@ def parse_args():
     args = p.parse_args()
     args.out_dir = args.out_dir.rstrip('/')
     assert args.n_pops >= 1
-    assert os.path.exists(args.genome)
-    assert os.path.exists(args.chromosomes)
+    if not os.path.exists(args.genome):
+        sys.exit(f"Error: '{args.genome}' not found")
     if not os.path.exists(args.out_dir):
-        sys.exit("Error: '{}': output directory does not exist.".format(args.out_dir))
+        sys.exit(f"Error: '{args.out_dir}': output directory does not exist.")
 
     return args
 
@@ -106,9 +130,15 @@ def main():
     # Parse chromosomes
     chromosomes = open(args.chromosomes).read().split()
     recomb_rate = 3e-8
+
     # ===================
     # RADinito options
-    muts_opts = ri.MutationModel()
+    # Mutations
+    muts_opts = ri.MutationModel(
+        substitution_matrix=args.mut_subs_model,
+        indel_prob=args.mut_indel_prob,
+        ins_del_ratio=args.mut_ins_del_ratio)
+    # Library configuration
     library_opts = ri.LibraryOptions(
         library_type = args.library_type,
         renz_1 = args.enz,
@@ -116,7 +146,14 @@ def main():
         insert_mu = args.insert_mean,
         insert_sigma = args.insert_stdev,
         coverage = args.coverage,
-        read_len = args.read_length)
+        read_len = args.read_length,
+        barcode_len=args.lib_bar1_len,
+        barcode2_len=args.lib_bar2_len,
+        ierr=args.lib_5_error,
+        ferr=args.lib_3_error,
+        min_distance=args.lib_min_dist,
+        base_locus_length=args.lib_base_len,
+        max_n_prop=args.lib_max_prop_n)
 
     #
     # Check stage arguments:
