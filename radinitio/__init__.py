@@ -352,7 +352,8 @@ class LibraryOptions:
                  ferr=0.01,
                  min_distance=1000,
                  base_locus_length=1000,
-                 max_n_prop=0.10):
+                 max_n_prop=0.10,
+                 output_format='fasta'):
         # Check inputs
         assert (library_type.lower() in ['sdrad', 'ddrad']), "Library types must be: sdRAD and ddRAD."
         assert (insert_mu < base_locus_length), f"Insert size mean ({insert_mu}) must be smaller than base locus length ({base_locus_length:,})."
@@ -409,6 +410,10 @@ class LibraryOptions:
             np.array([
                 int( (self.ierr + (self.ferr - self.ierr) / (self.rlen - 1) * i) * big_int) for i in range(self.rlen)
                 ], dtype=np.int64) )
+        # Format for the output reads
+        output_format = output_format.lower()
+        assert output_format in ['fasta', 'fastq']
+        self.out_fmt = output_format
     def __str__(self):
         if self.type == 'sdrad':
             return f'''RAD Library Options:
@@ -1917,45 +1922,88 @@ class PCRDups:
 
 #
 # Extract reads from a sample
-def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups()):
+def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups(), def_score=37, phred_offet=33):
     # Check classes
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
-    # Open output files
-    reads1_fa = gzip.open('{}/{}.1.fa.gz'.format(out_dir, sample_n), 'wt')
-    reads2_fa = gzip.open('{}/{}.2.fa.gz'.format(out_dir, sample_n), 'wt')
     # Determine the number of reads to generate
     n_sequenced_reads = target_reads(len(alleles_list), library_opts.cov)
     # Loop over target reads and sequence each iteration
     remaining_reads = n_sequenced_reads
     clone_i = 0
-    while remaining_reads > 0:
-        # Sample random template to start a clone
-        allele, insert_len = sample_a_template(alleles_list, library_opts)
-        base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
-        # Determine size of clone and number of reads with mutations
-        clone_size, n_mut_reads = pcr_opts.determine_seq_clone_size_error()
-        # iterate over clone size and process sequence into reads
-        duplicate_i = 0
-        # write sequences without error
-        for i in range(clone_size - n_mut_reads):
-            fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
-            reads1_fa.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
-            reads2_fa.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rv_read))
-            duplicate_i += 1
-        # write sequences with PCR error
-        if n_mut_reads > 0:
-            mut_allele = (allele[0], introduce_pcr_mutation(allele[1], insert_len, library_opts, mutation_opts))
-            for i in range(n_mut_reads):
-                fw_read, rv_read = sequence_read_pair(mut_allele, insert_len, library_opts)
-                reads1_fa.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
-                reads2_fa.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rv_read))
+    # Process as FASTA
+    if library_opts.out_fmt == 'fasta':
+        # Open output files
+        reads1_fa = gzip.open(f'{out_dir}/{sample_n}.1.fa.gz', 'wt')
+        reads2_fa = gzip.open(f'{out_dir}/{sample_n}.2.fa.gz', 'wt')
+        while remaining_reads > 0:
+            # Sample random template to start a clone
+            allele, insert_len = sample_a_template(alleles_list, library_opts)
+            base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
+            # Determine size of clone and number of reads with mutations
+            clone_size, n_mut_reads = pcr_opts.determine_seq_clone_size_error()
+            # iterate over clone size and process sequence into reads
+            duplicate_i = 0
+            # write sequences without error
+            for i in range(clone_size - n_mut_reads):
+                fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
+                reads1_fa.write(f'>{base_name}:{duplicate_i+1}/1\n{fw_read}\n')
+                reads2_fa.write(f'>{base_name}:{duplicate_i+1}/2\n{rv_read}\n')
                 duplicate_i += 1
-        # Increate count of used clones
-        clone_i += 1
-        # Consume remaining reads
-        remaining_reads -= clone_size
+            # write sequences with PCR error
+            if n_mut_reads > 0:
+                mut_allele = (allele[0], introduce_pcr_mutation(allele[1], insert_len, library_opts, mutation_opts))
+                for i in range(n_mut_reads):
+                    fw_read, rv_read = sequence_read_pair(mut_allele, insert_len, library_opts)
+                    reads1_fa.write(f'>{base_name}:{duplicate_i+1}/1\n{fw_read}\n')
+                    reads2_fa.write(f'>{base_name}:{duplicate_i+1}/2\n{rv_read}\n')
+                    duplicate_i += 1
+            # Increate count of used clones
+            clone_i += 1
+            # Consume remaining reads
+            remaining_reads -= clone_size
+        reads1_fa.close()
+        reads2_fa.close()
+    elif library_opts.out_fmt == 'fastq':
+        # Open output files
+        reads1_fq = gzip.open(f'{out_dir}/{sample_n}.1.fq.gz', 'wt')
+        reads2_fq = gzip.open(f'{out_dir}/{sample_n}.2.fq.gz', 'wt')
+        # Determine fixed PHRED scores (same for all reads) based on a representative read pair
+        score = chr(def_score+phred_offet)
+        allele, insert_len = sample_a_template(alleles_list, library_opts)
+        fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
+        fw_phred = ''.join([ score for _ in range(len(fw_read))])
+        rv_phred = ''.join([ score for _ in range(len(rv_read))])
+        while remaining_reads > 0:
+            # Sample random template to start a clone
+            allele, insert_len = sample_a_template(alleles_list, library_opts)
+            base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
+            # Determine size of clone and number of reads with mutations
+            clone_size, n_mut_reads = pcr_opts.determine_seq_clone_size_error()
+            # iterate over clone size and process sequence into reads
+            duplicate_i = 0
+            # write sequences without error
+            for i in range(clone_size - n_mut_reads):
+                fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
+                reads1_fq.write(f'@{base_name}:{duplicate_i+1}/1\n{fw_read}\n+\n{fw_phred}\n')
+                reads2_fq.write(f'@{base_name}:{duplicate_i+1}/2\n{rv_read}\n+\n{rv_phred}\n')
+                duplicate_i += 1
+            # write sequences with PCR error
+            if n_mut_reads > 0:
+                mut_allele = (allele[0], introduce_pcr_mutation(allele[1], insert_len, library_opts, mutation_opts))
+                for i in range(n_mut_reads):
+                    fw_read, rv_read = sequence_read_pair(mut_allele, insert_len, library_opts)
+                    reads1_fq.write(f'@{base_name}:{duplicate_i+1}/1\n{fw_read}\n+\n{fw_phred}\n')
+                    reads2_fq.write(f'@{base_name}:{duplicate_i+1}/2\n{rv_read}\n+\n{rv_phred}\n')
+                    duplicate_i += 1
+            # Increate count of used clones
+            clone_i += 1
+            # Consume remaining reads
+            remaining_reads -= clone_size
+        reads1_fq.close()
+        reads2_fq.close()
+
 
 # Sequence library
 def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups()):
