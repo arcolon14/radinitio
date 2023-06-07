@@ -991,9 +991,9 @@ def merge_vcf(genome_dict,                       # Genome dictionary
     # open output file
     out_f = gzip.open('{}/ri_master.vcf.gz'.format(out_dir), 'wt')
     # work on the vcf header
-    out_f.write('##fileformat=VCFv4.2\n##source=RADinitio version {} - radinitio.merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n'.format(__version__))
+    out_f.write(f'##fileformat=VCFv4.2\n##source=RADinitio version {__version__} - radinitio.merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n')
     for chrom in sorted(genome_dict):
-        out_f.write('##contig=<ID={},length={}>\n'.format(chrom,genome_dict[chrom].len))
+        out_f.write(f'##contig=<ID={chrom},length={genome_dict[chrom].len}>\n')
     out_f.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
     # Loop throught chromosomes
     for chr_i, chrom in enumerate(sorted(genome_dict)):
@@ -1002,13 +1002,13 @@ def merge_vcf(genome_dict,                       # Genome dictionary
         seq = genome_dict[chrom].seq
         prev_pos = 0
         # Open msprime VCF
-        for line in gzip.open('{}/{}.vcf.gz'.format(msp_vcf_dir, chrom), 'rt'):
+        for line in gzip.open(f'{msp_vcf_dir}/{chrom}.vcf.gz', 'rt'):
             # Extract vcf header
             msp = []
             iden = []
             # Process sample IDs
-            if line[0] == '#':
-                if line[0:6] == '#CHROM' and chr_i == 0:
+            if line.startswith('#'):
+                if line.startswith('#CHROM') and chr_i == 0:
                     fields = line.strip('\n').split('\t')
                     for f in fields:
                         if f[0:3] in ('msp', 'tsk'):
@@ -1041,6 +1041,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
                 continue
             # Write new VCF line
             out_f.write('\t'.join(fields)+'\n')
+    out_f.close()
 
 #
 # Function to create a RAD position set dictionary for variant filtering
@@ -1250,7 +1251,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     elif not os.path.isdir(out_dir):
         sys.exit('oops')
     # generate a sample list from popmap
-    samples = []
+    samples = list()
     for sample in open(popmap_file, 'r'):
         samples.append(sample.strip('\n').split('\t')[0])
 
@@ -1274,7 +1275,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     # TODO: split this into smaller function for parallelization
     for sam_i, sample in enumerate(samples):
         # create an output file for the sample
-        al_fasta = gzip.open('{}/{}.alleles.fa.gz'.format(out_dir, sample), 'wt')
+        al_fasta = gzip.open(f'{out_dir}/{sample}.alleles.fa.gz', 'wt')
         # iterate over the loci dictionary
         for chrom in sorted(loci_dict):
             for loc_id in sorted(loci_dict[chrom]):
@@ -1294,17 +1295,16 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                             allele_stat_dict[loc_id][allele][sam_i] = '1'
                         continue
                     # Save sequences into output file
-                    al_fasta.write('>{}:{}:a{:d} cig={}\n{}\n'.format(curr_locus.id,
-                                                                      sample,
-                                                                      allele+1,
-                                                                      allele_cig,
-                                                                      allele_seq))
+                    al_fasta.write(f'>{curr_locus.id}:{sample}:a{allele+1:d} cig={allele_cig}\n{allele_seq}\n')
+
     # Report dropped alleles
     if log_f is not None:
         log_f.write('locus\tallele\t{}\n'.format('\t'.join(samples)))
         for loc_id in sorted(allele_stat_dict):
             for a_i, allele in enumerate(allele_stat_dict[loc_id]):
                 log_f.write('{}\ta{}\t{}\n'.format(loc_id, a_i+1, '\t'.join(allele)))
+    log_f.close()
+    al_fasta.close()
 
 
 #
@@ -1322,9 +1322,9 @@ def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions())
     alleles_list = []
     header = None
     # Open file and read
-    alleles_fa = '{}/{}.alleles.fa.gz'.format(alleles_dir, sample_name)
+    alleles_fa = f'{alleles_dir}/{sample_name}.alleles.fa.gz'
     for line in gzip.open(alleles_fa, 'rt'):
-        if line[0] == '>':
+        if line.startswith('>'):
             header = line[1:-1]
         else:
             alleles_list.append( (header, line[:-1]) )
