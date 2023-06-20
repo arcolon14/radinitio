@@ -243,12 +243,12 @@ def simple_msp_island_model(n_seq_indv, pop_eff_size, n_pops, mutation_rate=7e-8
 def print_msp_params(msprime_simulate_args, log_file):
     # Print msprime options
     pop_conf = msprime_simulate_args['population_configurations']
-    print('''\nmsprime demographic model options:
-    Mutation rate:          {}
-    Number of populations:  {}'''.format(msprime_simulate_args['mutation_rate'], len(pop_conf)), file=log_file, flush=True)
+    print(f'''\nmsprime demographic model options:
+    Mutation rate:          {msprime_simulate_args['mutation_rate']:.6g}
+    Number of populations:  {len(pop_conf)}''', file=log_file, flush=True)
     for i in range(len(pop_conf)):
-        print('    Pop {} Ne:               {}'.format(i+1, pop_conf[i].initial_size), file=log_file, flush=True)
-        print('    Pop {} sample size:      {}'.format(i+1, pop_conf[i].sample_size//2), file=log_file, flush=True)
+        print(f'    Pop {i+1} Ne:               {pop_conf[i].initial_size}', file=log_file, flush=True)
+        print(f'    Pop {i+1} sample size:      {pop_conf[i].sample_size//2}', file=log_file, flush=True)
     if len(pop_conf) > 1:
         print('    Migration matrix:',  file=log_file, flush=True)
         mig_mat = msprime_simulate_args['migration_matrix']
@@ -365,6 +365,9 @@ class LibraryOptions:
         assert (insert_mu > read_len), f"Insert size mean ({insert_mu}) must be greater than read length ({read_len})."
         if insert_max is not None:
             assert (insert_max < base_locus_length), f"Insert size max ({insert_max}) must be smaller than base locus length ({base_locus_length:,})."
+            assert insert_min is not None, "Error: must specify both min-insert and max-insert options."
+        if insert_min is not None:
+            assert insert_max is not None, "Error: must specify both min-insert and max-insert options."
         assert 0 <= max_n_prop < 1.0, f"Max proportion of Ns in reference sequence must be >= 0 and < 1."
         assert min_distance >= base_locus_length, f"Min inter-locus ({min_distance}) distance must be >= than base locus length ({base_locus_length:,})."
         # General library options
@@ -388,7 +391,7 @@ class LibraryOptions:
         else:
             # Provide absolute min value.
             self.ins_min = insert_min
-        assert (self.ins_min > read_len), f"Minimum insert size ({insert_max}) must be greater than read length ({read_len})."
+        assert (self.ins_min > self.rlen), f"Minimum insert size ({self.ins_min}) must be greater than read length ({self.rlen})."
         self.ins_max = None                                 # insert size max for ddRAD
         if insert_max is None:
             # Calculate based on the size distributon, max = mean + (2x st.dev)
@@ -396,12 +399,15 @@ class LibraryOptions:
         else:
             # Provide absolute max value
             self.ins_max = insert_max
-        if self.ins_max > base_locus_length:
-            self.ins_max = base_locus_length
+        assert self.ins_max < self.base_len, f"Maximum insert size ({self.ins_max}) must be smaller than base locus length ({self.base_len})."
         assert self.ins_min < self.ins_max
+        # Override insert mean and stdev
+        if insert_min is not None and insert_max is not None:
+            self.ins_mu  = int((self.ins_min+self.ins_max)/2)
+            self.ins_sig = int((self.ins_max-self.ins_mu)/2)
         # Barcodes
-        assert barcode_len < read_len, f"Barcode 1 length ({barcode_len}) must be smaller than read length ({read_len})"
-        assert barcode2_len < read_len, f"Barcode 2 length ({barcode_len}) must be smaller than read length ({read_len})"
+        assert barcode_len < self.rlen, f"Barcode 1 length ({barcode_len}) must be smaller than read length ({self.rlen})"
+        assert barcode2_len < self.rlen, f"Barcode 2 length ({barcode_len}) must be smaller than read length ({self.rlen})"
         self.bar_len = barcode_len                          # length of the sample barcode in forward read
         self.bar2_len = barcode2_len                        # length of the sample barcode in reverse read
         # Sequencing error parameters
@@ -430,11 +436,11 @@ class LibraryOptions:
     sequencing coverage:   {self.cov} x
     read1 barcode length:  {self.bar_len} bp
     read2 barcode length:  {self.bar2_len} bp
-    5' sequencing error:   {self.ierr:.4f}
-    3' sequencing error:   {self.ferr:.4f}
-    base locus length:     {self.base_len} bp
-    min locus distance:    {self.min_dist} bp
-    max proportion Ns:     {self.max_n_prop}'''
+    5' sequencing error:   {self.ierr:.6g}
+    3' sequencing error:   {self.ferr:.6g}
+    base locus length:     {self.base_len:,} bp
+    min locus distance:    {self.min_dist:,} bp
+    max proportion Ns:     {self.max_n_prop:.6g}'''
 
         elif self.type == 'ddrad':
             return f'''RAD Library Options:
@@ -448,11 +454,11 @@ class LibraryOptions:
     sequencing coverage:   {self.cov} x
     read1 barcode length:  {self.bar_len} bp
     read2 barcode length:  {self.bar2_len} bp
-    5' sequencing error:   {self.ierr:.4f}
-    3' sequencing error:   {self.ferr:.4f}
-    base locus length:     {self.base_len} bp
-    min locus distance:    {self.min_dist} bp
-    max proportion Ns:     {self.max_n_prop}'''
+    5' sequencing error:   {self.ierr:.6g}
+    3' sequencing error:   {self.ferr:.6g}
+    base locus length:     {self.base_len:,} bp
+    min locus distance:    {self.min_dist:,} bp
+    max proportion Ns:     {self.max_n_prop:.6g}'''
 
 #
 # Base RADtag Class
@@ -990,8 +996,8 @@ class MutationModel:
     def __str__(self):
         return f'''Mutation options:
     substution model:          {self.subs}
-    indel probability:         {self.indel_p:.2f}
-    insertion/deletion ratio:  {self.ins_del_ratio:.2f}'''
+    indel probability:         {self.indel_p:.6g}
+    insertion/deletion ratio:  {self.ins_del_ratio:.6g}'''
 
 #
 # Function to merge msprime VCFs into master VCF
