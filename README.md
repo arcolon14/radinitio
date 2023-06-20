@@ -403,6 +403,10 @@ cat Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.fai | cut -f 1 | head -n 3 > 
 
 TODO: See here <https://catchenlab.life.illinois.edu/radinitio/manual/#outputs>
 
+## Changelog
+
+TODO
+
 ## Authors
 
 **Angel G. Rivera-Colón**  
