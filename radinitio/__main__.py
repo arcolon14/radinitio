@@ -54,10 +54,12 @@ Library preparation/sequencing:
     -t, --insert-stdev:   Insert size standard deviation in bp.  (default = 37)
     -j, --min-insert:     Minimum insert length in bp; overrides insert mean and stdev.  (default = None)
     -x, --max-insert:     Maximum insert length in bp; overrides insert mean and stdev.  (default = None)
-    -c, --pcr-cycles:     Number of PCR cycles.  (default = 0)
     -v, --coverage:       Sequencing depth of coverage.  (default = 20)
     -r, --read-length:    Sequence read length in bp.  (default = 150)
     -f, --read-out-fmt:   Format for the output reads, FASTA or FASTQ.  (default = 'fasta')
+
+PCR model options
+    -c, --pcr-cycles:     Number of PCR cycles.  (default = 0)
 
 make-library-seq()-specific options:
     --make-pop-sim-dir:  Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir.
