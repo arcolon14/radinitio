@@ -39,7 +39,7 @@ Input/Output files:
 
 Input genome options
     -l, --chromosomes:   File containing the list of chromosomes (one per line) to simulate.  (default = None)
-    -i, --min-seq-len    Minimum length in bp required to load a sequence from the genome fasta.  (default = 0)
+    -i, --min-seq-len:   Minimum length in bp required to load a sequence from the genome fasta.  (default = 0)
 
 Demographic model (simple island model)
     -p, --n-pops:        Number of populations in the island model.  (default = 2)
@@ -55,10 +55,10 @@ Library preparation/sequencing:
     -c, --pcr-cycles:    Number of PCR cycles.  (default = 0)
     -v, --coverage:      Sequencing depth of coverage.  (default = 20)
     -r, --read-length:   Sequence read length in bp.  (default = 150)
-    -f, --read-out-fmt   Format for the output reads, FASTA or FASTQ.  (default = FASTA)
+    -f, --read-out-fmt:  Format for the output reads, FASTA or FASTQ.  (default = 'fasta')
 
 make-library-seq()-specific options:
-    --make-pop-sim-dir   Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir.
+    --make-pop-sim-dir:  Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir.
 
 Additional options:
     -V, --version:       Print program version.
@@ -66,17 +66,20 @@ Additional options:
 
 
 Advanced options (can be left default for the majority of cases):
-    --genome-rec-rate    MsprimeOptions: Average per-base per-generation recombination rate for the whole genome.  (default = 3e-8)
-    --lib-bar1-len       LibraryOptions: Length of the forward-read barcode in bp.  (default = 5)
-    --lib-bar2-len       LibraryOptions: Length of the reverse-read barcode in bp.  (default = 0)
-    --lib-5-error        LibraryOptions: Frequency of errors at the 5' end of the reads.  (default = 0.001)
-    --lib-3-error        LibraryOptions: Frequency of errors at the 3' end of the reads.  (default = 0.01)
-    --lib-min-dist       LibraryOptions: Minimum distance between adjacent loci from different cutsites in bp.  (default = 1000)
-    --lib-base-len       LibraryOptions: Base length for reference locus extraction in bp.  (default = 1000)
-    --lib-max-prop-n     LibraryOptions: Maximum proportion of Ns that can be present in the reference locus sequence.  (default = 0.1)
-    --mut-indel-prob     MutationModel: Probability of indels.  (default = 0.01)
-    --mut-ins-del-ratio  MutationModel: Ratio of insertions to deletions.  (default = 1.0)
-    --mut-subs-model     MutationModel: Substitution Model, equal probability (equal), transitions (ts), or transversions (tv).  (default = equal)
+    --genome-rec-rate:   MsprimeOptions: Average per-base per-generation recombination rate for the whole genome.  (default = 3e-8)
+    --genome-mut-rate:   MsprimeOptions: Average per-base per-generation mutation rate for the whole genome.  (default = 7e-8)
+    --pop-mig-rate:      MsprimeOptions: Total per-population per-generation immigration rate.  (default = 0.001)
+    --pop-growth-rate:   MsprimeOptions: Population per-generation growth rate.  (deault = 0.0)
+    --lib-bar1-len:      LibraryOptions: Length of the forward-read barcode in bp.  (default = 5)
+    --lib-bar2-len:      LibraryOptions: Length of the reverse-read barcode in bp.  (default = 0)
+    --lib-5-error:       LibraryOptions: Frequency of errors at the 5' end of the reads.  (default = 0.001)
+    --lib-3-error:       LibraryOptions: Frequency of errors at the 3' end of the reads.  (default = 0.01)
+    --lib-min-dist:      LibraryOptions: Minimum distance between adjacent loci from different cutsites in bp.  (default = 1000)
+    --lib-base-len:      LibraryOptions: Base length for reference locus extraction in bp.  (default = 1000)
+    --lib-max-prop-n:    LibraryOptions: Maximum proportion of Ns that can be present in the reference locus sequence.  (default = 0.1)
+    --mut-indel-prob:    MutationModel: Probability of indels.  (default = 0.01)
+    --mut-ins-del-ratio: MutationModel: Ratio of insertions to deletions.  (default = 1.0)
+    --mut-subs-model:    MutationModel: Substitution Model, equal probability (equal), transitions (ts), or transversions (tv).  (default = equal)
 '''
 
 def parse_args():
@@ -115,6 +118,9 @@ def parse_args():
     p.add_argument(      '--mut-ins-del-ratio',type=float, default=1.0)
     p.add_argument(      '--mut-subs-model',   type=str, default='equal', choices=['equal', 'ts', 'tv'])
     p.add_argument(      '--genome-rec-rate',  type=float, default=3e-8)
+    p.add_argument(      '--genome-mut-rate',  type=float, default=7e-8)
+    p.add_argument(      '--pop-mig-rate',     type=float, default=0.001)
+    p.add_argument(      '--pop-growth-rate',  type=float, default=0.0)
 
     # Overwrite the help/usage behavior.
     p.format_usage = lambda : usage
@@ -177,7 +183,13 @@ def main():
     # If only generating variants
     if args.make_population is True:
         # Define msprime population options
-        msprime_simulate_args = ri.simple_msp_island_model(args.n_seq_indv, args.pop_eff_size, args.n_pops)
+        msprime_simulate_args = ri.simple_msp_island_model(
+            n_seq_indv=args.n_seq_indv,
+            pop_eff_size=args.pop_eff_size,
+            n_pops=args.n_pops,
+            mutation_rate=args.genome_mut_rate,
+            pop_immigration_rate=args.pop_mig_rate,
+            growth_rate=args.pop_growth_rate)
         # Call radinitio.make_population
         ri.make_population(
             out_dir = args.out_dir,
@@ -228,7 +240,13 @@ def main():
     # Default to running the whole pipeline - radinitio.simulate()
     else:
         # Define msprime population options
-        msprime_simulate_args = ri.simple_msp_island_model(args.n_seq_indv, args.pop_eff_size, args.n_pops)
+        msprime_simulate_args = ri.simple_msp_island_model(
+            n_seq_indv=args.n_seq_indv,
+            pop_eff_size=args.pop_eff_size,
+            n_pops=args.n_pops,
+            mutation_rate=args.genome_mut_rate,
+            pop_immigration_rate=args.pop_mig_rate,
+            growth_rate=args.pop_growth_rate)
         # Define pcr_options
         pcr_opts = ri.PCRDups(
             pcr_c = args.pcr_cycles,
