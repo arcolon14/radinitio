@@ -127,6 +127,10 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(de
 
 `-t`, `--insert-stdev` : (*int*) Insert size standard deviation in bp. (default = 37)
 
+`-j`, `--min-insert` : (*int* or *None*) Minimum insert length in bp; overrides `insert-mean` and `insert-stdev`. (default = None)
+
+`-x`, `--max-insert` : (*int* or *None*) Maximum insert length in bp; overrides `insert-mean` and `insert-stdev`. (default = None)
+
 `-c`, `--pcr-cycles` : (*int*) Number of PCR cycles. (default = 0)
 
 `-v`, `--coverage` : (*int*) Sequencing coverage. (default = 20)
@@ -175,9 +179,93 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(de
 
 `--mut-subs-model` : (*str*) MutationModel: Substitution Model, equal probability among all substitutions (`equal`), transitions are 2x more likely (`ts`), or transversions are 2x more likely (`tv`). (default = 'equal')
 
-### Examples
+## Examples
 
-Simulate a single-digest RADseq (sdRAD) library over all the sequences in a reference genome, executing the complete **RADinitio** pipeline:
+### Getting started
+
+The simplest **RADinitio** simulation requres just the specification of a reference genome fasta and an output directory. The reference sequence (`reference.fa.gz` in this example) is a fasta file containing the genomic sequences of one or more chromosomes/scaffolds. The reference sequences can be at a chromosome-level, or broken into smaller scaffold sequences. The file can be compressed (gzipped) or uncompressed.
+
+Using the default parameters runs the whole simulation pipeline (`--simulate-all`). This will simulate a standard island model for 2 populations, sequencing 10 individuals per population (20 total). The single-digest library will be made with the enzyme *SbfI*, using the default insert size distribution (mean 350 bp and stdev 35bp) and generating 2x150bp reads at 20x coverage.
+
+```sh
+radinitio --simulate-all \                 # Execute the complete pipeline (--simulate-all default)
+    --genome ./genome/reference.fa.gz \    # Path to reference genome
+    --out-dir ./simple-simulation/         # Path to output directory
+```
+
+### Controlling the input reference sequences
+
+The `radinitio` command line options allow the user to control which sequences in the reference genome are used for the simulations, without the need to modify the input fasta file. The first example is using a chromosome list file (specified with `--chromosomes`). This file contains a list with the sequence IDs that the user wants to use for the simulation, one per line. The IDs in this file must be as they appear on the `reference.fa` (**NOTE**: without the "`>`", as this is part of the fasta header!). The file follows the following structure:
+
+```sh
+chromosome_1
+chromosome_2
+chromosome_3
+...
+```
+
+Only the sequences on the list will be used as input for the simulations. This is important when working with highly fragmented assemblies or those with small unplaced scaffolds, allowing the user to simulate only over the chromosome-scale sequences, for example. If this option is not provided, **RADinitio** will simulate over all the sequences in the input fasta.
+
+Here we run the same default **RADinitio** simulation as before, but instead we provide a `chrom_list.txt` file containing the IDs of the target sequences of interest.
+
+```sh
+radinitio --simulate-all \                 # Execute the complete pipeline (--simulate-all default)
+    --genome ./genome/reference.fa.gz \    # Path to reference genome
+    --out-dir ./simple-simulation/ \       # Path to output directory
+    --chromosomes ./genome/chrom_list.txt  # Path to the list of the target chromosomes
+```
+
+In addition to the use of `--chromosomes`, the input sequences can be filtered according to their length using the `--min-seq-len` option. The simulations will be performed only for sequences larger than the specified value. Here, we run the default **RADinitio** simulation, keeping only sequences larger than 1 Mbp.
+
+```sh
+radinitio --simulate-all \                 # Execute the complete pipeline (--simulate-all default)
+    --genome ./genome/reference.fa.gz \    # Path to reference genome
+    --out-dir ./simple-simulation/ \       # Path to output directory
+    --min-seq-len 1000000                  # Only keep reference sequences larger than 1,000,000 bp
+```
+
+### Modifying the library parameters
+
+**RADinitio** allows the user to specify the paramters of their simulated RADseq library. By default, as done in the previous examples, the software simulates a single-digest RADseq (sdRAD) library, following the protocols published by [Baird et al. (2008)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0003376) and [Etter et al. (2011)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0018561). This library uses the *SbfI* restriction enzyme to generate a library with an insert size distribution of an mean length of 350bp (standard deviation 37bp), coverage of 20x, read length of 150bp (2x150bp paired-end), and no PCR amplification. The default simulation is equivalent to:
+
+```sh
+radinitio --simulate-all \                 # Execute the complete pipeline
+    --genome ./genome/reference.fa.gz \    # Path to reference genome
+    --out-dir ./simulations_sdRAD/ \       # Path to output directory
+    --library-type sdRAD \                 # Simulate a single-digest library
+    --enz SbfI \                           # Use the SbfI enzyme
+    --insert-mean 350 \                    # Insert size mean of 350bp
+    --insert-stdev 37 \                    # Insert size stdev of 37bp
+    --coverage 20 \                        # Depth of coverage of 20x
+    --read-length 150 \                    # Read length of 150bp (paired-end 2x150bp)
+    --pcr-cycles 0                         # Do not amplify library
+```
+
+Instead, we can generate a library under completely different parameters. Here, we generate a double-digest RADseq (ddRAD) library, based on the [Peterson et al. 2012](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037135) protocol. This library uses the *PstI* restriction enzyme as the main (or rare) cutter and *MspI* as the secondary (or common) cutter. We are specifying a fixed insert size range of 225-475 bp (instead of the default size distribution). We are also sequencing this library using 2x100bp paired-end reads (instead of the default 150bp) at a higher coverage of 30x. Additionally, we are retaining only sequences larger than 10 Kbp for the simulations.
+
+```sh
+radinitio --simulate-all \                 # Execute the complete pipeline
+    --genome ./genome/reference.fa.gz \    # Path to reference genome
+    --out-dir ./simulations_ddRAD/ \       # Path to output directory
+    --min-seq-len 10000                    # Only keep reference sequences larger than 10,000 bp
+    --library-type ddRAD \                 # Simulate a double-digest library
+    --enz PstI \                           # Use the PstI enzyme as the main (rare) cutter
+    --enz2 MspI \                          # Use the MspI enzyme as the secondary (common) cutter
+    --min-insert 225 \                     # Min insert size of 225 bp
+    --max-insert 475 \                     # Max insert size of 475 bp
+    --coverage 30 \                        # Depth of coverage of 30x
+    --read-length 100                      # Read length of 100bp (paired-end 2x100bp)
+```
+
+More advanced parameters for the library preparation options are available in the command line options (e.g., `--lib-bar1-len` to specify length of barcode sequences removed from the reads, or `--lib-5-error`/`--lib-3-error` to control sequencing errors). However, these optionns can be left default for the large majority of simulations. Advanced users can additionally control these options in the `radinitio.LibraryOptions()` class in the Python API.
+
+### PCR duplicate model
+
+TODO: add `decoratio` specification
+
+### Changing the demographic model
+
+Using the same library configuration, we can change the parameters of our population simulation. Here, we simulate an island model of 4 populations, each with an effective population size (Ne) of 2,500 individuals. We sampled 10 indididuals per population, for a total of 40 sequenced individuals. The library is generated with default parameters (e.g., single-digest with *SbfI*, coverage of 20x, read length of 150bp, insert distribution of 350 bp, stdev 35bp, no PCR). For more information regarding the parameters of the demographic model please check the [**msprime** documentation](https://tskit.dev/msprime/docs/latest/intro.html).
 
 ```sh
 radinitio --simulate-all \                 # Execute the complete pipeline
@@ -188,32 +276,9 @@ radinitio --simulate-all \                 # Execute the complete pipeline
     --n-seq-indv 10 \                      # Number of individuals to sequence per-population (40 total)
     --library-type sdRAD \                 # Simulate a single-digest library
     --enz SbfI \                           # Use the SbfI enzyme
-    --insert-mean 350 \                    # Mean insert size of 350 bp
-    --insert-stdev 35 \                    # Insert size standard deviation of +- 35bp
-    --pcr-cycles 12 \                      # Amplify the library using 12 PCR cycles
-    --coverage 30 \                        # Depth of coverage of 30x
-    --read-length 150                      # Read length of 150bp (paired-end 2x150bp)
 ```
 
-Simulating a double-digest (ddRAD) library over a set of target chromosomes, executing the complete **RADinitio** pipeline:
-
-```sh
-radinitio --simulate-all \                 # Execute the complete pipeline
-    --genome ./genome/reference.fa.gz \    # Path to reference genome
-    --chromosomes ./genome/chrom.list \    # Path to the list of the target chromosomes
-    --out-dir ./simulations_ddRAD/ \       # Path to output directory
-    --n-pops 4 \                           # Number of populations
-    --pop-eff-size 2500 \                  # Effecitve size (Ne) of the populations
-    --n-seq-indv 10 \                      # Number of individuals to sequence per-population (40 total)
-    --library-type ddRAD \                 # Simulate a double-digest library
-    --enz PstI \                           # Use the PstI enzyme as the main (rare) cutter
-    --enz2 MspI \                          # Use the MspI enzyme as the secondary (common) cutter
-    --insert-mean 350 \                    # Mean insert size of 350 bp
-    --insert-stdev 35 \                    # Insert size standard deviation of +- 35bp
-    --pcr-cycles 12 \                      # Amplify the library using 12 PCR cycles
-    --coverage 30 \                        # Depth of coverage of 30x
-    --read-length 150                      # Read length of 150bp (paired-end 2x150bp)
-```
+### Tallying RAD loci in the genome
 
 Make a tally of EcoRI sdRAD loci present in the target set of chromosomes
 
@@ -240,6 +305,8 @@ radinitio --tally-rad-loci \             # Execute just the tallying of loci
     --insert-stdev 25                    # Insert size std deviation of 25 bp (min and max sizes are +- 2x std dev)
 ```
 
+### Simulating a population and generating genomic variants
+
 Simulate a population only, generating variants for reference sequences larger than 1 Mbp. The demographic model consists of 6 populations, each of size 10,000, sequencing 25 individuals per population (total = 25*6 = 150)
 
 ```sh
@@ -251,6 +318,8 @@ radinitio --make-population \            # Simulate the population only
     --pop-eff-size 10000 \               # Each population has an Ne of 10,000
     --n-seq-indv 25                      # Sample 25 individuals per population
 ```
+
+### Simulate a library from an existing population and variants
 
 Simualate the library and sequence, using a previously simulated population. The library will have a mean insert size of 450 bp (std deviation of 50bp), will be amplified using 9 cycles of PCR, and sequenced to 20x of coverage. Simulate over a specific set of chromosomes, exporting the resulting 2x100bp reads in FASTQ format.
 
@@ -286,7 +355,7 @@ Different pipeline stages of **RADinitio** can be run independently:
 
 The `--out-dir` is the output directory for the simulations. Inside it series of subdirectories and files will be generated (described bellow).
 
-`chrom.list` contains a list with all the chromosome ids (as they appear on the `reference.fa`, without the "`>`") to simulate. Only the chromosomes on the list will be used as input for the simulations. This is important when working with highly fragmented assemblies or those with many small unplaced scaffolds. If this option is not provided, **RADinitio** will simulate over all the sequences in the input fasta (above the target size specified with `--min-seq-len`). The structure of `chrom.list` is the following:
+`chrom.list` contains a list with all the chromosome ids as they appear on the `reference.fa` (without the "`>`", as this is part of the fasta header) to simulate. Only the chromosomes on the list will be used as input for the simulations. This is important when working with highly fragmented assemblies or those with many small unplaced scaffolds. If this option is not provided, **RADinitio** will simulate over all the sequences in the input fasta (above the target size specified with `--min-seq-len`). The structure of `chrom.list` is the following:
 
 ```sh
 chromosome_1
@@ -306,6 +375,33 @@ The *ddRAD* example (`--library-type ddRAD`) uses a double restriction enzyme co
 `--coverage` defines the per-locus sequencing depth of the library, in this case 20x.
 
 `--make-pop-sim-dir` is the directory containing a previous `radinitio.make_population` simulation. This option is only used in `radinitio.make_library_seq` and defines the population sampled to simulate library preparation and sequencing. It **cannot** be the same as the output directory for the run.
+
+### Additional examples
+
+#### How to generate chromosome list
+
+```sh
+# Create a chrom.list comprising the first three linkage groups
+zcat Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz | grep '^>group' | cut -f1 -d ' ' | tr -d '>' | head -n 3 > chrom.list
+```
+
+While the previous command work for this specific genome, we recommend generating the chrom.list using an indexing of the reference genome using samtools faidx command. This will provide the official chromosome IDs, in addition to the sequence lengths, which can be helpful for filtering smaller scaffolds in the assembly. samtools documentation is available on the [htslib](http://www.htslib.org/download/) website.
+
+```sh
+# Generate fasta index (fai) from reference genome.
+# Unzip reference genome.
+gunzip Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.gz
+# Run samtools faidx
+samtools faidx Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa
+# Compress genome
+gzip Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa
+# Generate chrom.list from fai
+cat Gasterosteus_aculeatus.BROADS1.dna.toplevel.fa.fai | cut -f 1 | head -n 3 > ./chrom.list
+```
+
+## Output directories
+
+TODO: See here <https://catchenlab.life.illinois.edu/radinitio/manual/#outputs>
 
 ## Authors
 
