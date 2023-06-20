@@ -1,8 +1,9 @@
-import random, re, gzip, time, sys, argparse, os, multiprocessing, math, pkg_resources, datetime
+import random, re, gzip, sys, argparse, os, multiprocessing, math, pkg_resources, datetime
 import numpy as np
 import scipy as sc
 from scipy.stats import poisson, binom
 import msprime
+import decoratio
 
 #
 # Copyright 2023:
@@ -37,10 +38,9 @@ def now():
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 def print_dependencies():
-    # TODO: Add decoratio
     text = f'''Dependency versions:
     msprime:    {msprime.__version__}
-    decoratio:  X.X.X
+    decoratio:  {decoratio.__version__}
     numpy:      {np.__version__}
     scipy:      {sc.__version__}\n'''
     print(text, flush=True)
@@ -111,13 +111,14 @@ class Chromosome:
 # structure of this dictionary:     { chromosome_id : chrom_object }
 # TODO: how to handle other recombination rates; perhaps a tsv with chrom_id<tab>rec_rate that is matched with chrom id
 #   @Nicolas 2019-05-06: See my comment at the Chrom class; it's too early to assign recombination rates.
-def load_genome(fasta_f, chrom_selection=None):
+def load_genome(fasta_f, chrom_selection=None, min_seq_len=0):
     '''
     Load a genome sequence in FASTA format.
 
     Args:
         fasta_f : (str) Path to genome FASTA (can be gzipped)
         chrom_selection : (list or None) IDs of target sequence IDs
+        min_seq_len : (int) Minimum lenght of the sequences
 
     Returns:
         genome_dict : (dict) Dictionary of the selected genomic sequences
@@ -140,7 +141,9 @@ def load_genome(fasta_f, chrom_selection=None):
                 seqs_read += 1
                 if name is not None:
                     if chrom_selection is None or name in chrom_selection:
-                        genome_dict[name] = Chromosome(name, ''.join(seq))
+                        chrom_sequence = ''.join(seq)
+                        if len(chrom_sequence) >= min_seq_len:
+                            genome_dict[name] = Chromosome(name, chrom_sequence)
                 name = line.lstrip('>').split()[0]
                 seq = list()
             elif line[0] in ['#', '.']:
@@ -150,7 +153,9 @@ def load_genome(fasta_f, chrom_selection=None):
                 # if it is sequence
                 seq.append(line.upper())
     if chrom_selection is None or name in chrom_selection:
-        genome_dict[name] = Chromosome(name, ''.join(seq))
+        chrom_sequence = ''.join(seq)
+        if len(chrom_sequence) >= min_seq_len:
+            genome_dict[name] = Chromosome(name, chrom_sequence)
     # Report sequences loaded
     n_chrs = len(genome_dict)
     print(f'    Read {seqs_read:,} sequences from the input FASTA.', flush=True)
@@ -2050,7 +2055,8 @@ def simulate(
         msprime_simulate_args,
         library_opts = LibraryOptions(),
         mutation_opts = MutationModel(),
-        pcr_opts = PCRDups()):
+        pcr_opts = PCRDups(),
+        min_seq_len = 0):
 
     # Check variables and classes
     assert type(msprime_simulate_args) == dict
@@ -2075,15 +2081,20 @@ def simulate(
         print(f'RADinitio version {__version__}', flush=True)
         print(f'radinitio.simulate started on {now()}.\n', flush=True)
         print_dependencies()
-        print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
-        check_brackets_in_chr_ids(chromosomes)
+        if chromosomes is None:
+            print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
+            if min_seq_len > 0:
+                print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
+        else:
+            print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+            check_brackets_in_chr_ids(chromosomes)
         print_msp_params(msprime_simulate_args, sys.stdout)
         print(f'\n{mutation_opts}', flush=True)
         print(f'\n{library_opts}', flush=True)
         print(f'\n{pcr_opts}', flush=True)
 
         # Load the genome.
-        genome_dict = load_genome(genome_fa, chromosomes)
+        genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
         if not len(genome_dict) > 0:
             print('No chromosomes/scaffolds loaded.')
             print(f'\nradinitio.completed completed on {now()}.', flush=True)
@@ -2113,7 +2124,7 @@ def simulate(
         ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
         if not len(ref_loci_dict) > 0:
             print('No RAD loci retained.')
-            print(f'\nradinitio.completed completed on {now()}.', flush=True)
+            print(f'\nradinitio.simulate completed completed on {now()}.', flush=True)
             return
 
         # Filter RAD variants
@@ -2132,7 +2143,7 @@ def simulate(
         # Sequence samples
         print('\nSequencing library...', flush=True)
         sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
-        print(f'\nradinitio.completed completed on {now()}.', flush=True)
+        print(f'\nradinitio.simulate completed completed on {now()}.', flush=True)
     finally:
         sys.stdout = sys_stdout_bak
 
@@ -2146,7 +2157,8 @@ def make_population(
         chromosomes,
         chrom_recomb_rates,
         msprime_simulate_args,
-        mutation_opts = MutationModel()):
+        mutation_opts = MutationModel(),
+        min_seq_len = 0):
 
     # Check variables and classes
     assert type(msprime_simulate_args) == dict
@@ -2156,26 +2168,34 @@ def make_population(
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
     out_dir = out_dir.rstrip('/')
-    msprime_vcf_dir = '{}/msprime_vcfs'.format(out_dir)
-    master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
+    msprime_vcf_dir = f'{out_dir}/msprime_vcfs'
+    master_vcf_dir  = f'{out_dir}/ref_loci_vars'
     for d in [msprime_vcf_dir, master_vcf_dir]:
         os.mkdir(d)
 
     sys_stdout_bak = sys.stdout
     try:
         # Open the log and report parameters.
-        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
-        print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.make_population started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
-        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
+        sys.stdout = open(f'{out_dir}/radinitio.log', "w")
+        print(f'RADinitio version {__version__}', flush=True)
+        print(f'radinitio.make_population started on {now()}.\n', flush=True)
+        print_dependencies()
+        if chromosomes is None:
+            print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
+            if min_seq_len > 0:
+                print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
+        else:
+            print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+            check_brackets_in_chr_ids(chromosomes)
         print_msp_params(msprime_simulate_args, sys.stdout)
         print('\n{}'.format(mutation_opts), flush=True)
 
-        # Load the genome.
-        print('\nLoading the genome...', flush=True)
-        genome_dict = load_genome(genome_fa, chromosomes)
-        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
-        check_invalid_chars_in_genome(genome_dict)
+        # Load and check the genome
+        genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
+        if len(genome_dict) < 1:
+            print('No chromosomes/scaffolds loaded.', flush=True)
+            print(f'\nradinitio.make_population completed on {now()}.', flush=True)
+            return
 
         # Assign the chromosome recombination rates.
         assert type(chrom_recomb_rates) in [dict, float]
@@ -2191,13 +2211,13 @@ def make_population(
         sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir)
         # Write the population map.
         print('\nWriting the popmap.tsv...', flush=True)
-        popmap_file = '{}/popmap.tsv'.format(out_dir)
+        popmap_file = f'{out_dir}/popmap.tsv'
         write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
         # Merge and process variants.
         print('\nMerging msprime VCFs and generating variants...', flush=True)
         merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
 
-        print('\nradinitio.make_population completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print(f'\nradinitio.make_population completed on {now()}.', flush=True)
     finally:
         sys.stdout = sys_stdout_bak
 
@@ -2207,8 +2227,9 @@ def make_population(
 def tally_rad_loci(
         out_dir,
         genome_fa,
-        chromosomes,
-        library_opts = LibraryOptions()):
+        chromosomes = None,
+        library_opts = LibraryOptions(),
+        min_seq_len = 0):
 
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
@@ -2227,17 +2248,22 @@ def tally_rad_loci(
         print(f'RADinitio version {__version__}', flush=True)
         print(f'radinitio.tally_rad_loci started on {now()}.\n', flush=True)
         print_dependencies()
-        print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
-        check_brackets_in_chr_ids(chromosomes)
+        if chromosomes is None:
+            print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
+            if min_seq_len > 0:
+                print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
+        else:
+            print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+            check_brackets_in_chr_ids(chromosomes)
         print(f'\n{library_opts}', flush=True)
 
         # Load and check the genome
-        genome_dict = load_genome(genome_fa, chromosomes)
+        genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
         if len(genome_dict) > 0:
             # Extract reference RAD loci and generate loci dictionary.
             ref_loci_dict = extract_reference_rad_loci(genome_dict, reference_dir, library_opts)
         else:
-            print('No chromosomes/scaffolds loaded.')
+            print('No chromosomes/scaffolds loaded.', flush=True)
 
         print(f'\nradinitio.tally_rad_loci completed on {now()}.', flush=True)
     finally:
@@ -2254,7 +2280,8 @@ def make_library_seq(
         make_pop_sim_dir,
         library_opts = LibraryOptions(),
         mutation_opts = MutationModel(),
-        pcr_opts = PCRDups()):
+        pcr_opts = PCRDups(),
+        min_seq_len = 0):
 
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
@@ -2269,39 +2296,48 @@ def make_library_seq(
     #   Check the `make_population` directory
     assert os.path.exists(make_pop_sim_dir)
     #   Check the genome-wide VCF
-    genome_vcf_dir = '{}/ref_loci_vars'.format(make_pop_sim_dir)
-    assert os.path.exists('{}/ri_master.vcf.gz'.format(genome_vcf_dir))
+    genome_vcf_dir = f'{make_pop_sim_dir}/ref_loci_vars'
+    assert os.path.exists(f'{genome_vcf_dir}/ri_master.vcf.gz')
     #   Check popmap
-    popmap_file = '{}/popmap.tsv'.format(make_pop_sim_dir)
+    popmap_file = f'{make_pop_sim_dir}/popmap.tsv'
     assert os.path.exists(popmap_file)
 
     # Create the output directory.
-    ref_loci_dir = '{}/ref_loci_vars'.format(out_dir)
-    rad_alleles_dir = '{}/rad_alleles'.format(out_dir)
-    rad_reads_dir   = '{}/rad_reads'.format(out_dir)
+    ref_loci_dir = f'{out_dir}/ref_loci_vars'
+    rad_alleles_dir = f'{out_dir}/rad_alleles'
+    rad_reads_dir   = f'{out_dir}/rad_reads'
     for d in [ref_loci_dir, rad_alleles_dir, rad_reads_dir]:
         os.mkdir(d)
 
     sys_stdout_bak = sys.stdout
     try:
         # Open the log and report parameters.
-        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
-        print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.make_library_seq started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
-        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
-        print('\n{}'.format(library_opts), flush=True)
-        print('\n{}'.format(pcr_opts), flush=True)
+        sys.stdout = open(f'{out_dir}/radinitio.log', "w")
+        print(f'RADinitio version {__version__}', flush=True)
+        print(f'radinitio.make_library_seq started on {now()}.\n', flush=True)
+        print_dependencies()
+        if chromosomes is None:
+            print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
+            if min_seq_len > 0:
+                print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
+        else:
+            print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+            check_brackets_in_chr_ids(chromosomes)
+        print(f'\n{library_opts}', flush=True)
+        print(f'\n{pcr_opts}', flush=True)
 
-        # Load the genome.
-        print('\nLoading the genome...', flush=True)
-        genome_dict = load_genome(genome_fa, chromosomes)
-        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
-        check_invalid_chars_in_genome(genome_dict)
+        # Load and check the genome
+        genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
+        if len(genome_dict) < 1:
+            print('No chromosomes/scaffolds loaded.', flush=True)
+            print(f'\nradinitio.make_library_seq completed on {now()}.', flush=True)
 
         # Extract reference RAD loci and generate loci dictionary.
-        print('\nExtracting RAD loci...', flush=True)
         ref_loci_dict = extract_reference_rad_loci(genome_dict, ref_loci_dir, library_opts)
-        print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+        if not len(ref_loci_dict) > 0:
+            print('No RAD loci retained.')
+            print(f'\nradinitio.make_library_seq completed on {now()}.', flush=True)
+            return
 
         # Filter RAD variants
         # 1. Generate loci position set for filtering
@@ -2320,7 +2356,7 @@ def make_library_seq(
         print('\nSequencing library...', flush=True)
         sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
 
-        print('\nradinitio.make_library_seq completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print(f'radinitio.make_library_seq completed on {now()}.\n', flush=True)
     finally:
         sys.stdout = sys_stdout_bak
 

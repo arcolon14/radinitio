@@ -25,7 +25,7 @@ VERSION = ri.__version__
 
 usage = f'''raditio version {VERSION}
 
-radinitio --genome path --chromosomes path --out-dir dir [pipeline-stage] [(demographic model options)] [(library options)]
+radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(demographic model options)] [(library options)]
 
 Pipeline stages (these options are mutually exclusive):
     --simulate-all       Run all the RADinitio stages (simulate a population, make a library, and sequence) (Default)
@@ -34,9 +34,12 @@ Pipeline stages (these options are mutually exclusive):
     --tally-rad-loci     Calculate the number of kept rad loci in the genome.
 
 Input/Output files:
-    -g, --genome:        Path to reference genome (fasta file, may be gzipped). (Required)
-    -l, --chromosomes:   File containing the list of chromosomes (one per line) to simulate. (Required)
-    -o, --out-dir:       Path to an output directory where all files will be written. (Required)
+    -g, --genome:        Path to reference genome (fasta file, may be gzipped).  (Required)
+    -o, --out-dir:       Path to an output directory where all files will be written.  (Required)
+
+Input genome options
+    -l, --chromosomes:   File containing the list of chromosomes (one per line) to simulate.  (default = None)
+    -i, --min-seq-len    Minimum length in bp required to load a sequence from the genome fasta.  (default = 0)
 
 Demographic model (simple island model)
     -p, --n-pops:        Number of populations in the island model.  (default = 2)
@@ -63,13 +66,14 @@ Additional options:
 
 
 Advanced options (can be left default for the majority of cases):
+    --genome-rec-rate    MsprimeOptions: Average per-base per-generation recombination rate for the whole genome.  (default = 3e-8)
     --lib-bar1-len       LibraryOptions: Length of the forward-read barcode in bp.  (default = 5)
     --lib-bar2-len       LibraryOptions: Length of the reverse-read barcode in bp.  (default = 0)
     --lib-5-error        LibraryOptions: Frequency of errors at the 5' end of the reads.  (default = 0.001)
     --lib-3-error        LibraryOptions: Frequency of errors at the 3' end of the reads.  (default = 0.01)
     --lib-min-dist       LibraryOptions: Minimum distance between adjacent loci from different cutsites in bp.  (default = 1000)
     --lib-base-len       LibraryOptions: Base length for reference locus extraction in bp.  (default = 1000)
-    --lib-max-prop-n     LibraryOptions: Maximum proportion of Ns that cab be present in the reference locus sequence.  (default = 0.1)
+    --lib-max-prop-n     LibraryOptions: Maximum proportion of Ns that can be present in the reference locus sequence.  (default = 0.1)
     --mut-indel-prob     MutationModel: Probability of indels.  (default = 0.01)
     --mut-ins-del-ratio  MutationModel: Ratio of insertions to deletions.  (default = 1.0)
     --mut-subs-model     MutationModel: Substitution Model, equal probability (equal), transitions (ts), or transversions (tv).  (default = equal)
@@ -83,12 +87,13 @@ def parse_args():
     s.add_argument(      '--make-library-seq', action='store_true')
     s.add_argument(      '--tally-rad-loci',   action='store_true')
     p.add_argument('-g', '--genome',           required=True)
-    p.add_argument('-l', '--chromosomes',      required=True)
     p.add_argument('-o', '--out-dir',          required=True)
+    p.add_argument('-l', '--chromosomes',      default=None)
+    p.add_argument('-i', '--min-seq-len',      type=int, default=0)
     p.add_argument('-p', '--n-pops',           type=int, default=2)
     p.add_argument('-n', '--pop-eff-size',     type=float, default=5e3)
     p.add_argument('-s', '--n-seq-indv',       type=int, default=10)
-    p.add_argument('-b', '--library-type',     default='sdRAD')
+    p.add_argument('-b', '--library-type',     default='sdRAD', choices=['sdRAD', 'ddRAD'])
     p.add_argument('-e', '--enz',              default='SbfI')
     p.add_argument('-d', '--enz2',             default='MspI')
     p.add_argument('-m', '--insert-mean',      type=int, default=350)
@@ -96,7 +101,7 @@ def parse_args():
     p.add_argument('-c', '--pcr-cycles',       type=int, default=0)
     p.add_argument('-v', '--coverage',         type=int, default=20)
     p.add_argument('-r', '--read-length',      type=int, default=150)
-    p.add_argument('-f', '--read-out-fmt',     type=str, default='fasta')
+    p.add_argument('-f', '--read-out-fmt',     type=str, default='fasta', choices=['fasta', 'fastq', 'FASTA', 'FASTQ'])
     p.add_argument(      '--make-pop-sim-dir', default=None)
     p.add_argument('-V', '--version',          action='version', version=f'radinitio version {VERSION}\n')
     p.add_argument(      '--lib-bar1-len',     type=int, default=5)
@@ -108,7 +113,8 @@ def parse_args():
     p.add_argument(      '--lib-max-prop-n',   type=float, default=0.10)
     p.add_argument(      '--mut-indel-prob',   type=float, default=0.01)
     p.add_argument(      '--mut-ins-del-ratio',type=float, default=1.0)
-    p.add_argument(      '--mut-subs-model',   type=str, default='equal')
+    p.add_argument(      '--mut-subs-model',   type=str, default='equal', choices=['equal', 'ts', 'tv'])
+    p.add_argument(      '--genome-rec-rate',  type=float, default=3e-8)
 
     # Overwrite the help/usage behavior.
     p.format_usage = lambda : usage
@@ -122,6 +128,9 @@ def parse_args():
         sys.exit(f"Error: '{args.genome}' not found")
     if not os.path.exists(args.out_dir):
         sys.exit(f"Error: '{args.out_dir}': output directory does not exist.")
+    if args.chromosomes is not None:
+        if not os.path.exists(args.chromosomes):
+            sys.exit(f"Error: '{args.chromosomes}' not found")
 
     return args
 
@@ -131,10 +140,11 @@ def main():
     # Some general options
     # ====================
     # Parse chromosomes
-    # TODO: Make these optional
-    chromosomes = open(args.chromosomes).read().split()
+    chromosomes = None
+    if args.chromosomes is not None:
+        chromosomes = open(args.chromosomes).read().split()
     # TODO: Add to the chrom.list file if available?
-    recomb_rate = 3e-8
+    recomb_rate = args.genome_rec_rate
 
     # ===================
     # RADinito options
@@ -175,7 +185,8 @@ def main():
             chromosomes = chromosomes,
             chrom_recomb_rates = recomb_rate,
             msprime_simulate_args = msprime_simulate_args,
-            mutation_opts = muts_opts)
+            mutation_opts = muts_opts,
+            min_seq_len = args.min_seq_len)
 
     #
     # =========================
@@ -186,7 +197,8 @@ def main():
             out_dir = args.out_dir,
             genome_fa = args.genome,
             chromosomes = chromosomes,
-            library_opts = library_opts)
+            library_opts = library_opts,
+            min_seq_len = args.min_seq_len)
 
     #
     # =========================================
@@ -208,7 +220,8 @@ def main():
             make_pop_sim_dir = args.make_pop_sim_dir, 
             library_opts = library_opts,
             mutation_opts = muts_opts,
-            pcr_opts = pcr_opts)
+            pcr_opts = pcr_opts,
+            min_seq_len = args.min_seq_len)
 
     #
     # =================================================
@@ -229,7 +242,8 @@ def main():
             msprime_simulate_args = msprime_simulate_args,
             library_opts = library_opts,
             mutation_opts = muts_opts,
-            pcr_opts = pcr_opts)
+            pcr_opts = pcr_opts,
+            min_seq_len = args.min_seq_len)
 
 if __name__ == '__main__':
     main()
