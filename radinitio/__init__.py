@@ -244,16 +244,16 @@ def print_msp_params(msprime_simulate_args, log_file):
     # Print msprime options
     pop_conf = msprime_simulate_args['population_configurations']
     print('''\nmsprime demographic model options:
-    Mutation rate : {}
-    Number of populations : {}'''.format(msprime_simulate_args['mutation_rate'], len(pop_conf)), file=log_file, flush=True)
+    Mutation rate:          {}
+    Number of populations:  {}'''.format(msprime_simulate_args['mutation_rate'], len(pop_conf)), file=log_file, flush=True)
     for i in range(len(pop_conf)):
-        print('    Pop {} Ne : {}'.format(i+1, pop_conf[i].initial_size), file=log_file, flush=True)
-        print('    Pop {} sample size : {}'.format(i+1, pop_conf[i].sample_size//2), file=log_file, flush=True)
+        print('    Pop {} Ne:               {}'.format(i+1, pop_conf[i].initial_size), file=log_file, flush=True)
+        print('    Pop {} sample size:      {}'.format(i+1, pop_conf[i].sample_size//2), file=log_file, flush=True)
     if len(pop_conf) > 1:
-        print('    Migration matrix :',  file=log_file, flush=True)
+        print('    Migration matrix:',  file=log_file, flush=True)
         mig_mat = msprime_simulate_args['migration_matrix']
         for row in mig_mat:
-            print('        ', row,  file=log_file, flush=True)
+            print('            ', row,  file=log_file, flush=True)
 
 # Function to do msprime simulations for one chromosome
 def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
@@ -422,23 +422,37 @@ class LibraryOptions:
     def __str__(self):
         if self.type == 'sdrad':
             return f'''RAD Library Options:
-    library type : sdRAD
-    restriction enzyme : {self.renz_1.name} ({self.renz_1.cut_pattern})
-    insert size mean : {self.ins_mu} bp
-    insert size std dev : {self.ins_sig} bp
-    read length : {self.rlen} bp
-    sequencing coverage : {self.cov} x'''
+    library type:          sdRAD
+    restriction enzyme:    {self.renz_1.name} ({self.renz_1.cut_pattern})
+    insert size mean:      {self.ins_mu} bp
+    insert size std dev:   {self.ins_sig} bp
+    read length:           {self.rlen} bp
+    sequencing coverage:   {self.cov} x
+    read1 barcode length:  {self.bar_len} bp
+    read2 barcode length:  {self.bar2_len} bp
+    5' sequencing error:   {self.ierr:.4f}
+    3' sequencing error:   {self.ferr:.4f}
+    base locus length:     {self.base_len} bp
+    min locus distance:    {self.min_dist} bp
+    max proportion Ns:     {self.max_n_prop}'''
 
         elif self.type == 'ddrad':
             return f'''RAD Library Options:
-    library type : ddRAD
-    restriction enzyme 1 : {self.renz_1.name} ({self.renz_1.cut_pattern})
-    restriction enzyme 2 : {self.renz_2.name} ({self.renz_2.cut_pattern})
-    insert size mean : {self.ins_mu} bp
-    insert size min : {self.ins_min} bp
-    insert size max : {self.ins_max} bp
-    read length : {self.rlen} bp
-    sequencing coverage : {self.cov} x'''
+    library type: ddRAD
+    restriction enzyme 1:  {self.renz_1.name} ({self.renz_1.cut_pattern})
+    restriction enzyme 2:  {self.renz_2.name} ({self.renz_2.cut_pattern})
+    insert size mean:      {self.ins_mu} bp
+    insert size min:       {self.ins_min} bp
+    insert size max:       {self.ins_max} bp
+    read length:           {self.rlen} bp
+    sequencing coverage:   {self.cov} x
+    read1 barcode length:  {self.bar_len} bp
+    read2 barcode length:  {self.bar2_len} bp
+    5' sequencing error:   {self.ierr:.4f}
+    3' sequencing error:   {self.ferr:.4f}
+    base locus length:     {self.base_len} bp
+    min locus distance:    {self.min_dist} bp
+    max proportion Ns:     {self.max_n_prop}'''
 
 #
 # Base RADtag Class
@@ -885,6 +899,7 @@ class MutationModel:
         del_p = self.indel_p / (1 + self.ins_del_ratio)    # prob of a deletion
         ins_p = self.indel_p - del_p                       # prob of an insertion
         self.sub_mat = substitution_matrices[substitution_matrix]
+        self.subs = substitution_matrix
         m = self.sub_mat
         a, c, g, t = m[0], m[1], m[2], m[3]                # per nucleotide probs
         self.mutation_matrix = [
@@ -974,8 +989,9 @@ class MutationModel:
     # Function to print output to log
     def __str__(self):
         return f'''Mutation options:
-    indel probability : {self.indel_p:.2f}
-    insertion/deletion ratio : {self.ins_del_ratio:.2f}'''
+    substution model:          {self.subs}
+    indel probability:         {self.indel_p:.2f}
+    insertion/deletion ratio:  {self.ins_del_ratio:.2f}'''
 
 #
 # Function to merge msprime VCFs into master VCF
@@ -1909,23 +1925,16 @@ class PCRDups:
     # Print class properties
     def __str__(self):
         if self.pcr_cyc == 0:
-            return '''PCR model options:
-    PCR cyles : {}
-    PCR duplicates : {:.2%}'''.format(
-            self.pcr_cyc,
-            self.perc_duplicates)
+            return f'''PCR model options:
+    PCR cyles:       {self.pcr_cyc}
+    PCR duplicates:  {self.perc_duplicates:.2%}'''
         else:
-            return '''PCR model options:
-    PCR cyles : {}
-    PCR model mu : {}
-    PCR model sigma : {}
-    Template to reads ratio : {:0.3f}
-    PCR duplicates : {:.2%}'''.format(
-            self.pcr_cyc,
-            self.pcr_mu,
-            self.pcr_sig,
-            (1/self.ratio),
-            self.perc_duplicates)
+            return f'''PCR model options:
+    PCR cyles:                {self.pcr_cyc}
+    PCR model mu:             {self.pcr_mu}
+    PCR model sigma:          {self.pcr_sig}
+    Template to reads ratio:  {(1/self.ratio):0.3f}
+    PCR duplicates:           {self.perc_duplicates:.2%}'''
 
 #
 # Extract reads from a sample
