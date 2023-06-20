@@ -28,34 +28,36 @@ usage = f'''raditio version {VERSION}
 radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(demographic model options)] [(library options)]
 
 Pipeline stages (these options are mutually exclusive):
-    --simulate-all       Run all the RADinitio stages (simulate a population, make a library, and sequence) (Default)
-    --make-population    Simulate and process variants. Produces genome-wide VCF.
-    --make-library-seq   Simulate and sequence a RAD library. Requires exising variants.
-    --tally-rad-loci     Calculate the number of kept rad loci in the genome.
+    --simulate-all        Run all the RADinitio stages (simulate a population, make a library, and sequence) (Default)
+    --make-population     Simulate and process variants. Produces genome-wide VCF.
+    --make-library-seq    Simulate and sequence a RAD library. Requires exising variants.
+    --tally-rad-loci      Calculate the number of kept rad loci in the genome.
 
 Input/Output files:
-    -g, --genome:        Path to reference genome (fasta file, may be gzipped).  (Required)
-    -o, --out-dir:       Path to an output directory where all files will be written.  (Required)
+    -g, --genome:         Path to reference genome (fasta file, may be gzipped).  (Required)
+    -o, --out-dir:        Path to an output directory where all files will be written.  (Required)
 
 Input genome options
-    -l, --chromosomes:   File containing the list of chromosomes (one per line) to simulate.  (default = None)
-    -i, --min-seq-len:   Minimum length in bp required to load a sequence from the genome fasta.  (default = 0)
+    -l, --chromosomes:    File containing the list of chromosomes (one per line) to simulate.  (default = None)
+    -i, --min-seq-len:    Minimum length in bp required to load a sequence from the genome fasta.  (default = 0)
 
 Demographic model (simple island model)
-    -p, --n-pops:        Number of populations in the island model.  (default = 2)
-    -n, --pop-eff-size:  Effective population size of simulated demes.  (default = 5000)
-    -s, --n-seq-indv:    Number of individuals sampled from each population.  (default = 10)
+    -p, --n-pops:         Number of populations in the island model.  (default = 2)
+    -n, --pop-eff-size:   Effective population size of simulated demes.  (default = 5000)
+    -s, --n-seq-indv:     Number of individuals sampled from each population.  (default = 10)
 
 Library preparation/sequencing:
-    -b, --library-type:  Library type (sdRAD or ddRAD).  (default = 'sdRAD')
-    -e, --enz:           Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.).  (default = 'SbfI')
-    -d, --enz2:          Second restriction enzyme for double digest (MspI, MseI, AluI, etc.).  (default = 'MspI')
-    -m, --insert-mean:   Insert size mean in bp.  (default = 350)
-    -t, --insert-stdev:  Insert size standard deviation in bp.  (default = 37)
-    -c, --pcr-cycles:    Number of PCR cycles.  (default = 0)
-    -v, --coverage:      Sequencing depth of coverage.  (default = 20)
-    -r, --read-length:   Sequence read length in bp.  (default = 150)
-    -f, --read-out-fmt:  Format for the output reads, FASTA or FASTQ.  (default = 'fasta')
+    -b, --library-type:   Library type (sdRAD or ddRAD).  (default = 'sdRAD')
+    -e, --enz:            Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.).  (default = 'SbfI')
+    -d, --enz2:           Second restriction enzyme for double digest (MspI, MseI, AluI, etc.).  (default = 'MspI')
+    -m, --insert-mean:    Insert size mean in bp.  (default = 350)
+    -t, --insert-stdev:   Insert size standard deviation in bp.  (default = 37)
+    -j, --min-insert:     Minimum insert length in bp; overrides insert mean and stdev.  (default = None)
+    -x, --max-insert:     Maximum insert length in bp; overrides insert mean and stdev.  (default = None)
+    -c, --pcr-cycles:     Number of PCR cycles.  (default = 0)
+    -v, --coverage:       Sequencing depth of coverage.  (default = 20)
+    -r, --read-length:    Sequence read length in bp.  (default = 150)
+    -f, --read-out-fmt:   Format for the output reads, FASTA or FASTQ.  (default = 'fasta')
 
 make-library-seq()-specific options:
     --make-pop-sim-dir:  Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir.
@@ -96,7 +98,7 @@ def parse_args():
     p.add_argument('-p', '--n-pops',           type=int, default=2)
     p.add_argument('-n', '--pop-eff-size',     type=float, default=5e3)
     p.add_argument('-s', '--n-seq-indv',       type=int, default=10)
-    p.add_argument('-b', '--library-type',     default='sdRAD', choices=['sdRAD', 'ddRAD'])
+    p.add_argument('-b', '--library-type',     default='sdRAD', choices=['sdRAD', 'ddRAD', 'sdrad', 'ddrad'])
     p.add_argument('-e', '--enz',              default='SbfI')
     p.add_argument('-d', '--enz2',             default='MspI')
     p.add_argument('-m', '--insert-mean',      type=int, default=350)
@@ -107,6 +109,8 @@ def parse_args():
     p.add_argument('-f', '--read-out-fmt',     type=str, default='fasta', choices=['fasta', 'fastq', 'FASTA', 'FASTQ'])
     p.add_argument(      '--make-pop-sim-dir', default=None)
     p.add_argument('-V', '--version',          action='version', version=f'radinitio version {VERSION}\n')
+    p.add_argument('-j', '--min-insert',       default=None)
+    p.add_argument('-x', '--max-insert',       default=None)
     p.add_argument(      '--lib-bar1-len',     type=int, default=5)
     p.add_argument(      '--lib-bar2-len',     type=int, default=0)
     p.add_argument(      '--lib-5-error',      type=float, default=0.001)
@@ -137,6 +141,10 @@ def parse_args():
     if args.chromosomes is not None:
         if not os.path.exists(args.chromosomes):
             sys.exit(f"Error: '{args.chromosomes}' not found")
+    if args.min_insert is not None:
+        args.min_insert = int(args.min_insert)
+    if args.max_insert is not None:
+        args.max_insert = int(args.max_insert)
 
     return args
 
@@ -166,6 +174,8 @@ def main():
         renz_2 = args.enz2,
         insert_mu = args.insert_mean,
         insert_sigma = args.insert_stdev,
+        insert_min = args.min_insert,
+        insert_max = args.max_insert,
         coverage = args.coverage,
         read_len = args.read_length,
         barcode_len=args.lib_bar1_len,
