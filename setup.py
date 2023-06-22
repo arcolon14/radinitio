@@ -5,8 +5,8 @@ with open("README.md", "r") as fh:
 
 setuptools.setup(
     name="radinitio",
-    version="1.1.1",
-    author="Angel G. Rivera-Colon <angelgr2@illinois.edu>, Nicolas Rochette <rochette@illinois.edu>, Julian Catchen <jcatchen@illinois.edu>",
+    version="1.2.0",
+    author="Angel G. Rivera-Colon <arcolon14@gmail.com>, Nicolas Rochette <rochette@illinois.edu>, Julian Catchen <jcatchen@illinois.edu>",
     author_email="angelgr2@illinois.edu",
     description="A package for the simulation of RADseq data.",
     long_description=long_description,
@@ -14,7 +14,7 @@ setuptools.setup(
     url="http://catchenlab.life.illinois.edu/radinitio",
     packages=setuptools.find_packages(),
     scripts=['scripts/radinitio'],
-    python_requires='>3.5',
+    python_requires='>3.7',
     include_package_data=True,
     classifiers=[
         "Programming Language :: Python :: 3",
@@ -28,6 +28,7 @@ setuptools.setup(
     install_requires=[
         'scipy',
         'numpy',
+        'decoratio',
         'msprime',
     ],
 )
