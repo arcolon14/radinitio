@@ -1,10 +1,14 @@
-import random, re, gzip, time, sys, argparse, os, multiprocessing, math, pkg_resources, datetime
+import random, re, gzip, sys, argparse, os, multiprocessing, math, pkg_resources, datetime
 import numpy as np
+import scipy as sc
 from scipy.stats import poisson, binom
 import msprime
+import decoratio
 
 #
-# Copyright 2019, Julian Catchen <jcatchen@illinois.edu>
+# Copyright 2023:
+#     Julian Catchen <jcatchen@illinois.edu>
+#     Angel G. Rivera-Colon <angelgr2@illinois.edu>
 #
 # This file is part of RADinitio.
 #
@@ -27,9 +31,19 @@ try:
 except Exception:
     __version__ = 'unknown'
 
-starttime = time.time()
-def elapsed():
-    return '{:.2f}'.format(time.time()-starttime)
+def now():
+    '''
+    Print current date and time
+    '''
+    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+def print_dependencies():
+    text = f'''Dependency versions:
+    msprime:    {msprime.__version__}
+    decoratio:  {decoratio.__version__}
+    numpy:      {np.__version__}
+    scipy:      {sc.__version__}\n'''
+    print(text, flush=True)
 
 #
 # function to reverse complete sequence. It finds complement and inverts the order
@@ -51,11 +65,35 @@ def rev_comp(sequence):
 #
 # function to load chromosome list into a set
 # structure:      set('chrom1', 'chrom2', ... )
-def chrom_set(chrom_listats_path):
+def chrom_set(chrom_list_path):
     chrom_s = set()
-    for line in open(chrom_listats_path, 'r'):
-        chrom_s.add(line.strip('\n'))
+    found_bracket = False
+    for line in open(chrom_list_path, 'r'):
+        line = line.strip('\n')
+        if line.startswith('>'):
+            found_bracket = True
+        chrom_s.add(line)
     return chrom_s
+
+# Print a warning if the brackets from the
+# fasta headers (>) are present in the IDs
+def check_brackets_in_chr_ids(chromosomes):
+    '''
+    Check for the fasta header bracket (>) in a list
+    of chromosome IDs
+    Args:
+        chromosomes : (list) list of chromosome IDs
+    Returns:
+        None'''
+    found_bracket = False
+    for chromosome in chromosomes:
+        if chromosome.startswith('>'):
+            found_bracket = True
+    if found_bracket:
+        print('    Warning: \'>\' found in the chromosome list.', flush=True)
+        # TODO: @Gio: Color the warning characters?
+        sys.stderr.write('Warning: \'>\' found in the chromosome list. Program will run assuming these are part of the sequence IDs.\n')
+
 
 #
 # Create a chromosome class
@@ -66,33 +104,48 @@ class Chromosome:
         self.len = len(self.seq)
         self.rec = None
     def __str__(self):
-        return '{} : {:,} bp : {}'.format(self.id, self.len, self.rec)
+        return f'{self.id} : {self.len:,} bp : {self.rec}'
 
 #
 # function to generate genome dictionary
 # structure of this dictionary:     { chromosome_id : chrom_object }
 # TODO: how to handle other recombination rates; perhaps a tsv with chrom_id<tab>rec_rate that is matched with chrom id
 #   @Nicolas 2019-05-06: See my comment at the Chrom class; it's too early to assign recombination rates.
-def load_genome(fasta_f, chrom_selection=None):
-    nucleotides = ['A', 'C', 'G', 'T', 'N']
+def load_genome(fasta_f, chrom_selection=None, min_seq_len=0):
+    '''
+    Load a genome sequence in FASTA format.
+
+    Args:
+        fasta_f : (str) Path to genome FASTA (can be gzipped)
+        chrom_selection : (list or None) IDs of target sequence IDs
+        min_seq_len : (int) Minimum lenght of the sequences
+
+    Returns:
+        genome_dict : (dict) Dictionary of the selected genomic sequences
+    '''
+    print('\nLoading the genome...', flush=True)
     if chrom_selection is not None:
         chrom_selection = set(chrom_selection)
     genome_dict = dict()
+    seqs_read = 0
     with gzip.open(fasta_f, 'rt') if fasta_f.endswith('.gz') else open(fasta_f) as f:
         name = None
-        seq = []
+        seq = list()
         for line in f:
             line = line.strip('\n')
             # Ignore empty lines
             if len(line) == 0:
                 continue
             # Check if its ID or sequence
-            if line[0] == '>':
+            if line.startswith('>'):
+                seqs_read += 1
                 if name is not None:
                     if chrom_selection is None or name in chrom_selection:
-                        genome_dict[name] = Chromosome(name, ''.join(seq))
-                name = line[1:].split()[0]
-                seq = []
+                        chrom_sequence = ''.join(seq)
+                        if len(chrom_sequence) >= min_seq_len:
+                            genome_dict[name] = Chromosome(name, chrom_sequence)
+                name = line.lstrip('>').split()[0]
+                seq = list()
             elif line[0] in ['#', '.']:
                 # Ignore comment lines
                 continue
@@ -100,7 +153,15 @@ def load_genome(fasta_f, chrom_selection=None):
                 # if it is sequence
                 seq.append(line.upper())
     if chrom_selection is None or name in chrom_selection:
-        genome_dict[name] = Chromosome(name, ''.join(seq))
+        chrom_sequence = ''.join(seq)
+        if len(chrom_sequence) >= min_seq_len:
+            genome_dict[name] = Chromosome(name, chrom_sequence)
+    # Report sequences loaded
+    n_chrs = len(genome_dict)
+    print(f'    Read {seqs_read:,} sequences from the input FASTA.', flush=True)
+    print(f'    Loaded {n_chrs:,} chromsome/scaffold sequences.', flush=True)
+    # Check for invalid characters in the genome
+    check_invalid_chars_in_genome(genome_dict)
     # Return genome dictionary
     return genome_dict
 
@@ -111,7 +172,7 @@ def check_invalid_chars_in_genome(genome_dict):
     # list to house all possible ascii chars
     ascii_char_list = np.zeros(128, dtype=int)
     # loop over chrom dict
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         assert isinstance(chromosome, Chromosome)
         for bp in chromosome.seq:
@@ -182,17 +243,17 @@ def simple_msp_island_model(n_seq_indv, pop_eff_size, n_pops, mutation_rate=7e-8
 def print_msp_params(msprime_simulate_args, log_file):
     # Print msprime options
     pop_conf = msprime_simulate_args['population_configurations']
-    print('''\nmsprime demographic model options:
-    Mutation rate : {}
-    Number of populations : {}'''.format(msprime_simulate_args['mutation_rate'], len(pop_conf)), file=log_file, flush=True)
+    print(f'''\nmsprime demographic model options:
+    Mutation rate:          {msprime_simulate_args['mutation_rate']:.6g}
+    Number of populations:  {len(pop_conf)}''', file=log_file, flush=True)
     for i in range(len(pop_conf)):
-        print('    Pop {} Ne : {}'.format(i+1, pop_conf[i].initial_size), file=log_file, flush=True)
-        print('    Pop {} sample size : {}'.format(i+1, pop_conf[i].sample_size//2), file=log_file, flush=True)
+        print(f'    Pop {i+1} Ne:               {pop_conf[i].initial_size}', file=log_file, flush=True)
+        print(f'    Pop {i+1} sample size:      {pop_conf[i].sample_size//2}', file=log_file, flush=True)
     if len(pop_conf) > 1:
-        print('    Migration matrix :',  file=log_file, flush=True)
+        print('    Migration matrix:',  file=log_file, flush=True)
         mig_mat = msprime_simulate_args['migration_matrix']
         for row in mig_mat:
-            print('        ', row,  file=log_file, flush=True)
+            print('            ', row,  file=log_file, flush=True)
 
 # Function to do msprime simulations for one chromosome
 def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
@@ -207,7 +268,7 @@ def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
 
 def sim_all_chromosomes(msprime_simulate_args, genome_dict, out_dir):
     assert os.path.isdir(out_dir)
-    for chrom_name in sorted(genome_dict.keys()):
+    for chrom_name in sorted(genome_dict):
         print('    {}...'.format(chrom_name), flush=True)
         chromosome = genome_dict[chrom_name]
         vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
@@ -258,7 +319,7 @@ known_enzymes = { e[0].lower() : e for e in [
     ('NotI',    'GC/GGCCGC'),
     ('SbfI',    'CC/TGCAGG')
     ]}
-known_enz_names = [ known_enzymes[e][0] for e in sorted(known_enzymes.keys()) ]
+known_enz_names = [ known_enzymes[e][0] for e in sorted(known_enzymes) ]
 known_enz_set = set([ e.lower() for e in known_enz_names ])
 
 #
@@ -290,26 +351,33 @@ class LibraryOptions:
                  insert_max=None,
                  coverage=20,
                  read_len=150,
-                 barcode_len=6,
+                 barcode_len=5,
                  barcode2_len=0,
                  ierr=0.001,
                  ferr=0.01,
-                 min_distance=500,
-                 base_locus_length=1000):
+                 min_distance=1000,
+                 base_locus_length=1000,
+                 max_n_prop=0.10,
+                 output_format='fasta'):
         # Check inputs
-        assert (library_type.lower() in ['sdrad', 'ddrad']), "Library types are: sdRAD and ddRAD."
-        assert (insert_mu < base_locus_length), "Insert size mean larger than base locus length."
-        assert (insert_mu > read_len), "Insert size mean smaller than read length."
+        assert (library_type.lower() in ['sdrad', 'ddrad']), "Library types must be: sdRAD and ddRAD."
+        assert (insert_mu < base_locus_length), f"Insert size mean ({insert_mu}) must be smaller than base locus length ({base_locus_length:,})."
+        assert (insert_mu > read_len), f"Insert size mean ({insert_mu}) must be greater than read length ({read_len})."
         if insert_max is not None:
-            assert (insert_max < base_locus_length), "Insert size max larger than base locus length."
+            assert (insert_max < base_locus_length), f"Insert size max ({insert_max}) must be smaller than base locus length ({base_locus_length:,})."
+            assert insert_min is not None, "Error: must specify both min-insert and max-insert options."
+        if insert_min is not None:
+            assert insert_max is not None, "Error: must specify both min-insert and max-insert options."
+        assert 0 <= max_n_prop < 1.0, f"Max proportion of Ns in reference sequence must be >= 0 and < 1."
+        assert min_distance >= base_locus_length, f"Min inter-locus ({min_distance}) distance must be >= than base locus length ({base_locus_length:,})."
         # General library options
         self.type = library_type.lower()                    # library type (ddRAD, sdRAD (aka baird))
         self.renz_1 = RestrictionEnzyme(renz_1)             # name of first restriction enzyme
         self.min_dist = min_distance                        # mininum inter-locus distance
         self.cov = coverage                                 # per-locus sequencing coverage
         self.rlen = read_len                                # read length in bp
-        self.bar_len = barcode_len                          # length of the sample barcode in forward read
         self.base_len = base_locus_length                   # base length of a locus
+        self.max_n_prop = max_n_prop                        # Maximum proportion of Ns in the refernece locus sequence
         # sdRAD options
         self.ins_mu = insert_mu                             # insert size mean
         self.ins_sig = insert_sigma                         # insert size standard deviation
@@ -323,7 +391,7 @@ class LibraryOptions:
         else:
             # Provide absolute min value.
             self.ins_min = insert_min
-        assert (self.ins_min > read_len), "Minimum insert size smaller than read length."
+        assert (self.ins_min > self.rlen), f"Minimum insert size ({self.ins_min}) must be greater than read length ({self.rlen})."
         self.ins_max = None                                 # insert size max for ddRAD
         if insert_max is None:
             # Calculate based on the size distributon, max = mean + (2x st.dev)
@@ -331,11 +399,21 @@ class LibraryOptions:
         else:
             # Provide absolute max value
             self.ins_max = insert_max
-        if self.ins_max > base_locus_length:
-            self.ins_max = base_locus_length
+        assert self.ins_max < self.base_len, f"Maximum insert size ({self.ins_max}) must be smaller than base locus length ({self.base_len})."
+        assert self.ins_min < self.ins_max
+        # Override insert mean and stdev
+        if insert_min is not None and insert_max is not None:
+            self.ins_mu  = int((self.ins_min+self.ins_max)/2)
+            self.ins_sig = int((self.ins_max-self.ins_mu)/2)
+        # Barcodes
+        assert barcode_len < self.rlen, f"Barcode 1 length ({barcode_len}) must be smaller than read length ({self.rlen})"
+        assert barcode2_len < self.rlen, f"Barcode 2 length ({barcode_len}) must be smaller than read length ({self.rlen})"
+        self.bar_len = barcode_len                          # length of the sample barcode in forward read
         self.bar2_len = barcode2_len                        # length of the sample barcode in reverse read
-        # TODO: add proper assert statements for the classes
         # Sequencing error parameters
+        assert 0.0 <= ierr < 1.0, f"Probability of error at the 5' end ({ierr}) must be between 0 and 1"
+        assert 0.0 <= ferr < 1.0, f"Probability of error at the 3' end ({ferr}) must be between 0 and 1"
+        assert ferr >= ierr, f"3'-end error ({ferr}) but be higher than 5'-end error."
         self.ierr = ierr                                    # 5' error
         self.ferr = ferr                                    # 3' error
         big_int = 1e6
@@ -343,48 +421,53 @@ class LibraryOptions:
             np.array([
                 int( (self.ierr + (self.ferr - self.ierr) / (self.rlen - 1) * i) * big_int) for i in range(self.rlen)
                 ], dtype=np.int64) )
+        # Format for the output reads
+        output_format = output_format.lower()
+        assert output_format in ['fasta', 'fastq']
+        self.out_fmt = output_format
     def __str__(self):
         if self.type == 'sdrad':
-            return '''RAD Library Options:
-    library type : sdRAD
-    restriction enzyme : {} ({})
-    insert size mean : {} bp
-    insert size std dev : {} bp
-    read length : {} bp
-    sequencing coverage : {} X'''.format(
-            self.renz_1.name,
-            self.renz_1.cut_pattern,
-            self.ins_mu,
-            self.ins_sig,
-            self.rlen,
-            self.cov)
+            return f'''RAD Library Options:
+    library type:          sdRAD
+    restriction enzyme:    {self.renz_1.name} ({self.renz_1.cut_pattern})
+    insert size mean:      {self.ins_mu} bp
+    insert size std dev:   {self.ins_sig} bp
+    read length:           {self.rlen} bp
+    sequencing coverage:   {self.cov} x
+    read1 barcode length:  {self.bar_len} bp
+    read2 barcode length:  {self.bar2_len} bp
+    5' sequencing error:   {self.ierr:.6g}
+    3' sequencing error:   {self.ferr:.6g}
+    base locus length:     {self.base_len:,} bp
+    min locus distance:    {self.min_dist:,} bp
+    max proportion Ns:     {self.max_n_prop:.6g}'''
+
         elif self.type == 'ddrad':
-            return '''RAD Library Options:
-    library type : ddRAD
-    restriction enzyme 1 : {} ({})
-    restriction enzyme 2 : {} ({})
-    insert size mean : {} bp
-    insert size min : {} bp
-    insert size max : {} bp
-    read length : {} bp
-    sequencing coverage : {} X'''.format(
-            self.renz_1.name,
-            self.renz_1.cut_pattern,
-            self.renz_2.name,
-            self.renz_2.cut_pattern,
-            self.ins_mu,
-            self.ins_min,
-            self.ins_max,
-            self.rlen,
-            self.cov)
+            return f'''RAD Library Options:
+    library type: ddRAD
+    restriction enzyme 1:  {self.renz_1.name} ({self.renz_1.cut_pattern})
+    restriction enzyme 2:  {self.renz_2.name} ({self.renz_2.cut_pattern})
+    insert size mean:      {self.ins_mu} bp
+    insert size min:       {self.ins_min} bp
+    insert size max:       {self.ins_max} bp
+    read length:           {self.rlen} bp
+    sequencing coverage:   {self.cov} x
+    read1 barcode length:  {self.bar_len} bp
+    read2 barcode length:  {self.bar2_len} bp
+    5' sequencing error:   {self.ierr:.6g}
+    3' sequencing error:   {self.ferr:.6g}
+    base locus length:     {self.base_len:,} bp
+    min locus distance:    {self.min_dist:,} bp
+    max proportion Ns:     {self.max_n_prop:.6g}'''
 
 #
 # Base RADtag Class
 # Class is just for quick tally of loci number
 class RADTag:
-    def __init__(self, chrom_id, cut_position, start_bp, end_bp, direction, lib_type):
+    def __init__(self, chrom_id, cut_position, start_bp, end_bp, direction, lib_type, no_cuts=False):
         assert direction in ['positive', 'negative']
         assert lib_type in ['sdrad', 'ddrad']
+        assert type(no_cuts) is bool
         self.id = id
         self.chrom = chrom_id
         self.cut = cut_position
@@ -392,31 +475,54 @@ class RADTag:
         self.end = end_bp
         self.dir = direction
         self.type = lib_type
+        self.nocuts = no_cuts
     def __str__(self):
-        return '{}\t{}\t{}'.format(self.chrom, self.cut, self.dir)
+        return f'{self.chrom}\t{self.cut}\t{self.dir}\t{self.sta}\t{self.end}'
 
 #
 # Function to do second digest of the base locus
-def double_digest(sequence, enzyme, min_size, max_size):
+def double_digest(sequence, enzyme, library_opts=LibraryOptions()):
+    '''
+    Find the second restriction digest site for a sequence that has the main (5\') cutter.
+
+    Args:
+        sequence : (str) Sequence of the locus
+        enzyme : (RestrictionEnzyme) common cutter enzyme
+        library_opts : (LibraryOptions) configuration and options for the library
+
+    Returns:
+        kept_cutsites : (list) list of the indexes of the second cutsites in the sequence. Length 0 when none are found in range, (None) when none are found AT ALL.
+'''
     # Check inputs
     assert isinstance(enzyme, RestrictionEnzyme)
-    assert max_size > min_size
+    assert isinstance(library_opts, LibraryOptions)
     # Find all cutsites in base sequence
     raw_cuts = [ match.start() for match in re.finditer(enzyme.cutsite, sequence) ]
-    # filter cutsites
-    kept_cutsites = []
-    for cut in raw_cuts:
-        if cut >= min_size and cut <= max_size:
-            kept_cutsites.append(cut)
-    # Return None if no cutsites are kept
-    if len(kept_cutsites) == 0:
+    # Return None when no cutsites are found AT ALL
+    if len(raw_cuts) == 0:
         return None
-    else:
-        return kept_cutsites
+    # Filter cutsites
+    kept_cutsites = list()
+    for cut in raw_cuts:
+        if library_opts.ins_min <= cut <= library_opts.ins_max:
+            kept_cutsites.append(cut)
+    # Return the list of kept cutsites (empty when none in range)
+    return kept_cutsites
 
-#
 # Function to find a base RADtag based on a sequence and a cut
 def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=LibraryOptions()):
+    '''
+    Find a base RAD-tag based on a sequence and enzyme cutsites
+
+    Args:
+        chrom_sequence : (str) reference sequence of a chromosome/scaffold
+        chrom_id : (str) ID of the reference sequence
+        cut_position : (int) position (index) of the main cutter in the sequence
+        direction : (str) DNA strand orientation [positive, negative]
+        library_opts : (LibraryOptions)
+
+    Returns:
+        rad_rag : RADTag object or None'''
     # Check class and types
     assert isinstance(library_opts, LibraryOptions)
     assert cut_position in range(0, len(chrom_sequence))
@@ -431,7 +537,7 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
         cutsite_first = cut_position
         cutsite_last  = cutsite_first + len(enz.cutsite) - 1
         # process depending on direction
-        if direction is 'positive':
+        if direction == 'positive':
             # Define boundaries for positive tag
             start_bp = cutsite_first + (len(enz.cutsite) - len(enz.remainder))
             end_bp = start_bp + library_opts.base_len - 1
@@ -450,16 +556,19 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
         # ddRAD parameters
         enz_2 = library_opts.renz_2
         # process depending on direction
-        if direction is 'positive':
+        if direction == 'positive':
             # Define boundaries for positive tag
             start_bp = cutsite_first + (len(enz.cutsite) - len(enz.remainder)) # for first
             end_bp = start_bp + library_opts.base_len - 1 # for last
             # get base sequence
             seq = chrom_sequence[start_bp:end_bp+1]
             # double digest
-            dd_cuts = double_digest(seq, enz_2, library_opts.ins_min, library_opts.ins_max)
+            dd_cuts = double_digest(seq, enz_2, library_opts)
             if dd_cuts is None:
                 rag_tag = None
+            elif len(dd_cuts) == 0:
+                end_bp = start_bp + library_opts.ins_max-1
+                rad_tag = RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type, no_cuts=True)
             else:
                 # create new tag
                 end_bp = start_bp + max(dd_cuts) + len(enz_2.cutsite) - 1
@@ -472,9 +581,12 @@ def def_rad_tag(chrom_sequence, chrom_id, cut_position, direction, library_opts=
             # get base sequence
             seq = rev_comp(chrom_sequence[start_bp:end_bp+1])
             # double digest
-            dd_cuts = double_digest(seq, enz_2, library_opts.ins_min, library_opts.ins_max)
+            dd_cuts = double_digest(seq, enz_2, library_opts)
             if dd_cuts is None:
                 rag_tag = None
+            elif len(dd_cuts) == 0:
+                start_bp = start_bp - library_opts.ins_max-1
+                rad_tag = RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type, no_cuts=True)
             else:
                 # create new tag
                 start_bp = end_bp - max(dd_cuts) - len(enz_2.cutsite) + 1
@@ -504,25 +616,42 @@ class ReferenceRADLocus:
 #
 # Function to find RAD loci in a chromosome sequence.
 # Returns a list containing all the tag coordinates for a given sequence
-def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=None):
+def find_loci(chrom_name, chrom_sequence, locus_stat_dict, library_opts=LibraryOptions(), log_f=None):
+    '''
+    Find RAD loci for a single chromosome/scaffold sequence
+
+    Args:
+        chrom_name : (str) chromosome/scaffold ID
+        chrom_sequence : (str) chromosome/scaffold sequence
+        locus_stat_dict : (dict) dictonary tallying the status of each locus
+        library_opts : (LibraryOptions) library configuration and options
+
+    Returns:
+        kept_tags : (list) kept tags (in RADTag format)
+        locus_stat_dict : (dict) updated tally dictionary
+        '''
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
     enz = library_opts.renz_1
     raw_cuts = [ match.start() for match in re.finditer(enz.cutsite, chrom_sequence) ]
     # Filter cutsites - generate two tags per cutsite
     kept_tags = list()
-    # Cutsite status
-    status = None
     # Iterate over all the found cuts
     for i, cut in enumerate(raw_cuts):
         tag_dir = None
         rad_tag = None
         # For each cut, process both directions
         for direction in ['negative', 'positive']:
+            # Cutsite status
+            status = 'kept'
             tag_dir = direction
             # Get corresponding tag
             rad_tag = def_rad_tag(chrom_sequence, chrom_name, cut, tag_dir, library_opts)
-            if rad_tag is not None:
+            if rad_tag is None:
+                # Skip None from the get go
+                status = None
+                continue
+            else:
                 assert isinstance(rad_tag, RADTag)
 
             # Process sdRAD loci
@@ -531,71 +660,148 @@ def find_loci(chrom_name, chrom_sequence, library_opts=LibraryOptions(), log_f=N
                 cutsite_first = rad_tag.cut
                 cutsite_last  = cutsite_first + len(enz.cutsite) - 1
                 # First check if they are close to the chromosome ends
-                if rad_tag.sta + 1 <= library_opts.base_len or rad_tag.end + 1 >= len(chrom_sequence):
-                    if tag_dir is 'negative':
-                        if rad_tag.sta <= library_opts.base_len:
-                            # too close to chromosome end
-                            status = 'rm_chrom_end'
-                    elif tag_dir is 'positive':
-                        if rad_tag.end + 1 >= len(chrom_sequence):
-                            # too close to chromosome end
-                            status = 'rm_chrom_end'
-                elif i > 0 and cutsite_first - raw_cuts[i-1] < library_opts.min_dist - enz.olap_len():
-                    # too close to another cutsite
-                    status = 'rm_too_close'
-                elif i < len(raw_cuts) - 1 and raw_cuts[i+1] - cutsite_first < library_opts.min_dist - enz.olap_len():
-                    # too close to another cutsite
-                    status = 'rm_too_close'
-                else:
-                    # Keep tag
-                    status = 'kept'
+                if tag_dir == 'negative' and rad_tag.end < library_opts.base_len:
+                    # Cutsite is close to the beginning, negative tag will start before 0
+                    status = 'rm_chrom_end'
+                elif tag_dir == 'positive' and rad_tag.end+1 >= len(chrom_sequence):
+                    # Cutsite is close to the end, positive tag will go past the end of the sequence
+                    status = 'rm_chrom_end'
+                # Check if they are too close to nearest site
+                # Positive tags can "hit" the next tag
+                elif tag_dir == 'positive' and i < len(raw_cuts)-1:
+                    next_cut = raw_cuts[i+1]
+                    next_end = next_cut + len(enz.remainder)
+                    assert next_end > rad_tag.sta
+                    if (next_end-rad_tag.sta) < library_opts.min_dist:
+                        status = 'rm_too_close'
+                # The negative tags can "hit" the previous tag
+                elif tag_dir == 'negative' and i > 0:
+                    prev_cut = raw_cuts[i-1]
+                    prev_sta = prev_cut+(len(enz.cutsite)-len(enz.remainder))
+                    assert rad_tag.end > prev_sta
+                    if (rad_tag.end-prev_sta) < library_opts.min_dist:
+                        status = 'rm_too_close'
+                # Check if they have too many Ns
+                tag_seq = chrom_sequence[ rad_tag.sta : rad_tag.end + 1 ]
+                tag_ns = tag_seq.upper().count('N')
+                if tag_ns > (library_opts.base_len * library_opts.max_n_prop):
+                    status = 'rm_excess_Ns'
 
             # Process ddRAD loci
             elif library_opts.type == 'ddrad':
-                # If ddcuts founds
-                if rad_tag is not None:
-                    # Define cut boundaries
-                    cutsite_first = rad_tag.cut
-                    cutsite_last  = cutsite_first + len(enz.cutsite) - 1
-                    # First check if they are close to the chromosome ends
-                    if rad_tag.sta + 1 <= library_opts.ins_max or rad_tag.end + 1 >= len(chrom_sequence):
-                        if tag_dir is 'negative':
-                            if rad_tag.sta <= library_opts.ins_max:
-                                # too close to chromosome end
-                                status = 'rm_chrom_end'
-                        elif tag_dir is 'positive':
-                            if rad_tag.end + 1 >= len(chrom_sequence):
-                                # too close to chromosome end
-                                status = 'rm_chrom_end'
-                    elif i > 0 and cutsite_first - raw_cuts[i-1] < library_opts.min_dist - enz.olap_len():
-                        # too close to another cutsite
-                        status = 'rm_too_close'
-                    elif i < len(raw_cuts) - 1 and raw_cuts[i+1] - cutsite_first < library_opts.min_dist - enz.olap_len():
-                        # too close to another cutsite
-                        status = 'rm_too_close'
-                    else:
-                        # Keep tag
-                        status = 'kept'
-                # No ddcuts found, rad_tag == None
-                else:
+                # Define cut boundaries
+                cutsite_first = rad_tag.cut
+                cutsite_last  = cutsite_first + len(enz.cutsite) - 1
+                # First check if they are close to the chromosome ends
+                if tag_dir == 'negative' and rad_tag.end < library_opts.base_len:
+                    # Cutsite is close to the beginning, negative tag will start before 0
+                    status = 'rm_chrom_end'
+                elif tag_dir == 'positive' and rad_tag.end+1 >= len(chrom_sequence):
+                    # Cutsite is close to the end, positive tag will go past the end of the sequence
+                    status = 'rm_chrom_end'
+                # Check if the locus has dd-cuts, but they're outside the range
+                elif rad_tag.nocuts:
                     status = 'rm_no_dd_cuts'
+                # Check if they are too close to nearest site
+                # Positive tags can "hit" the next tag
+                elif tag_dir == 'positive' and i < len(raw_cuts)-1:
+                    # Define next cut
+                    next_cut = raw_cuts[i+1]
+                    next_neg_tag = def_rad_tag(chrom_sequence, chrom_name, next_cut, 'negative', library_opts)
+                    # If None, previous tag is not a cutsite, so ignore
+                    if next_neg_tag is not None:
+                        assert next_neg_tag.end > rad_tag.sta, f'{next_neg_tag} - {rad_tag}'
+                        if (next_neg_tag.end-rad_tag.sta) < library_opts.min_dist:
+                            status = 'rm_too_close'
+                # The negative tags can "hit" the previous tag
+                elif tag_dir == 'negative' and i > 0:
+                    # Re-define previous cut
+                    prev_cut = raw_cuts[i-1]
+                    next_pos_tag = def_rad_tag(chrom_sequence, chrom_name, prev_cut, 'positive', library_opts)
+                    # If None, previous tag is not a cutsite, so ignore
+                    if next_pos_tag is not None:
+                        assert rad_tag.end > next_pos_tag.sta
+                        if (rad_tag.end-next_pos_tag.sta) < library_opts.min_dist:
+                            status = 'rm_too_close'
+                # Check if they have too many Ns
+                tag_seq = chrom_sequence[ rad_tag.sta : rad_tag.end + 1 ]
+                tag_ns = tag_seq.upper().count('N')
+                if tag_ns > (len(tag_seq) * library_opts.max_n_prop):
+                    status = 'rm_excess_Ns'
+
             # Save the Tag if kept
-            if status is 'kept':
+            if status == 'kept':
                 kept_tags.append(rad_tag)
             # Write into log file
-            if log_f is not None:
+            if log_f is not None and status is not None:
                 # chrom_id cut_pos tag_dir status
-                log_f.write('{}\t{}\t{}\t{}\n'.format(chrom_name, cut, tag_dir[0:3], status))
+                log_f.write(f'{chrom_name}\t{cut}\t{tag_dir[0:3]}\t{status}\n')
+            # Increment tally
+            locus_stat_dict.setdefault(status, 0)
+            locus_stat_dict[status] += 1
+            # print(rad_tag, status)
+    # Return the good tags only and the current tally
+    return kept_tags, locus_stat_dict
 
-    # Return the good tags only
-    return kept_tags
+# Print the locus statistics distribution to the log
+def report_locus_stats(locus_stat_dict, out_dir='.', library_opts=LibraryOptions):
+    '''
+    Print the tally of locus statistics to the raditinio.log
+    Args:
+        locus_stat_dict : (dict) Locus stats dictionary
+        out_dir : (str) Path to output directory
+        library_opts : (LibraryOptions) Library configuration
+    Returns:
+        None'''
+    total = sum(locus_stat_dict.values())
+    # Process as single or double digest
+    if library_opts.type == 'sdrad':
+        print(f'    Found a total of {total:,} {library_opts.renz_1.name} loci in the genome (use this number for coverage calculations).', flush=True)
+    elif library_opts.type == 'ddrad':
+        no_dd_cut = locus_stat_dict.get('rm_no_dd_cuts', 0)
+        total = total - no_dd_cut
+        print(f'    Found a total of {total:,} {library_opts.renz_1.name}-{library_opts.renz_2.name} loci (insert size range: {library_opts.ins_min}-{library_opts.ins_max}bp) in the genome (use this number for coverage calculations).', flush=True)
+        # No dd cut
+        if no_dd_cut > 0:
+            print(f'    Note: an additional {no_dd_cut:,} loci were found outside the target insert size range.', flush=True)
+    # Too close to the ends
+    rm_chrom_end = locus_stat_dict.get('rm_chrom_end', 0)
+    if rm_chrom_end> 0:
+        print(f'    Removed {rm_chrom_end:,} loci ({rm_chrom_end/total:.1%}) too close to the ends of the reference sequences.', flush=True)
+    # Excess Ns in sequence
+    rm_excess_ns = locus_stat_dict.get('rm_excess_Ns', 0)
+    if rm_excess_ns > 0:
+        print(f'    Removed {rm_excess_ns:,} loci ({rm_excess_ns/total:.1%}) containing excess (>{library_opts.max_n_prop:.1%}) of Ns in sequence.')
+    # Too close
+    rm_too_close = locus_stat_dict.get('rm_too_close', 0)
+    if rm_too_close > 0:
+        print(f'    Removed {rm_too_close:,} loci ({rm_too_close/total:.1%}) in close proximity (<{library_opts.min_dist}bp) to another locus.', flush=True)
+    # Kept
+    kept = locus_stat_dict.get('kept', 0)
+    p_kept = kept/total
+    print(f'    Retained {kept:,} loci ({p_kept:.1%}) for downstream analysis.', flush=True)
+    # Summary
+    print(f'\n    See `{out_dir}/reference_rad_loci.stats.gz` for a detailed description of the per-cutsite position and status.', flush=True)
+    return
+
 
 #
 # Extract reference RAD loci from reference genome
 # Returns dictionary of all loci ID and positions
 # Also writes reference RAD loci fasta and statistics file
-# TODO: parallelize
 def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions()):
+    '''
+    Tally and process the reference RAD loci in a reference FASTA
+    
+    Args:
+        genome_dict : (dict) Dictionary of the reference sequences
+        out_dir : (str) path to output directory
+        library_opts : (LibraryOptions) library configuration and options
+
+    Returns:
+        loci_dict : (dict) Dictionary of the reference RAD loci (as ReferenceRADLocus objects)
+    '''
+    print('\nExtracting RAD loci...', flush=True)
     # Check for class types and directories.
     assert type(genome_dict) == dict
     assert isinstance(library_opts, LibraryOptions)
@@ -606,27 +812,30 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
         sys.exit('oops')
     # Open output FASTA and stats file.
     enz = library_opts.renz_1
-    fa_f = gzip.open('{}/reference_rad_loci.fa.gz'.format(out_dir), 'wt')
-    stats_log = gzip.open('{}/reference_rad_loci.stats.gz'.format(out_dir), 'wt')
+    fa_f = gzip.open(f'{out_dir}/reference_rad_loci.fa.gz', 'wt')
+    stats_log = gzip.open(f'{out_dir}/reference_rad_loci.stats.gz', 'wt')
     stats_log.write('#chrom_id\tcut_pos\ttag_dir\tstatus\n')
+    # Make the locus status dictionary
+    locus_stat_dict = dict()
     # Tag ID information
     tag_dict = dict()
     loc_num = -1
     # Loop throught chromosomes
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         assert isinstance(chromosome, Chromosome)
-        # Find tags in that chromosome.
-        tag_dict[chrom] = find_loci(chrom, chromosome.seq, library_opts, log_f=stats_log)
-    # Determine total number of kept tags
-    total_tags = sum([ len(tag_dict[chrom]) for chrom in genome_dict.keys() ])
+        # Find tags in that chromosome and increment tally
+        chrom_tags, locus_stat_dict = find_loci(chrom, chromosome.seq, locus_stat_dict, library_opts, log_f=stats_log)
+        tag_dict[chrom] = chrom_tags
+    # Determine total number of kept tags.
+    total_tags = locus_stat_dict['kept']
     # Create dictionary of all reference RAD loci
     loci_dict = dict()
     # Each locus is a ReferenceRADLocus() class object
     # loci_dict = { chrom1 : { loc1 : RefLoc1, loc2 : RefLoc2 },
     #               chrom2 : { loc3 : RefLoc3, loc4 : RefLoc4 } }
     # Loop throught chromosomes again, extract tags, and convert to Loci objects
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         assert isinstance(chromosome, Chromosome)
         chrom_loci = dict()   # Loci in this chromosome.
@@ -643,12 +852,7 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                     this_locus = ReferenceRADLocus(l_id, chrom, tag.cut, tag.sta, tag.end, seq, loc_type=library_opts.type)
                     chrom_loci[l_id] = this_locus
                     # Save as an entry in FASTA file
-                    fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                        this_locus.id,
-                        this_locus.chrom,
-                        this_locus.sta + 1,
-                        this_locus.end + 1,
-                        this_locus.seq ))
+                    fa_f.write(f'>{this_locus.id} ref_pos={this_locus.chrom}:{(this_locus.sta+1)}-{(this_locus.end+1)}\n{this_locus.seq}\n')
             # Process negative tags
             else:
                 seq = rev_comp(chromosome.seq[ tag.sta : tag.end + 1 ])
@@ -658,38 +862,50 @@ def extract_reference_rad_loci(genome_dict, out_dir, library_opts=LibraryOptions
                     this_locus = ReferenceRADLocus(l_id, chrom, tag.cut, tag.sta, tag.end, seq, loc_type=library_opts.type)
                     chrom_loci[l_id] = this_locus
                     # Save as an entry in FASTA file
-                    fa_f.write('>{} ref_pos={}:{}-{}\n{}\n'.format(
-                        this_locus.id,
-                        this_locus.chrom,
-                        this_locus.sta + 1,
-                        this_locus.end + 1,
-                        this_locus.seq ))
-
+                    fa_f.write(f'>{this_locus.id} ref_pos={this_locus.chrom}:{(this_locus.sta+1)}-{(this_locus.end+1)}\n{this_locus.seq}\n')
         loci_dict[chrom] = chrom_loci
+    # Pretty print the tally dictionary
+    report_locus_stats(locus_stat_dict, out_dir, library_opts)
     return loci_dict
 
-
-# Default substitution matrix. Equal probabilities for all substitutions.
-#                            A    C    G    T
-def_substitution_matrix = [[0.0, 1/3, 1/3, 1/3], # A
-                           [1/3, 0.0, 1/3, 1/3], # C
-                           [1/3, 1/3, 0.0, 1/3], # G
-                           [1/3, 1/3, 1/3, 0.0]] # T
+# Substitution matrices
+substitution_matrices = {
+               # A    C    G    T
+    # Equal probability across all states
+    'equal' : [[0.0, 1/3, 1/3, 1/3],  # A
+               [1/3, 0.0, 1/3, 1/3],  # C
+               [1/3, 1/3, 0.0, 1/3],  # G
+               [1/3, 1/3, 1/3, 0.0]], # T
+    # Transitions are 2x more likely
+    'ts'    : [[0.0, 1/4, 1/2, 1/4],  # A
+               [1/4, 0.0, 1/2, 1/4],  # C
+               [1/2, 1/4, 0.0, 1/4],  # G
+               [1/4, 1/2, 1/4, 0.0]], # T
+    # Transversions are 2x more likely
+    'tv'    : [[0.0, 2/5, 1/5, 2/5],  # A
+               [2/5, 0.0, 2/5, 1/5],  # C
+               [1/5, 2/5, 0.0, 2/5],  # G
+               [2/5, 1/5, 2/5, 0.0]]  # T
+}
 
 # Class defining substitution probabilities
 class MutationModel:
     def __init__(
             self,
-            substitution_matrix = def_substitution_matrix,
+            substitution_matrix = 'equal',                 # Equal probability across all
             indel_prob = 0.01,                             # 1% indels
             ins_del_ratio = 1.0,                           # 1:1 insertions and deletions
             indel_model = lambda: np.random.poisson(lam=1) ):
+        assert substitution_matrix in substitution_matrices.keys(), f"Subsitution matrices must be in ['equal', 'ts', 'tv']"
+        assert 0.0 <= indel_prob <= 0.25, f"Probability of indels ({indel_prob}) must be between 0.0 and 0.25"
+        assert 0.0 <= ins_del_ratio, f"Insertion/deletion ratio ({ins_del_ratio}) must be greater than 0."
         self.indel_p = indel_prob
         self.ins_del_ratio = ins_del_ratio
         sub_p = 1 - self.indel_p                           # prob of a substitution
         del_p = self.indel_p / (1 + self.ins_del_ratio)    # prob of a deletion
         ins_p = self.indel_p - del_p                       # prob of an insertion
-        self.sub_mat = substitution_matrix
+        self.sub_mat = substitution_matrices[substitution_matrix]
+        self.subs = substitution_matrix
         m = self.sub_mat
         a, c, g, t = m[0], m[1], m[2], m[3]                # per nucleotide probs
         self.mutation_matrix = [
@@ -709,7 +925,7 @@ class MutationModel:
             'C' : ['A','G','T'],
             'G' : ['A','C','T'],
             'T' : ['A','C','G']}
-        if ref in mutations_comb.keys():
+        if ref in mutations_comb:
             return mutations_comb[ref][np.random.randint(3)]
         elif ref == 'N':
             return 'N'
@@ -778,11 +994,10 @@ class MutationModel:
                 return deletion, ref
     # Function to print output to log
     def __str__(self):
-        return '''Mutation options:
-    indel probability : {}
-    insertion/deletion ratio : {}'''.format(
-            self.indel_p,
-            self.ins_del_ratio)
+        return f'''Mutation options:
+    substution model:          {self.subs}
+    indel probability:         {self.indel_p:.6g}
+    insertion/deletion ratio:  {self.ins_del_ratio:.6g}'''
 
 #
 # Function to merge msprime VCFs into master VCF
@@ -803,24 +1018,24 @@ def merge_vcf(genome_dict,                       # Genome dictionary
     # open output file
     out_f = gzip.open('{}/ri_master.vcf.gz'.format(out_dir), 'wt')
     # work on the vcf header
-    out_f.write('##fileformat=VCFv4.2\n##source=RADinitio version {} - radinitio.merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n'.format(__version__))
-    for chrom in sorted(genome_dict.keys()):
-        out_f.write('##contig=<ID={},length={}>\n'.format(chrom,genome_dict[chrom].len))
+    out_f.write(f'##fileformat=VCFv4.2\n##source=RADinitio version {__version__} - radinitio.merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n')
+    for chrom in sorted(genome_dict):
+        out_f.write(f'##contig=<ID={chrom},length={genome_dict[chrom].len}>\n')
     out_f.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
     # Loop throught chromosomes
-    for chr_i, chrom in enumerate(sorted(genome_dict.keys())):
+    for chr_i, chrom in enumerate(sorted(genome_dict)):
         assert isinstance(genome_dict[chrom], Chromosome)
         # Extract working sequence
         seq = genome_dict[chrom].seq
         prev_pos = 0
         # Open msprime VCF
-        for line in gzip.open('{}/{}.vcf.gz'.format(msp_vcf_dir, chrom), 'rt'):
+        for line in gzip.open(f'{msp_vcf_dir}/{chrom}.vcf.gz', 'rt'):
             # Extract vcf header
             msp = []
             iden = []
             # Process sample IDs
-            if line[0] == '#':
-                if line[0:6] == '#CHROM' and chr_i == 0:
+            if line.startswith('#'):
+                if line.startswith('#CHROM') and chr_i == 0:
                     fields = line.strip('\n').split('\t')
                     for f in fields:
                         if f[0:3] in ('msp', 'tsk'):
@@ -853,6 +1068,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
                 continue
             # Write new VCF line
             out_f.write('\t'.join(fields)+'\n')
+    out_f.close()
 
 #
 # Function to create a RAD position set dictionary for variant filtering
@@ -861,10 +1077,10 @@ def create_rad_pos_set_dict(loci_dict):
     # Create empty output dictionary
     pos_set_dict = dict()
     # iterate over chroms in loci_dict
-    for chrom in sorted(loci_dict.keys()):
+    for chrom in sorted(loci_dict):
         curr_chrom_dict = dict()
         # Iterate over the chromosome's loci
-        for locus in sorted(loci_dict[chrom].keys()):
+        for locus in sorted(loci_dict[chrom]):
             curr_locus = loci_dict[chrom][locus]
             assert isinstance(curr_locus, ReferenceRADLocus)
             # Select data current locus
@@ -995,7 +1211,7 @@ def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, librar
     # Convert reference sequence into list for indexing
     seq_list = list(ref_locus_sequence)
     # Create base CIGAR
-    cigar = '{}M'.format(library_opts.base_len)
+    cigar = f'{library_opts.base_len}M'
     # Keep cutsite?
     discard = False
     # Iterate over the variants
@@ -1034,15 +1250,15 @@ def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, librar
     allele_seq = ''.join(seq_list)
     # Check forward cutsite
     enzyme = library_opts.renz_1
-    if discard == False:
+    if not discard:
         cut_1 = allele_seq[:len(enzyme.remainder)]
         if cut_1 != enzyme.remainder:
             discard = True
     # Check reverse cutsite if ddRAD
     elif library_opts.type == 'ddrad':
         # Find all 'good' dd cutsites
-        dd_cuts = double_digest(allele_seq, library_opts.renz_2, library_opts.ins_min, library_opts.ins_max)
-        if dd_cuts is None:
+        dd_cuts = double_digest(allele_seq, library_opts.renz_2, library_opts)
+        if dd_cuts is None or len(dd_cuts) == 0:
             # Discard if no goood dd cutsites are found
             discard = True
     # Return new sequence string, new CIGAR (TODO), and status of allele
@@ -1062,7 +1278,7 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     elif not os.path.isdir(out_dir):
         sys.exit('oops')
     # generate a sample list from popmap
-    samples = []
+    samples = list()
     for sample in open(popmap_file, 'r'):
         samples.append(sample.strip('\n').split('\t')[0])
 
@@ -1074,8 +1290,8 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     allele_stat_dict = dict()
     # Only do this if log is wanted
     if log_f is not None:
-        for chrom in sorted(loci_dict.keys()):
-            for loc_id in sorted(loci_dict[chrom].keys()):
+        for chrom in sorted(loci_dict):
+            for loc_id in sorted(loci_dict[chrom]):
                 alleles = [ [] for _ in range(ploidy) ]
                 for i in range(ploidy):
                     samples_allele = [ '0' for _ in range(len(samples)) ]
@@ -1086,10 +1302,10 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
     # TODO: split this into smaller function for parallelization
     for sam_i, sample in enumerate(samples):
         # create an output file for the sample
-        al_fasta = gzip.open('{}/{}.alleles.fa.gz'.format(out_dir, sample), 'wt')
+        al_fasta = gzip.open(f'{out_dir}/{sample}.alleles.fa.gz', 'wt')
         # iterate over the loci dictionary
-        for chrom in sorted(loci_dict.keys()):
-            for loc_id in sorted(loci_dict[chrom].keys()):
+        for chrom in sorted(loci_dict):
+            for loc_id in sorted(loci_dict[chrom]):
                 # Set sequence and variant info for the current locus
                 curr_locus = loci_dict[chrom][loc_id]
                 locus_vars = rad_variants_dict.get(curr_locus.id, []) # In case there are loci with no variants
@@ -1106,17 +1322,16 @@ def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, libr
                             allele_stat_dict[loc_id][allele][sam_i] = '1'
                         continue
                     # Save sequences into output file
-                    al_fasta.write('>{}:{}:a{:d} cig={}\n{}\n'.format(curr_locus.id,
-                                                                      sample,
-                                                                      allele+1,
-                                                                      allele_cig,
-                                                                      allele_seq))
+                    al_fasta.write(f'>{curr_locus.id}:{sample}:a{allele+1:d} cig={allele_cig}\n{allele_seq}\n')
+
     # Report dropped alleles
     if log_f is not None:
         log_f.write('locus\tallele\t{}\n'.format('\t'.join(samples)))
-        for loc_id in sorted(allele_stat_dict.keys()):
+        for loc_id in sorted(allele_stat_dict):
             for a_i, allele in enumerate(allele_stat_dict[loc_id]):
                 log_f.write('{}\ta{}\t{}\n'.format(loc_id, a_i+1, '\t'.join(allele)))
+    log_f.close()
+    al_fasta.close()
 
 
 #
@@ -1134,9 +1349,9 @@ def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions())
     alleles_list = []
     header = None
     # Open file and read
-    alleles_fa = '{}/{}.alleles.fa.gz'.format(alleles_dir, sample_name)
+    alleles_fa = f'{alleles_dir}/{sample_name}.alleles.fa.gz'
     for line in gzip.open(alleles_fa, 'rt'):
-        if line[0] == '>':
+        if line.startswith('>'):
             header = line[1:-1]
         else:
             alleles_list.append( (header, line[:-1]) )
@@ -1170,7 +1385,9 @@ def sample_a_template(alleles_list, library_opts=LibraryOptions()):
             # Pick alleles
             allele = random.choice(alleles_list)
             # find all 'good' dd cutsites
-            dd_cuts = double_digest(allele[1], library_opts.renz_2, library_opts.ins_min, library_opts.ins_max)
+            temp_dd_cuts = double_digest(allele[1], library_opts.renz_2, library_opts)
+            if len(temp_dd_cuts) > 0:
+                dd_cuts = temp_dd_cuts
         # Once you find a "good" allele return one insert length
         insert_len = random.choice(dd_cuts) + len(library_opts.renz_2.remainder)
     # return: allele=(id, seq) , insert_len bp
@@ -1316,7 +1533,7 @@ def avg_num_reads(genome_dict, library_opts=LibraryOptions(), ploidy=2):
     # Number of Tags
     tag_n = 0
     # Iterate over genome dict
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         assert isinstance(chromosome, Chromosome)
         # Find the kept tags in each chromosome
@@ -1612,7 +1829,7 @@ def get_duplicate_only_distrib(seq_clone_errors_freq, seq_clone_errors_vals):
         clone_size = seq_clone_errors_vals[i][0]
         dup_distrib.setdefault(clone_size, 0)
         dup_distrib[clone_size] += seq_clone_errors_freq[i]
-    dup_distrib = [ dup_distrib[clone_size] for clone_size in sorted(dup_distrib.keys()) ]
+    dup_distrib = [ dup_distrib[clone_size] for clone_size in sorted(dup_distrib) ]
     # Return a list containing the per-sequenced clone size frequencies
     return dup_distrib
 
@@ -1678,6 +1895,8 @@ class PCRDups:
             ampl_clone_size_distrib = get_library_clone_size_distribution(pcr_model)
             # Log convert amplified clone size distribution
             log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, self.base)
+            # TODO: Update these to the decoratio.AmplModel class. They should generate the log_ampl_cz_d right away.
+            # The args need to be changes. Simply the decoratio.model specification, PCR cyles, and de-co ratio. Error stays the same.
             # Adjusted amplified PCR error distribution
             single_adj_error_distrib = adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, library_opts.rlen, self.base, self.max_it, self.pol_er)
             # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
@@ -1712,65 +1931,101 @@ class PCRDups:
     # Print class properties
     def __str__(self):
         if self.pcr_cyc == 0:
-            return '''PCR model options:
-    PCR cyles : {}
-    PCR duplicates : {:.2%}'''.format(
-            self.pcr_cyc,
-            self.perc_duplicates)
+            return f'''PCR model options:
+    PCR cyles:       {self.pcr_cyc}
+    PCR duplicates:  {self.perc_duplicates:.2%}'''
         else:
-            return '''PCR model options:
-    PCR cyles : {}
-    PCR model mu : {}
-    PCR model sigma : {}
-    Template to reads ratio : {:0.3f}
-    PCR duplicates : {:.2%}'''.format(
-            self.pcr_cyc,
-            self.pcr_mu,
-            self.pcr_sig,
-            (1/self.ratio),
-            self.perc_duplicates)
+            return f'''PCR model options:
+    PCR cyles:                {self.pcr_cyc}
+    PCR model mu:             {self.pcr_mu}
+    PCR model sigma:          {self.pcr_sig}
+    Template to reads ratio:  {(1/self.ratio):0.3f}
+    PCR duplicates:           {self.perc_duplicates:.2%}'''
 
 #
 # Extract reads from a sample
-def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups()):
+def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups(), def_score=37, phred_offet=33):
     # Check classes
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
-    # Open output files
-    reads1_fa = gzip.open('{}/{}.1.fa.gz'.format(out_dir, sample_n), 'wt')
-    reads2_fa = gzip.open('{}/{}.2.fa.gz'.format(out_dir, sample_n), 'wt')
     # Determine the number of reads to generate
     n_sequenced_reads = target_reads(len(alleles_list), library_opts.cov)
     # Loop over target reads and sequence each iteration
     remaining_reads = n_sequenced_reads
     clone_i = 0
-    while remaining_reads > 0:
-        # Sample random template to start a clone
-        allele, insert_len = sample_a_template(alleles_list, library_opts)
-        base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
-        # Determine size of clone and number of reads with mutations
-        clone_size, n_mut_reads = pcr_opts.determine_seq_clone_size_error()
-        # iterate over clone size and process sequence into reads
-        duplicate_i = 0
-        # write sequences without error
-        for i in range(clone_size - n_mut_reads):
-            fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
-            reads1_fa.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
-            reads2_fa.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rv_read))
-            duplicate_i += 1
-        # write sequences with PCR error
-        if n_mut_reads > 0:
-            mut_allele = (allele[0], introduce_pcr_mutation(allele[1], insert_len, library_opts, mutation_opts))
-            for i in range(n_mut_reads):
-                fw_read, rv_read = sequence_read_pair(mut_allele, insert_len, library_opts)
-                reads1_fa.write('>{}:{}/1\n{}\n'.format(base_name, duplicate_i+1, fw_read))
-                reads2_fa.write('>{}:{}/2\n{}\n'.format(base_name, duplicate_i+1, rv_read))
+    # Process as FASTA
+    if library_opts.out_fmt == 'fasta':
+        # Open output files
+        reads1_fa = gzip.open(f'{out_dir}/{sample_n}.1.fa.gz', 'wt')
+        reads2_fa = gzip.open(f'{out_dir}/{sample_n}.2.fa.gz', 'wt')
+        while remaining_reads > 0:
+            # Sample random template to start a clone
+            allele, insert_len = sample_a_template(alleles_list, library_opts)
+            base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
+            # Determine size of clone and number of reads with mutations
+            clone_size, n_mut_reads = pcr_opts.determine_seq_clone_size_error()
+            # iterate over clone size and process sequence into reads
+            duplicate_i = 0
+            # write sequences without error
+            for i in range(clone_size - n_mut_reads):
+                fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
+                reads1_fa.write(f'>{base_name}:{duplicate_i+1}/1\n{fw_read}\n')
+                reads2_fa.write(f'>{base_name}:{duplicate_i+1}/2\n{rv_read}\n')
                 duplicate_i += 1
-        # Increate count of used clones
-        clone_i += 1
-        # Consume remaining reads
-        remaining_reads -= clone_size
+            # write sequences with PCR error
+            if n_mut_reads > 0:
+                mut_allele = (allele[0], introduce_pcr_mutation(allele[1], insert_len, library_opts, mutation_opts))
+                for i in range(n_mut_reads):
+                    fw_read, rv_read = sequence_read_pair(mut_allele, insert_len, library_opts)
+                    reads1_fa.write(f'>{base_name}:{duplicate_i+1}/1\n{fw_read}\n')
+                    reads2_fa.write(f'>{base_name}:{duplicate_i+1}/2\n{rv_read}\n')
+                    duplicate_i += 1
+            # Increate count of used clones
+            clone_i += 1
+            # Consume remaining reads
+            remaining_reads -= clone_size
+        reads1_fa.close()
+        reads2_fa.close()
+    elif library_opts.out_fmt == 'fastq':
+        # Open output files
+        reads1_fq = gzip.open(f'{out_dir}/{sample_n}.1.fq.gz', 'wt')
+        reads2_fq = gzip.open(f'{out_dir}/{sample_n}.2.fq.gz', 'wt')
+        # Determine fixed PHRED scores (same for all reads) based on a representative read pair
+        score = chr(def_score+phred_offet)
+        allele, insert_len = sample_a_template(alleles_list, library_opts)
+        fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
+        fw_phred = ''.join([ score for _ in range(len(fw_read))])
+        rv_phred = ''.join([ score for _ in range(len(rv_read))])
+        while remaining_reads > 0:
+            # Sample random template to start a clone
+            allele, insert_len = sample_a_template(alleles_list, library_opts)
+            base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
+            # Determine size of clone and number of reads with mutations
+            clone_size, n_mut_reads = pcr_opts.determine_seq_clone_size_error()
+            # iterate over clone size and process sequence into reads
+            duplicate_i = 0
+            # write sequences without error
+            for i in range(clone_size - n_mut_reads):
+                fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
+                reads1_fq.write(f'@{base_name}:{duplicate_i+1}/1\n{fw_read}\n+\n{fw_phred}\n')
+                reads2_fq.write(f'@{base_name}:{duplicate_i+1}/2\n{rv_read}\n+\n{rv_phred}\n')
+                duplicate_i += 1
+            # write sequences with PCR error
+            if n_mut_reads > 0:
+                mut_allele = (allele[0], introduce_pcr_mutation(allele[1], insert_len, library_opts, mutation_opts))
+                for i in range(n_mut_reads):
+                    fw_read, rv_read = sequence_read_pair(mut_allele, insert_len, library_opts)
+                    reads1_fq.write(f'@{base_name}:{duplicate_i+1}/1\n{fw_read}\n+\n{fw_phred}\n')
+                    reads2_fq.write(f'@{base_name}:{duplicate_i+1}/2\n{rv_read}\n+\n{rv_phred}\n')
+                    duplicate_i += 1
+            # Increate count of used clones
+            clone_i += 1
+            # Consume remaining reads
+            remaining_reads -= clone_size
+        reads1_fq.close()
+        reads2_fq.close()
+
 
 # Sequence library
 def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups()):
@@ -1815,7 +2070,8 @@ def simulate(
         msprime_simulate_args,
         library_opts = LibraryOptions(),
         mutation_opts = MutationModel(),
-        pcr_opts = PCRDups()):
+        pcr_opts = PCRDups(),
+        min_seq_len = 0):
 
     # Check variables and classes
     assert type(msprime_simulate_args) == dict
@@ -1836,20 +2092,28 @@ def simulate(
     sys_stdout_bak = sys.stdout
     try:
         # Open the log and report parameters.
-        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
-        print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.simulate started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
-        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
+        sys.stdout = open(f'{out_dir}/radinitio.log', "w")
+        print(f'RADinitio version {__version__}', flush=True)
+        print(f'radinitio.simulate started on {now()}.\n', flush=True)
+        print_dependencies()
+        if chromosomes is None:
+            print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
+            if min_seq_len > 0:
+                print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
+        else:
+            print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+            check_brackets_in_chr_ids(chromosomes)
         print_msp_params(msprime_simulate_args, sys.stdout)
-        print('\n{}'.format(mutation_opts), flush=True)
-        print('\n{}'.format(library_opts), flush=True)
-        print('\n{}'.format(pcr_opts), flush=True)
+        print(f'\n{mutation_opts}', flush=True)
+        print(f'\n{library_opts}', flush=True)
+        print(f'\n{pcr_opts}', flush=True)
 
         # Load the genome.
-        print('\nLoading the genome...', flush=True)
-        genome_dict = load_genome(genome_fa, chromosomes)
-        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
-        check_invalid_chars_in_genome(genome_dict)
+        genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
+        if not len(genome_dict) > 0:
+            print('No chromosomes/scaffolds loaded.')
+            print(f'\nradinitio.completed completed on {now()}.', flush=True)
+            return
 
         # Assign the chromosome recombination rates.
         assert type(chrom_recomb_rates) in [dict, float]
@@ -1872,9 +2136,11 @@ def simulate(
         merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
 
         # Extract reference RAD loci and generate loci dictionary.
-        print('\nExtracting RAD loci...', flush=True)
         ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-        print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+        if not len(ref_loci_dict) > 0:
+            print('No RAD loci retained.')
+            print(f'\nradinitio.simulate completed completed on {now()}.', flush=True)
+            return
 
         # Filter RAD variants
         # 1. Generate loci position set for filtering
@@ -1892,7 +2158,7 @@ def simulate(
         # Sequence samples
         print('\nSequencing library...', flush=True)
         sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
-        print('\nradinitio.simulate completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print(f'\nradinitio.simulate completed completed on {now()}.', flush=True)
     finally:
         sys.stdout = sys_stdout_bak
 
@@ -1906,7 +2172,8 @@ def make_population(
         chromosomes,
         chrom_recomb_rates,
         msprime_simulate_args,
-        mutation_opts = MutationModel()):
+        mutation_opts = MutationModel(),
+        min_seq_len = 0):
 
     # Check variables and classes
     assert type(msprime_simulate_args) == dict
@@ -1916,26 +2183,34 @@ def make_population(
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
     out_dir = out_dir.rstrip('/')
-    msprime_vcf_dir = '{}/msprime_vcfs'.format(out_dir)
-    master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
+    msprime_vcf_dir = f'{out_dir}/msprime_vcfs'
+    master_vcf_dir  = f'{out_dir}/ref_loci_vars'
     for d in [msprime_vcf_dir, master_vcf_dir]:
         os.mkdir(d)
 
     sys_stdout_bak = sys.stdout
     try:
         # Open the log and report parameters.
-        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
-        print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.make_population started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
-        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
+        sys.stdout = open(f'{out_dir}/radinitio.log', "w")
+        print(f'RADinitio version {__version__}', flush=True)
+        print(f'radinitio.make_population started on {now()}.\n', flush=True)
+        print_dependencies()
+        if chromosomes is None:
+            print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
+            if min_seq_len > 0:
+                print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
+        else:
+            print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+            check_brackets_in_chr_ids(chromosomes)
         print_msp_params(msprime_simulate_args, sys.stdout)
         print('\n{}'.format(mutation_opts), flush=True)
 
-        # Load the genome.
-        print('\nLoading the genome...', flush=True)
-        genome_dict = load_genome(genome_fa, chromosomes)
-        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
-        check_invalid_chars_in_genome(genome_dict)
+        # Load and check the genome
+        genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
+        if len(genome_dict) < 1:
+            print('No chromosomes/scaffolds loaded.', flush=True)
+            print(f'\nradinitio.make_population completed on {now()}.', flush=True)
+            return
 
         # Assign the chromosome recombination rates.
         assert type(chrom_recomb_rates) in [dict, float]
@@ -1951,13 +2226,13 @@ def make_population(
         sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir)
         # Write the population map.
         print('\nWriting the popmap.tsv...', flush=True)
-        popmap_file = '{}/popmap.tsv'.format(out_dir)
+        popmap_file = f'{out_dir}/popmap.tsv'
         write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
         # Merge and process variants.
         print('\nMerging msprime VCFs and generating variants...', flush=True)
         merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
 
-        print('\nradinitio.make_population completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print(f'\nradinitio.make_population completed on {now()}.', flush=True)
     finally:
         sys.stdout = sys_stdout_bak
 
@@ -1967,8 +2242,9 @@ def make_population(
 def tally_rad_loci(
         out_dir,
         genome_fa,
-        chromosomes,
-        library_opts = LibraryOptions()):
+        chromosomes = None,
+        library_opts = LibraryOptions(),
+        min_seq_len = 0):
 
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
@@ -1976,31 +2252,35 @@ def tally_rad_loci(
     # Create the output directory.
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
-    master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
-    if not os.path.exists(master_vcf_dir):
-        os.mkdir(master_vcf_dir)
+    reference_dir  = f'{out_dir}/ref_loci_vars'
+    if not os.path.exists(reference_dir):
+        os.mkdir(reference_dir)
 
     sys_stdout_bak = sys.stdout
     try:
         # Open the log and report parameters.
-        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
-        print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.tally_rad_loci started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
-        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
-        print('\n{}'.format(library_opts), flush=True)
+        sys.stdout = open(f'{out_dir}/radinitio.log', "w")
+        print(f'RADinitio version {__version__}', flush=True)
+        print(f'radinitio.tally_rad_loci started on {now()}.\n', flush=True)
+        print_dependencies()
+        if chromosomes is None:
+            print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
+            if min_seq_len > 0:
+                print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
+        else:
+            print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+            check_brackets_in_chr_ids(chromosomes)
+        print(f'\n{library_opts}', flush=True)
 
-        # Load the genome.
-        print('\nLoading the genome...', flush=True)
-        genome_dict = load_genome(genome_fa, chromosomes)
-        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
-        check_invalid_chars_in_genome(genome_dict)
+        # Load and check the genome
+        genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
+        if len(genome_dict) > 0:
+            # Extract reference RAD loci and generate loci dictionary.
+            ref_loci_dict = extract_reference_rad_loci(genome_dict, reference_dir, library_opts)
+        else:
+            print('No chromosomes/scaffolds loaded.', flush=True)
 
-        # Extract reference RAD loci and generate loci dictionary.
-        print('\nExtracting RAD loci...', flush=True)
-        ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-        print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
-
-        print('\nradinitio.tally_rad_loci completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print(f'\nradinitio.tally_rad_loci completed on {now()}.', flush=True)
     finally:
         sys.stdout = sys_stdout_bak
 
@@ -2015,7 +2295,8 @@ def make_library_seq(
         make_pop_sim_dir,
         library_opts = LibraryOptions(),
         mutation_opts = MutationModel(),
-        pcr_opts = PCRDups()):
+        pcr_opts = PCRDups(),
+        min_seq_len = 0):
 
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
@@ -2030,39 +2311,48 @@ def make_library_seq(
     #   Check the `make_population` directory
     assert os.path.exists(make_pop_sim_dir)
     #   Check the genome-wide VCF
-    genome_vcf_dir = '{}/ref_loci_vars'.format(make_pop_sim_dir)
-    assert os.path.exists('{}/ri_master.vcf.gz'.format(genome_vcf_dir))
+    genome_vcf_dir = f'{make_pop_sim_dir}/ref_loci_vars'
+    assert os.path.exists(f'{genome_vcf_dir}/ri_master.vcf.gz')
     #   Check popmap
-    popmap_file = '{}/popmap.tsv'.format(make_pop_sim_dir)
+    popmap_file = f'{make_pop_sim_dir}/popmap.tsv'
     assert os.path.exists(popmap_file)
 
     # Create the output directory.
-    ref_loci_dir = '{}/ref_loci_vars'.format(out_dir)
-    rad_alleles_dir = '{}/rad_alleles'.format(out_dir)
-    rad_reads_dir   = '{}/rad_reads'.format(out_dir)
+    ref_loci_dir = f'{out_dir}/ref_loci_vars'
+    rad_alleles_dir = f'{out_dir}/rad_alleles'
+    rad_reads_dir   = f'{out_dir}/rad_reads'
     for d in [ref_loci_dir, rad_alleles_dir, rad_reads_dir]:
         os.mkdir(d)
 
     sys_stdout_bak = sys.stdout
     try:
         # Open the log and report parameters.
-        sys.stdout = open('{}/radinitio.log'.format(out_dir), "w")
-        print('RADinitio version {}'.format(__version__), flush=True)
-        print('radinitio.make_library_seq started on {}.\n'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
-        print('Simulating for {} chromosomes.'.format(len(chromosomes)), flush=True)
-        print('\n{}'.format(library_opts), flush=True)
-        print('\n{}'.format(pcr_opts), flush=True)
+        sys.stdout = open(f'{out_dir}/radinitio.log', "w")
+        print(f'RADinitio version {__version__}', flush=True)
+        print(f'radinitio.make_library_seq started on {now()}.\n', flush=True)
+        print_dependencies()
+        if chromosomes is None:
+            print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
+            if min_seq_len > 0:
+                print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
+        else:
+            print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+            check_brackets_in_chr_ids(chromosomes)
+        print(f'\n{library_opts}', flush=True)
+        print(f'\n{pcr_opts}', flush=True)
 
-        # Load the genome.
-        print('\nLoading the genome...', flush=True)
-        genome_dict = load_genome(genome_fa, chromosomes)
-        # Check if genome is legal - will cause `sys.error()` if not, otherwise continue
-        check_invalid_chars_in_genome(genome_dict)
+        # Load and check the genome
+        genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
+        if len(genome_dict) < 1:
+            print('No chromosomes/scaffolds loaded.', flush=True)
+            print(f'\nradinitio.make_library_seq completed on {now()}.', flush=True)
 
         # Extract reference RAD loci and generate loci dictionary.
-        print('\nExtracting RAD loci...', flush=True)
         ref_loci_dict = extract_reference_rad_loci(genome_dict, ref_loci_dir, library_opts)
-        print('    Extracted {} loci.'.format(sum([ len(ref_loci_dict[c]) for c in ref_loci_dict ])), flush=True)
+        if not len(ref_loci_dict) > 0:
+            print('No RAD loci retained.')
+            print(f'\nradinitio.make_library_seq completed on {now()}.', flush=True)
+            return
 
         # Filter RAD variants
         # 1. Generate loci position set for filtering
@@ -2081,7 +2371,7 @@ def make_library_seq(
         print('\nSequencing library...', flush=True)
         sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
 
-        print('\nradinitio.make_library_seq completed on {}.'.format(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")), flush=True)
+        print(f'radinitio.make_library_seq completed on {now()}.\n', flush=True)
     finally:
         sys.stdout = sys_stdout_bak
 
@@ -2118,7 +2408,7 @@ def fix_genome_bases(genome_dict, output_fa_path):
         'W' : ['A', 'T'],
         'Y' : ['C', 'T'] }
     # Loop through genome dictionary
-    for chrom in sorted(genome_dict.keys()):
+    for chrom in sorted(genome_dict):
         chromosome = genome_dict[chrom]
         # assert isinstance(chromosome, Chromosome)
         assert isinstance(chromosome, Chromosome)
@@ -2128,7 +2418,7 @@ def fix_genome_bases(genome_dict, output_fa_path):
             if nuc in allowed_nucleotides:
                 continue
             # If an ambiguous nucleotide
-            elif nuc in ambiguous_nucleotides.keys():
+            elif nuc in ambiguous_nucleotides:
                 sequence_list[i] = random.choice(ambiguous_nucleotides[nuc])
             # If any other thing
             else:
@@ -2216,7 +2506,7 @@ def write_read_dropout_log(samples, reads_dir, out_dir, min_cov=3):
     out_f = open('{}/dropped_alleles_reads.tsv'.format(out_dir), 'w')
     out_f.write('allele_id\t{}\n'.format('\t'.join(samples)))
     # Loop through dictionary and save output
-    for locus in sorted(allele_cov_dict.keys()):
+    for locus in sorted(allele_cov_dict):
         this_loc = allele_cov_dict[locus]
         for a_i, allele in enumerate(this_loc):
             # Create new list to determine kept or loss alleles
