@@ -2183,7 +2183,7 @@ def extract_sample_reads(sample, reads_dir):
     return sample_reads
 
 # Loop through samples and extract info for all reads
-def extract_reads_all_samples(samples, reads_dir):
+def extract_reads_all_samples(samples, reads_dir, ploidy=2):
     assert type(samples) == list
     assert os.path.exists(reads_dir)
     # Allele coverage dictionary
