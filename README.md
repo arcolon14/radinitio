@@ -40,7 +40,9 @@ python3 -m pip install radinitio-version.tar.gz --user
 
 For more information regarding the `pip` installation, please visit the [pip user-guide](https://pip.pypa.io/en/stable/user_guide/ "pip user-guide").
 
-### Dependencies
+### Requirements and dependencies
+
+**RADinitio** requires Python 3.7 or higher.
 
 **RADinitio** depends on the following non-default Python packages:
 
