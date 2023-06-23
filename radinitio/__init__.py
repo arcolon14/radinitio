@@ -39,10 +39,10 @@ def now():
 
 def print_dependencies():
     text = f'''Dependency versions:
-    msprime:    {msprime.__version__}
-    decoratio:  {decoratio.__version__}
-    numpy:      {np.__version__}
-    scipy:      {sc.__version__}\n'''
+    msprime:                 {msprime.__version__}
+    decoratio:               {decoratio.__version__}
+    numpy:                   {np.__version__}
+    scipy:                   {sc.__version__}\n'''
     print(text, flush=True)
 
 #
@@ -244,11 +244,11 @@ def print_msp_params(msprime_simulate_args, log_file):
     # Print msprime options
     pop_conf = msprime_simulate_args['population_configurations']
     print(f'''\nmsprime demographic model options:
-    Mutation rate:          {msprime_simulate_args['mutation_rate']:.6g}
-    Number of populations:  {len(pop_conf)}''', file=log_file, flush=True)
+    Mutation rate:           {msprime_simulate_args['mutation_rate']:.6g}
+    Number of populations:   {len(pop_conf)}''', file=log_file, flush=True)
     for i in range(len(pop_conf)):
-        print(f'    Pop {i+1} Ne:               {pop_conf[i].initial_size}', file=log_file, flush=True)
-        print(f'    Pop {i+1} sample size:      {pop_conf[i].sample_size//2}', file=log_file, flush=True)
+        print(f'    Pop {i+1} Ne:                {pop_conf[i].initial_size}', file=log_file, flush=True)
+        print(f'    Pop {i+1} sample size:       {pop_conf[i].sample_size//2}', file=log_file, flush=True)
     if len(pop_conf) > 1:
         print('    Migration matrix:',  file=log_file, flush=True)
         mig_mat = msprime_simulate_args['migration_matrix']
@@ -428,37 +428,37 @@ class LibraryOptions:
     def __str__(self):
         if self.type == 'sdrad':
             return f'''RAD Library Options:
-    library type:          sdRAD
-    restriction enzyme:    {self.renz_1.name} ({self.renz_1.cut_pattern})
-    insert size mean:      {self.ins_mu} bp
-    insert size std dev:   {self.ins_sig} bp
-    read length:           {self.rlen} bp
-    sequencing coverage:   {self.cov} x
-    read1 barcode length:  {self.bar_len} bp
-    read2 barcode length:  {self.bar2_len} bp
-    5' sequencing error:   {self.ierr:.6g}
-    3' sequencing error:   {self.ferr:.6g}
-    base locus length:     {self.base_len:,} bp
-    min locus distance:    {self.min_dist:,} bp
-    max proportion Ns:     {self.max_n_prop:.6g}'''
+    library type:            sdRAD
+    restriction enzyme:      {self.renz_1.name} ({self.renz_1.cut_pattern})
+    insert size mean:        {self.ins_mu} bp
+    insert size std dev:     {self.ins_sig} bp
+    read length:             {self.rlen} bp
+    sequencing coverage:     {self.cov} x
+    read1 barcode length:    {self.bar_len} bp
+    read2 barcode length:    {self.bar2_len} bp
+    5' sequencing error:     {self.ierr:.6g}
+    3' sequencing error:     {self.ferr:.6g}
+    base locus length:       {self.base_len:,} bp
+    min locus distance:      {self.min_dist:,} bp
+    max proportion Ns:       {self.max_n_prop:.6g}'''
 
         elif self.type == 'ddrad':
             return f'''RAD Library Options:
-    library type: ddRAD
-    restriction enzyme 1:  {self.renz_1.name} ({self.renz_1.cut_pattern})
-    restriction enzyme 2:  {self.renz_2.name} ({self.renz_2.cut_pattern})
-    insert size mean:      {self.ins_mu} bp
-    insert size min:       {self.ins_min} bp
-    insert size max:       {self.ins_max} bp
-    read length:           {self.rlen} bp
-    sequencing coverage:   {self.cov} x
-    read1 barcode length:  {self.bar_len} bp
-    read2 barcode length:  {self.bar2_len} bp
-    5' sequencing error:   {self.ierr:.6g}
-    3' sequencing error:   {self.ferr:.6g}
-    base locus length:     {self.base_len:,} bp
-    min locus distance:    {self.min_dist:,} bp
-    max proportion Ns:     {self.max_n_prop:.6g}'''
+    library type:            ddRAD
+    restriction enzyme 1:    {self.renz_1.name} ({self.renz_1.cut_pattern})
+    restriction enzyme 2:    {self.renz_2.name} ({self.renz_2.cut_pattern})
+    insert size mean:        {self.ins_mu} bp
+    insert size min:         {self.ins_min} bp
+    insert size max:         {self.ins_max} bp
+    read length:             {self.rlen} bp
+    sequencing coverage:     {self.cov} x
+    read1 barcode length:    {self.bar_len} bp
+    read2 barcode length:    {self.bar2_len} bp
+    5' sequencing error:     {self.ierr:.6g}
+    3' sequencing error:     {self.ferr:.6g}
+    base locus length:       {self.base_len:,} bp
+    min locus distance:      {self.min_dist:,} bp
+    max proportion Ns:       {self.max_n_prop:.6g}'''
 
 #
 # Base RADtag Class
@@ -995,9 +995,9 @@ class MutationModel:
     # Function to print output to log
     def __str__(self):
         return f'''Mutation options:
-    substution model:          {self.subs}
-    indel probability:         {self.indel_p:.6g}
-    insertion/deletion ratio:  {self.ins_del_ratio:.6g}'''
+    substution model:        {self.subs}
+    indel probability:       {self.indel_p:.6g}
+    insert/deletion ratio:   {self.ins_del_ratio:.6g}'''
 
 #
 # Function to merge msprime VCFs into master VCF
@@ -1886,6 +1886,7 @@ def check_input_pcrmodel_parameters(pcr_main_model=None, pcr_cycles=None,
     model = None
     # Check the main model string
     if pcr_main_model is not None:
+        pcr_main_model = pcr_main_model.lower()
         assert pcr_main_model in {'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'}, f"Error: {pcr_main_model} is an invalid PCR model. Allowed models are: lognormal, logskewnormal, inheff, inheffbeta."
         model_str = pcr_main_model
         # Check parameters for the lognormal and logskewnormal
@@ -2005,14 +2006,14 @@ class PCRDups:
     def __str__(self):
         if self.ampl_model is None:
             return f'''PCR model options:
-    PCR ampl model:          {self.ampl_model} (No PCR)
+    PCR amplication model:   {self.ampl_model} (No PCR)
     PCR cycles:              {self.pcr_cyc}
     PCR duplicate rate:      {self.perc_duplicates:.2%}'''
         else:
             return f'''PCR model options:
-    PCR ampl model:          {self.ampl_model}
+    PCR amplication model:   {self.ampl_model}
     PCR cycles:              {self.pcr_cyc}
-    Depth/complexity ratio:  {(self.ratio):0.6g}
+    depth/complexity ratio:  {(self.ratio):0.6g}
     PCR duplicates rate:     {self.perc_duplicates:.3%}'''
 
 #
