@@ -1969,7 +1969,11 @@ class PCRDups:
         else:
             # Amplified PCR duplicate distribution:
             # Added for version 1.2.0 using the decoration amplification models
-            ampl_model = decoratio.AmplModel.factory(self.ampl_model)
+            ampl_model = None
+            try:
+                ampl_model = decoratio.AmplModel.factory(self.ampl_model)
+            except ValueError:
+                sys.exit(f'ERROR: failed to parse model \'{ampl_model}\'')
             log_ampl_clone_size_distrib = ampl_model.get_ampl_cz_d(self.base)
             # Adjusted amplified PCR error distribution
             single_adj_error_distrib = adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, library_opts.rlen, self.base, self.max_it, self.pol_er)
