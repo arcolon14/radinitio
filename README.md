@@ -154,7 +154,7 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 `--pcr-inheff-sd` : (*float*) Standard deviation for the amplification factor in the inherited efficiency amplification models (`inheff` and `inheffbeta`). (default = 0.1)
 
-`--pcr-lognormal-sd`: (*float*) Standard deviation for log-normal (`lognormal`) and log-skew-normal amplification models (`logskewnormal`).  (default = 0.5)
+`--pcr-lognormal-sd`: (*float*) Standard deviation for log-normal (`lognormal`) and log-skew-normal amplification models (`logskewnormal`).  (default = 0.2)
 
 `--pcr-lognormal-skew`: Skew for log-skew-normal (`logskewnormal`) amplification model.  (default = -1)
 
@@ -869,6 +869,15 @@ TGCAGGGCTTCCACTCCATACTTGTAAAATTAGGGGAAAACACTTTTTTTAACCTCCCAG...
 The contents of `rad_reads/` contain the main output of RADinitio. These reads behave as empirical paired-end reads and are fully compatible with the majority of bioinformatic software. Reads can be exported in both fasta (default) and fastq formats, as specified by the `--read-out-fmt` option in the `radinitio` wrapper. Both output formats report the sample allele information, as well as the indentity of PCR clones.
 
 ## Changelog
+
+### RADinitio `1.2.0` - 2023 Jun 23
+
+* Feature: Updated to `decoratio` PCR amplification models
+* Feature: Updated reporting of RAD loci tally
+* Feature: Several advanced options available in `radinitio` wrapper
+* Bug Fix: Program now prints warning and stops when no sequences are loaded from genome.
+* Other: General re-working and refactoring of main functions.
+* Other: (Very) long overdue update!
 
 ### RADinitio `1.1.1` - 2019 Sep 12
 

@@ -1969,7 +1969,6 @@ class PCRDups:
         else:
             # Amplified PCR duplicate distribution:
             # Added for version 1.2.0 using the decoration amplification models
-            ampl_model = None
             try:
                 ampl_model = decoratio.AmplModel.factory(self.ampl_model)
             except ValueError:
