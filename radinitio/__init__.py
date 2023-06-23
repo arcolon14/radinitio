@@ -1549,9 +1549,10 @@ def avg_num_reads(genome_dict, library_opts=LibraryOptions(), ploidy=2):
 #
 
 # Determine number of per-clone PCR duplicates (size of clone)
+# DEPRECATED IN RADINITIO v 1.2.0
 def simulate_pcr_inherited_efficiency(mu, sigma, n_cycles):
     duplicates = 1
-    #p = 0.5       # Probability of duplicating a read
+    # Probability of duplicating a read
     p = 0.0
     while not 0.0 < p <= 1.0:
         p = np.random.normal(mu, sigma)
@@ -1563,6 +1564,7 @@ def simulate_pcr_inherited_efficiency(mu, sigma, n_cycles):
 #  This will determine clone size and frequency (probability)
 #  Structure: Cpn, where p is the frequency of a clone of size n
 #     [ Cp0, Cp1, Cp2, Cp3, Cp4, ... ]
+# DEPRECATED IN RADINITIO v 1.2.0
 def get_library_clone_size_distribution(pcr_model, n_sims=1e5):
     clone_histogram = {}
     for i in range(int(n_sims)):
@@ -1578,6 +1580,7 @@ def get_library_clone_size_distribution(pcr_model, n_sims=1e5):
 #
 # Function to log convert the size clases of the amplified clone size distribution
 # Converting the distribution will collapse size classes, decreasing the size of the distribution and improving efficiency
+# DEPRECATED IN RADINITIO v 1.2.0
 def log_convert_ampl_clone_dist(ampl_clone_size_distrib, base):
     # generate empy distribution of size x, where x is the log of the biggest clone in the original distribution
     a_max = len(ampl_clone_size_distrib) - 1
@@ -1703,8 +1706,8 @@ def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
 def adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, read_len,
         base, max_iter=100, pol_error=4.4e-7):
     # Generate two base distributions
-    clone_no_error_prob = per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, base)
-    mut_node_dist = generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter=100)
+    clone_no_error_prob = per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, base, pol_error)
+    mut_node_dist = generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter)
     assert len(clone_no_error_prob) == len(mut_node_dist)
     adj_error_dist = [ None for log_a in range(len(clone_no_error_prob)) ]
     for log_a, prob_no_mut in enumerate(clone_no_error_prob):
@@ -1725,7 +1728,7 @@ def get_amplification_factor(ampl_clone_size_distrib, base):
     for log_a, prob in enumerate(ampl_clone_size_distrib):
         a = get_clone_class_representative_value(log_a, base)
         if a is None:
-            assert prob == 0.0
+            assert prob == 0.0 or prob is None
             continue
         mean_ampl_factor += a * prob
     return mean_ampl_factor
@@ -1861,42 +1864,112 @@ def determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals)
     return clone_size, clone_error
 
 #
+# Check the input parameters for the Decoratio PCR model
+#
+def check_input_pcrmodel_parameters(pcr_main_model=None, pcr_cycles=None,
+                                    log_normal_sd=None,  log_normal_skew=None, 
+                                    inheff_mean=None,    inheff_sd=None):
+    '''
+    Checks the input parameters for the PCR amplification to guarantee it is a valid decoratio amplification model
+
+    Args:
+        pcr_main_model : (str) Main decoratio amplification model, among lognormal, logskewnormal, inheff, inheffbeta
+        pcr_cycles : (int) Number of PCR cycles
+        log_normal_sd : (float) Stdev for lognormal and logknewnormal models
+        log_normal_skew : (int, float) Skew value for logskewnormal model
+        inheff_mean : (float) Mean amplification for inheff and inheffbeta
+        inheff_sd : (float) Stdev amplification for inheff and inheffbeta
+
+    Returns:
+        model : (str) decoratio amplification model string or None
+    '''
+    model = None
+    # Check the main model string
+    if pcr_main_model is not None:
+        assert pcr_main_model in {'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'}, f"Error: {pcr_main_model} is an invalid PCR model. Allowed models are: lognormal, logskewnormal, inheff, inheffbeta."
+        model_str = pcr_main_model
+        # Check parameters for the lognormal and logskewnormal
+        if pcr_main_model in {'lognormal', 'logskewnormal'}:
+            # Add the lognormal standard dev
+            if log_normal_sd is not None:
+                assert type(log_normal_sd) is float, f"Error: {log_normal_sd} is invalid lognormal stdev. Must be a float."
+                assert log_normal_sd > 0.0, f"Error: {log_normal_sd} is invalid lognormal stdev. Must be > 0.0."
+                model_str += f':{log_normal_sd}'
+            # Add the skew
+            if pcr_main_model == 'logskewnormal':
+                if log_normal_skew is not None:
+                    assert type(log_normal_skew) in {int, float}, f"Error: {log_normal_skew} is invalid lognormal skew. Value must be an int or float."
+                    assert log_normal_sd is not None, f"Error: If providing a lognormal skew, lognormal stdev must also be specified."
+                    model_str += f':{log_normal_skew}'
+        # Check parameters for the inheff models
+        elif pcr_main_model in {'inheff', 'inheffbeta'}:
+            # Check PCR cycles
+            if pcr_cycles is not None:
+                assert type(pcr_cycles) is int, f"Error: {pcr_cycles} is invalid PCR cycle number. Value must be an integer."
+                assert 1 <= pcr_cycles <= 50, f"Error: {pcr_cycles} is invalid number of PCR cycles. Value must be between 1-50."
+                model_str += f':{pcr_cycles}'
+            else:
+                sys.exit("Error: If using inheff and inheffbeta models, PCR cycles must not be None")
+            # Add the inheff mean
+            if inheff_mean is not None:
+                assert inheff_sd is not None, 'Error: If providing InhEff mean, InEff stdev must also be specified.'
+                assert type(inheff_mean) is float, f"Error: {inheff_mean} is invalid InhEff mean. Value must be a float."
+                assert 0.0 < inheff_mean < 1.0, f"Error: {inheff_mean} is invalid InhEff mean. Value must be greater than 0, smaller than 1."
+                model_str += f':{inheff_mean}'
+            # Add the inheff stdev
+            if inheff_sd is not None:
+                assert inheff_mean is not None, 'Error: If providing InhEff stdev, InEff mean must also be specified.'
+                assert type(inheff_sd) is float, f"Error: {inheff_sd} is invalid InhEff stdev. Value must be a float."
+                assert 0.0 < inheff_sd < 1.0, f"Error: {inheff_sd} is invalid InhEff stdev. Value must be greater than 0, smaller than 1."
+                model_str += f':{inheff_sd}'
+        model = model_str
+    return model
+
+#
 # PCR duplicates class
 class PCRDups:
     def __init__(self,
-                 pcr_c=0,
-                 pcr_mod_mu=0.45,
-                 pcr_mod_sd=0.2,
-                 templates_to_reads_ratio=4.00, # TODO: Good Default value? Now, 4:1 templates to reads
+                 pcr_main_model=None,
+                 pcr_cycles=None,
+                 log_normal_sd=None,
+                 log_normal_skew=None,
+                 inheff_mean=None,
+                 inheff_sd=None,
+                 deco_ratio=0.1, # Depth-Complexity ratio, 1:10 reads to template (aka, good ratio)
                  base=(2**0.1),
                  max_iter=100,
                  pol_error=4.4e-7,
                  library_opts=LibraryOptions()):
         # Check classes
         assert isinstance(library_opts, LibraryOptions)
-        self.pcr_cyc = pcr_c
-        self.pcr_mu  = pcr_mod_mu
-        self.pcr_sig = pcr_mod_sd
-        self.ratio   = 1/templates_to_reads_ratio # Functions use inverse.
-        self.base    = base
-        self.max_it  = max_iter
-        self.pol_er  = pol_error
-        # self.n_temps = None
+        # Check the DeCo Ratio
+        assert type(deco_ratio) is float
+        assert 1e-4 <= deco_ratio <= 1e4, f"Error: {deco_ratio} is an invalid Depth/Complexity ratio. Value must be between 1e-4 to 1e4 (for stability reasons)."
+        # Check other paramters
+        assert type(base) is float
+        assert type(pol_error) is float
+        assert 0 <= pol_error < 1, f"Error: {pol_error} is invalid value for PCR error rate. Must be: 0 <= value < 1."
+        assert type(max_iter) is int
+        assert 0 < max_iter <= 1e6
+        # Check PCR model (will be checked again by decoratio)
+        self.ampl_model = check_input_pcrmodel_parameters(pcr_main_model, pcr_cycles, log_normal_sd, log_normal_skew, inheff_mean, inheff_sd)
+        self.pcr_cyc    = pcr_cycles
+        self.ratio      = deco_ratio
+        self.base       = base
+        self.max_it     = max_iter
+        self.pol_er     = pol_error
         # If no PCR cycles, return empty PCR clone distribution, otherwise generate distribution
         self.seq_clone_errors_freq = None
         self.seq_clone_errors_vals = None
-        if self.pcr_cyc == 0:
-            # If PCR cycles is None, only the (1, 0) clone is possible
+        if self.ampl_model is None:
+            # If PCR model is None, only the (1, 0) clone is possible
             self.seq_clone_errors_vals = [(0, 0), (1, 0)]
-            self.seq_clone_errors_freq = [0.0, 1.0]
+            self.seq_clone_errors_freq = [ 0.00,   1.00 ]
         else:
             # Amplified PCR duplicate distribution:
-            pcr_model = lambda: simulate_pcr_inherited_efficiency(self.pcr_mu, self.pcr_sig, self.pcr_cyc)
-            ampl_clone_size_distrib = get_library_clone_size_distribution(pcr_model)
-            # Log convert amplified clone size distribution
-            log_ampl_clone_size_distrib = log_convert_ampl_clone_dist(ampl_clone_size_distrib, self.base)
-            # TODO: Update these to the decoratio.AmplModel class. They should generate the log_ampl_cz_d right away.
-            # The args need to be changes. Simply the decoratio.model specification, PCR cyles, and de-co ratio. Error stays the same.
+            # Added for version 1.2.0 using the decoration amplification models
+            ampl_model = decoratio.AmplModel.factory(self.ampl_model)
+            log_ampl_clone_size_distrib = ampl_model.get_ampl_cz_d(self.base)
             # Adjusted amplified PCR error distribution
             single_adj_error_distrib = adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, library_opts.rlen, self.base, self.max_it, self.pol_er)
             # Generate a single distribution that convined probabilities of duplicates and error for PCR clones
@@ -1930,17 +2003,17 @@ class PCRDups:
         return clone_size, clone_error
     # Print class properties
     def __str__(self):
-        if self.pcr_cyc == 0:
+        if self.ampl_model is None:
             return f'''PCR model options:
-    PCR cyles:       {self.pcr_cyc}
-    PCR duplicates:  {self.perc_duplicates:.2%}'''
+    PCR ampl model:          {self.ampl_model} (No PCR)
+    PCR cycles:              {self.pcr_cyc}
+    PCR duplicate rate:      {self.perc_duplicates:.2%}'''
         else:
             return f'''PCR model options:
-    PCR cyles:                {self.pcr_cyc}
-    PCR model mu:             {self.pcr_mu}
-    PCR model sigma:          {self.pcr_sig}
-    Template to reads ratio:  {(1/self.ratio):0.3f}
-    PCR duplicates:           {self.perc_duplicates:.2%}'''
+    PCR ampl model:          {self.ampl_model}
+    PCR cycles:              {self.pcr_cyc}
+    Depth/complexity ratio:  {(self.ratio):0.6g}
+    PCR duplicates rate:     {self.perc_duplicates:.3%}'''
 
 #
 # Extract reads from a sample
