@@ -72,12 +72,12 @@ PCR model options
                           inherited efficiency ('inheff), and inherited efficiency beta ('inheffbeta').  (default = None)
     -c, --pcr-cycles:     Number of PCR cycles.  (default = None)
     --pcr-deco-ratio:     Depth/complexity ratio.  (default = 0.1)
-    --pcr-lognormal-sd:   Stdev for log-normal and log-skew-normal models.  (default = 0.5)
-    --pcr-lognormal-skew: Skew value for log-skew-normal model.  (default = -1)
     --pcr-inheff-mean:    Mean amplification factor for inherited efficiency models.
                           (default = 0.7)
     --pcr-inheff-sd:      Stdev for the amplification factor in the inherited efficiency
                           models.  (default = 0.1)
+    --pcr-lognormal-sd:   Stdev for log-normal and log-skew-normal models.  (default = 0.5)
+    --pcr-lognormal-skew: Skew value for log-skew-normal model.  (default = -1)
 
 make-library-seq()-specific options:
     --make-pop-sim-dir:   Directory containing a previous radinitio.make_population
