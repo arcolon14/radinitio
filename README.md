@@ -55,7 +55,7 @@ Running the `pip` installation, from both PyPI or the the direct installation wi
 
 ## RADinitio manual
 
-A complete version of the **RADinitio** manual including instructions for installation, documentation of command line variables, description of output files, and a tutorial to run the pipeline can be found at the [**RADinitio** website](http://catchenlab.life.illinois.edu/radinitio/ "RADinitio website").
+A complete version of the **RADinitio** manual including instructions for installation, documentation of command line variables, description of output files, and a tutorial to run the pipeline can be found at the [**RADinitio** website](http://catchenlab.life.illinois.edu/radinitio/ "RADinitio website") (Note: needs to be updated to **RADinitio** v `1.2.0`).
 
 ## Pipeline structure
 
@@ -870,6 +870,10 @@ TGCAGGGCTTCCACTCCATACTTGTAAAATTAGGGGAAAACACTTTTTTTAACCTCCCAG...
 
 The contents of `rad_reads/` contain the main output of RADinitio. These reads behave as empirical paired-end reads and are fully compatible with the majority of bioinformatic software. Reads can be exported in both fasta (default) and fastq formats, as specified by the `--read-out-fmt` option in the `radinitio` wrapper. Both output formats report the sample allele information, as well as the indentity of PCR clones.
 
+## Questions?
+
+If you have any questions or are encountering any problems when running **RADinitio**, please drop your questions in the [Stacks-users mailing list](https://groups.google.com/g/stacks-users).
+
 ## Changelog
 
 ### RADinitio `1.2.0` - 2023 Jun 23
@@ -879,7 +883,7 @@ The contents of `rad_reads/` contain the main output of RADinitio. These reads b
 * Feature: Several advanced options available in `radinitio` wrapper
 * Bug Fix: Program now prints warning and stops when no sequences are loaded from genome.
 * Other: General re-working and refactoring of main functions.
-* Other: (Very) long overdue update!
+* Notes: Long overdue update! Finally had time to work on some very needed changes.
 
 ### RADinitio `1.1.1` - 2019 Sep 12
 
