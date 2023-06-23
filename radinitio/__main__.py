@@ -28,18 +28,22 @@ usage = f'''raditio version {VERSION}
 radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(demographic model options)] [(library options)]
 
 Pipeline stages (these options are mutually exclusive):
-    --simulate-all        Run all the RADinitio stages (simulate a population, make a library, and sequence) (Default)
+    --simulate-all        Run all the RADinitio stages (simulate a population, make a library,
+                          and sequence) (Default)
     --make-population     Simulate and process variants. Produces genome-wide VCF.
     --make-library-seq    Simulate and sequence a RAD library. Requires exising variants.
     --tally-rad-loci      Calculate the number of kept rad loci in the genome.
 
 Input/Output files:
     -g, --genome:         Path to reference genome (fasta file, may be gzipped).  (Required)
-    -o, --out-dir:        Path to an output directory where all files will be written.  (Required)
+    -o, --out-dir:        Path to an output directory where all files will be written.
+                          (Required)
 
 Input genome options
-    -l, --chromosomes:    File containing the list of chromosomes (one per line) to simulate.  (default = None)
-    -i, --min-seq-len:    Minimum length in bp required to load a sequence from the genome fasta.  (default = 0)
+    -l, --chromosomes:    File containing the list of chromosomes (one per line) to simulate.
+                          (default = None)
+    -i, --min-seq-len:    Minimum length in bp required to load a sequence from the genome
+                          fasta.  (default = 0)
 
 Demographic model (simple island model)
     -p, --n-pops:         Number of populations in the island model.  (default = 2)
@@ -48,42 +52,70 @@ Demographic model (simple island model)
 
 Library preparation/sequencing:
     -b, --library-type:   Library type (sdRAD or ddRAD).  (default = 'sdRAD')
-    -e, --enz:            Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.).  (default = 'SbfI')
-    -d, --enz2:           Second restriction enzyme for double digest (MspI, MseI, AluI, etc.).  (default = 'MspI')
+    -e, --enz:            Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.).
+                          (default = 'SbfI')
+    -d, --enz2:           Second restriction enzyme for double digest (MspI, MseI, AluI,
+                          etc.).  (default = 'MspI')
     -m, --insert-mean:    Insert size mean in bp.  (default = 350)
     -t, --insert-stdev:   Insert size standard deviation in bp.  (default = 37)
-    -j, --min-insert:     Minimum insert length in bp; overrides insert mean and stdev.  (default = None)
-    -x, --max-insert:     Maximum insert length in bp; overrides insert mean and stdev.  (default = None)
+    -j, --min-insert:     Minimum insert length in bp; overrides insert mean and stdev.
+                          (default = None)
+    -x, --max-insert:     Maximum insert length in bp; overrides insert mean and stdev.
+                          (default = None)
     -v, --coverage:       Sequencing depth of coverage.  (default = 20)
     -r, --read-length:    Sequence read length in bp.  (default = 150)
     -f, --read-out-fmt:   Format for the output reads, FASTA or FASTQ.  (default = 'fasta')
 
 PCR model options
-    -c, --pcr-cycles:     Number of PCR cycles.  (default = 0)
+    -c, --pcr-model:      PCR amplification model from decoratio. Available models are
+                          log-normal ('lognormal'), log-skew-normal ('logskewnormal'),
+                          inherited efficiency ('inheff), and inherited efficiency beta ('inheffbeta').  (default = None)
+    -c, --pcr-cycles:     Number of PCR cycles.  (default = None)
+    --pcr-deco-ratio:     Depth/complexity ratio.  (default = 0.1)
+    --pcr-lognormal-sd:   Stdev for log-normal and log-skew-normal models.  (default = 0.5)
+    --pcr-lognormal-skew: Skew value for log-skew-normal model.  (default = -1)
+    --pcr-inheff-mean:    Mean amplification factor for inherited efficiency models.
+                          (default = 0.7)
+    --pcr-inheff-sd:      Stdev for the amplification factor in the inherited efficiency
+                          models.  (default = 0.1)
 
 make-library-seq()-specific options:
-    --make-pop-sim-dir:  Directory containing a previous radinitio.make_population run. Cannot be the same as out-dir.
+    --make-pop-sim-dir:   Directory containing a previous radinitio.make_population
+                          run. Cannot be the same as out-dir.
 
 Additional options:
-    -V, --version:       Print program version.
-    -h, --help:          Display this help message.
+    -V, --version:        Print program version.
+    -h, --help:           Display this help message.
 
 
 Advanced options (can be left default for the majority of cases):
-    --genome-rec-rate:   MsprimeOptions: Average per-base per-generation recombination rate for the whole genome.  (default = 3e-8)
-    --genome-mut-rate:   MsprimeOptions: Average per-base per-generation mutation rate for the whole genome.  (default = 7e-8)
-    --pop-mig-rate:      MsprimeOptions: Total per-population per-generation immigration rate.  (default = 0.001)
-    --pop-growth-rate:   MsprimeOptions: Population per-generation growth rate.  (deault = 0.0)
-    --lib-bar1-len:      LibraryOptions: Length of the forward-read barcode in bp.  (default = 5)
-    --lib-bar2-len:      LibraryOptions: Length of the reverse-read barcode in bp.  (default = 0)
-    --lib-5-error:       LibraryOptions: Frequency of errors at the 5' end of the reads.  (default = 0.001)
-    --lib-3-error:       LibraryOptions: Frequency of errors at the 3' end of the reads.  (default = 0.01)
-    --lib-min-dist:      LibraryOptions: Minimum distance between adjacent loci from different cutsites in bp.  (default = 1000)
-    --lib-base-len:      LibraryOptions: Base length for reference locus extraction in bp.  (default = 1000)
-    --lib-max-prop-n:    LibraryOptions: Maximum proportion of Ns that can be present in the reference locus sequence.  (default = 0.1)
-    --mut-indel-prob:    MutationModel: Probability of indels.  (default = 0.01)
-    --mut-ins-del-ratio: MutationModel: Ratio of insertions to deletions.  (default = 1.0)
-    --mut-subs-model:    MutationModel: Substitution Model, equal probability (equal), transitions (ts), or transversions (tv).  (default = equal)
+    --genome-rec-rate:    MsprimeOptions: Average per-base per-generation recombination
+                          rate for the whole genome.  (default = 3e-8)
+    --genome-mut-rate:    MsprimeOptions: Average per-base per-generation mutation rate
+                          for the whole genome.  (default = 7e-8)
+    --pop-mig-rate:       MsprimeOptions: Total per-population per-generation immigration
+                          rate.  (default = 0.001)
+    --pop-growth-rate:    MsprimeOptions: Population per-generation growth rate.
+                          (default = 0.0)
+    --lib-bar1-len:       LibraryOptions: Length of the forward-read barcode in bp.
+                          (default = 5)
+    --lib-bar2-len:       LibraryOptions: Length of the reverse-read barcode in bp.
+                          (default = 0)
+    --lib-5-error:        LibraryOptions: Frequency of errors at the 5' end of the
+                          reads.  (default = 0.001)
+    --lib-3-error:        LibraryOptions: Frequency of errors at the 3' end of the
+                          reads.  (default = 0.01)
+    --lib-min-dist:       LibraryOptions: Minimum distance between adjacent loci from
+                          different cutsites in bp.  (default = 1000)
+    --lib-base-len:       LibraryOptions: Base length for reference locus extraction in
+                          bp.  (default = 1000)
+    --lib-max-prop-n:     LibraryOptions: Maximum proportion of Ns that can be present
+                          in the reference locus sequence.  (default = 0.1)
+    --mut-indel-prob:     MutationModel: Probability of indels.  (default = 0.01)
+    --mut-ins-del-ratio:  MutationModel: Ratio of insertions to deletions.  (default = 1.0)
+    --mut-subs-model:     MutationModel: Substitution Model, equal probability (equal),
+                          transitions (ts), or transversions (tv).  (default = equal)
+    --pcr-pol-error:      PCRDups: Probability of PCR errors.  (default = 4.4e-7)
 '''
 
 def parse_args():
@@ -105,7 +137,7 @@ def parse_args():
     p.add_argument('-d', '--enz2',             default='MspI')
     p.add_argument('-m', '--insert-mean',      type=int, default=350)
     p.add_argument('-t', '--insert-stdev',     type=int, default=37)
-    p.add_argument('-c', '--pcr-cycles',       type=int, default=0)
+
     p.add_argument('-v', '--coverage',         type=int, default=20)
     p.add_argument('-r', '--read-length',      type=int, default=150)
     p.add_argument('-f', '--read-out-fmt',     type=str, default='fasta', choices=['fasta', 'fastq', 'FASTA', 'FASTQ'])
@@ -113,6 +145,16 @@ def parse_args():
     p.add_argument('-V', '--version',          action='version', version=f'radinitio version {VERSION}\n')
     p.add_argument('-j', '--min-insert',       default=None)
     p.add_argument('-x', '--max-insert',       default=None)
+
+    p.add_argument('-c', '--pcr-model',        default=None, choices=[None, 'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'])
+    p.add_argument('-y', '--pcr-cycles',       default=None)
+    p.add_argument(      '--pcr-deco-ratio',   type=float, default=0.1)
+    p.add_argument(      '--pcr-lognormal-sd', type=float, default=0.5)
+    p.add_argument(      '--pcr-lognormal-skew', type=float, default=-1)
+    p.add_argument(      '--pcr-inheff-mean',  type=float, default=0.45)
+    p.add_argument(      '--pcr-inheff-sd',    type=float, default=0.2)
+    p.add_argument(      '--pcr-pol-error',    type=float, default=4.4e-7)
+
     p.add_argument(      '--lib-bar1-len',     type=int, default=5)
     p.add_argument(      '--lib-bar2-len',     type=int, default=0)
     p.add_argument(      '--lib-5-error',      type=float, default=0.001)
@@ -147,6 +189,8 @@ def parse_args():
         args.min_insert = int(args.min_insert)
     if args.max_insert is not None:
         args.max_insert = int(args.max_insert)
+    if args.pcr_cycles is not None:
+        args.pcr_cycles = int(args.pcr_cycles) 
 
     return args
 
@@ -234,7 +278,14 @@ def main():
             sys.exit('Need to specify `make_populations` directory when simulating library & sequencing')
         # Define pcr_options
         pcr_opts = ri.PCRDups(
-            pcr_c = args.pcr_cycles,
+            pcr_main_model = args.pcr_model,
+            pcr_cycles = args.pcr_cycles,
+            deco_ratio = args.pcr_deco_ratio,
+            log_normal_sd = args.pcr_lognormal_sd,
+            log_normal_skew = args.pcr_lognormal_skew,
+            inheff_mean = args.pcr_inheff_mean,
+            inheff_sd = args.pcr_inheff_sd,
+            pol_error = args.pcr_pol_error,
             library_opts = library_opts)
         # Call radinitio.make-library_seq
         ri.make_library_seq(
@@ -261,7 +312,14 @@ def main():
             growth_rate=args.pop_growth_rate)
         # Define pcr_options
         pcr_opts = ri.PCRDups(
-            pcr_c = args.pcr_cycles,
+            pcr_main_model = args.pcr_model,
+            pcr_cycles = args.pcr_cycles,
+            deco_ratio = args.pcr_deco_ratio,
+            log_normal_sd = args.pcr_lognormal_sd,
+            log_normal_skew = args.pcr_lognormal_skew,
+            inheff_mean = args.pcr_inheff_mean,
+            inheff_sd = args.pcr_inheff_sd,
+            pol_error = args.pcr_pol_error,
             library_opts = library_opts)
         # Call radinitio.simulate
         ri.simulate(
