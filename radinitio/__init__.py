@@ -187,8 +187,8 @@ def check_invalid_chars_in_genome(genome_dict):
     # Check for equality
     if found_chars.issubset('ACGTN') is False:
         sys.exit('''ERROR: Genome contains non-canonical characters.
-
-Only characters allowed in the sequence are \'A\', \'C\', \'G\', \'T\', and \'N\'''')
+Only characters allowed in the sequence are \'A\', \'C\', \'G\', \'T\', and \'N\'.
+Check the `radinitio.fix_genome_bases()` function for how to correct the FASTA sequence.''')
 
 # Function to generate the popmap from msprime model
 def write_popmap(popmap_file, population_configurations, ploidy = 2):
@@ -2384,16 +2384,16 @@ def make_library_seq(
 #
 
 # Function to fix bases in reference genome
-def fix_genome_bases(genome_dict, output_fa_path):
+def fix_genome_bases(genome_dict, output_fa_path, line_width=60):
     # Check input classes
     assert type(genome_dict) == dict
     assert not os.path.exists(output_fa_path)
     # Set output genome fasta path
     if output_fa_path.endswith('.gz'):
         output_fa_path = output_fa_path.strip('.gz')
-    out_fa = gzip.open('{}.gz'.format(output_fa_path), 'wt')
+    out_fa = gzip.open(f'{output_fa_path}.gz', 'wt')
     # Allowed nucleotides
-    allowed_nucleotides = ['A', 'C', 'G', 'T', 'N']
+    allowed_nucleotides = {'A', 'C', 'G', 'T', 'N'}
     # Define dictionary of ambiguous nucleotides
     ambiguous_nucleotides = {
         'B' : ['C', 'G', 'T'],
@@ -2424,14 +2424,13 @@ def fix_genome_bases(genome_dict, output_fa_path):
             else:
                 sequence_list[i] = 'N'
         # Write output
-        out_fa.write('>{}\n'.format(chromosome.id))
-        line_width = 60
+        out_fa.write(f'>{chromosome.id}\n')
         # Wrap the sequence lines up to `line_width` characters
         seq_str = ''.join(sequence_list)
         start = None
         for start in range(0, len(seq_str), line_width):
             seq_line = seq_str[start:(start+line_width)]
-            out_fa.write('{}\n'.format(seq_line))
+            out_fa.write(f'{seq_line}\n')
 
 
 #
