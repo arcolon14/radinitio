@@ -86,7 +86,8 @@ pipeline.
 The `radinitio` program options are the following:
 
 ```sh
-radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(demographic model options)] [(library options)]
+radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
+    [(demographic model options)] [(library options)] [(pcr options)] [(advanced options)]
 ```
 
 #### Pipeline stages (these options are mutually exclusive)
@@ -99,7 +100,7 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(de
 
 `--tally-rad-loci` : Calculate the number of kept RAD loci in the genome.
 
-#### Required Input/Output
+#### Required input/output
 
 `-g`, `--genome` : (*str*) Path to reference genome (fasta file, may be gzipped). **Required**
 
@@ -107,7 +108,7 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(de
 
 #### Input genome options
 
-`-l`, `--chromosomes` : (*str*) File containing the list of chromosomes (one per line) to simulate. (default = None)
+`-l`, `--chromosomes` : (*str*) File containing the list of chromosomes (one per line) to simulate. (default = `None`)
 
 `-i`, `--min-seq-len` : (*int*) Minimum length in bp required to load a sequence from the genome fasta. (default = 0)
 
@@ -121,29 +122,41 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(de
 
 #### Library preparation/sequencing
 
-`-b`, `--library-type` : (*str*) Library type (sdRAD or ddRAD). (default = 'sdRAD')
+`-b`, `--library-type` : (*str*) Library type (sdRAD or ddRAD). (default = `sdRAD`)
 
-`-e`, `--enz` : (*str*) Restriction enzyme (SbfI, PstI, EcoRI, BamHI, etc.). (default = 'SbfI')
+`-e`, `--enz` : (*str*) Restriction enzyme (*SbfI*, *PstI*, *EcoRI*, *BamHI*, etc.). (default = `SbfI`)
 
-`-d`, `--enz2` : (*str*) Second restriction enzyme for double digest (MspI, MseI, AluI, etc.). (default = 'MspI')
+`-d`, `--enz2` : (*str*) Second restriction enzyme for double digest (*MspI*, *MseI*, *AluI*, etc.). (default = `MspI`)
 
 `-m`, `--insert-mean` : (*int*) Insert size mean in bp. (default = 350)
 
 `-t`, `--insert-stdev` : (*int*) Insert size standard deviation in bp. (default = 37)
 
-`-j`, `--min-insert` : (*int* or *None*) Minimum insert length in bp; overrides `insert-mean` and `insert-stdev`. (default = None)
+`-j`, `--min-insert` : (*int* or *None*) Minimum insert length in bp; overrides `insert-mean` and `insert-stdev`. (default = `None`)
 
-`-x`, `--max-insert` : (*int* or *None*) Maximum insert length in bp; overrides `insert-mean` and `insert-stdev`. (default = None)
+`-x`, `--max-insert` : (*int* or *None*) Maximum insert length in bp; overrides `insert-mean` and `insert-stdev`. (default = `None`)
 
 `-v`, `--coverage` : (*int*) Sequencing coverage. (default = 20)
 
 `-r`, `--read-length` : (*int*) Sequence read length. (default = 150)
 
-`-f`, `--read-out-fmt` : (*str*) Format for the output reads, FASTA or FASTQ. (default = 'fasta')
+`-f`, `--read-out-fmt` : (*str*) Format for the output reads, FASTA or FASTQ. (default = `fasta`)
 
 #### PCR model options
 
-`-c`, `--pcr-cycles` : (*int*) Number of PCR cycles. (default = 0)
+`-c`, `--pcr-model` : (*str*) PCR amplification model from **decoratio**. Available models are log-normal (`lognormal`), log-skew-normal (`logskewnormal`), inherited efficiency (`inheff`), and inherited efficiency beta (`inheffbeta`). (default = `None`)
+
+`-y`, `--pcr-cycles` : (*int*) Number of PCR cycles. (default = `None`)
+
+`--pcr-deco-ratio` : (*float*) **De**pth/**co**mplexity ratio.  (default = 0.1)
+
+`--pcr-inheff-mean`: (*float*) Mean amplification factor for inherited efficiency amplification models (`inheff` and `inheffbeta`). (default = 0.7)
+
+`--pcr-inheff-sd` : (*float*) Standard deviation for the amplification factor in the inherited efficiency amplification models (`inheff` and `inheffbeta`). (default = 0.1)
+
+`--pcr-lognormal-sd`: (*float*) Standard deviation for log-normal (`lognormal`) and log-skew-normal amplification models (`logskewnormal`).  (default = 0.5)
+
+`--pcr-lognormal-skew`: Skew for log-skew-normal (`logskewnormal`) amplification model.  (default = -1)
 
 #### make-library-seq()-specific options
 
@@ -155,7 +168,7 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(de
 
 `-h`, `--help` : Display this help message.
 
-#### Advanced options (can be left default for the majority of cases)
+#### Advanced options (can be left default for the large majority of cases)
 
 `--genome-rec-rate` : (*float*) MsprimeOptions: Average per-base per-generation recombination rate for the whole genome. (default = 3e-8)
 
@@ -183,7 +196,9 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(de
 
 `--mut-ins-del-ratio` : (*float*) MutationModel: Ratio of insertions to deletions. (default = 1.0)
 
-`--mut-subs-model` : (*str*) MutationModel: Substitution Model, equal probability among all substitutions (`equal`), transitions are 2x more likely (`ts`), or transversions are 2x more likely (`tv`). (default = 'equal')
+`--mut-subs-model` : (*str*) MutationModel: Substitution Model, equal probability among all substitutions (`equal`), transitions are 2x more likely (`ts`), or transversions are 2x more likely (`tv`). (default = `equal`)
+
+`--pcr-pol-error` : (*float*) PCRDups: Probability of PCR errors, based on the error rate of the Phusion HF polymerase. (default = 4.4e-7)
 
 ## Examples
 
@@ -251,8 +266,7 @@ radinitio --simulate-all \                 # Execute the complete pipeline
     --insert-mean 350 \                    # Insert size mean of 350bp
     --insert-stdev 37 \                    # Insert size stdev of 37bp
     --coverage 20 \                        # Depth of coverage of 20x
-    --read-length 150 \                    # Read length of 150bp (paired-end 2x150bp)
-    --pcr-cycles 0                         # Do not amplify library
+    --read-length 150                      # Read length of 150bp (paired-end 2x150bp)
 ```
 
 Instead, we can generate a library under completely different parameters. Here, we generate a double-digest RADseq (ddRAD) library, based on the [Peterson et al. (2012)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0037135) protocol. This library uses the *PstI* restriction enzyme as the main (or rare) cutter and *MspI* as the secondary (or common) cutter. Instead of the default insert size distribution (which uses insert size mean and standard deviation), we are specifying a fixed insert size range of 225-475 bp. We are also sequencing this library using 2x100bp paired-end reads (instead of the default 150bp) at a higher coverage of 30x. Additionally, we are retaining only sequences larger than 10 Kbp for the simulations.
@@ -273,9 +287,96 @@ radinitio --simulate-all \                 # Execute the complete pipeline
 
 More advanced parameters for the library preparation options are available in the command line options (e.g., `--lib-bar1-len` to specify length of barcode sequences removed from the reads, or `--lib-5-error`/`--lib-3-error` to control sequencing errors). However, these optionns can be left default for the large majority of simulations. Advanced users can additionally control these options in the `radinitio.LibraryOptions()` class in the Python API.
 
-### PCR duplicate model
+### PCR duplicates model
 
-TODO: add `decoratio` specification
+**RADinitio** can simulate a PCR model, which generates a distribution of PCR clone sizes and errors, which are then used when sampling sequencing reads. This model introduces both PCR duplicate reads and mutations in the sequencing reads, mimicking the error patterns seen in real-life RADseq libraries. The generation of this PCR model is off by default; however, the user can define a the parameters of an amplification model from the `radinitio` wrapper command line options.
+
+When no `--pcr-model` is selection, the `radinitio.log` reports the following information:
+
+```sh
+PCR model options:
+    PCR amplication model:   None (No PCR)
+    PCR cycles:              None
+    PCR duplicate rate:      0.00%
+```
+
+We see that no PCR model was selected (defaults to `None`), thus there were no PCR cycles applied. The PCR duplicate rate is 0%, meaning each individual sequencing reads was sampled from an unique template.
+
+In contrast, the user can choose and apply a PCR model to the downstream data. Since version `1.2.0`, **RADinitio** uses the PCR models described by the **decoratio** software ([Rochette et al. 2023](https://doi.org/10.1111/1755-0998.13800)). These PCR models are largely comprised of two steps: 1) an amplification model (which describes the amplification probability and noise applied over some number of PCR cycles) and 2) a depth/complexity ratio which described how the sequenced reads are sampled from the pool of amplified molecules.
+
+The different PCR models can be specified in `radinitio` using the `--pcr-model` flag. Two main types of models are available, each with two main variants (4 models total). First, the inherited efficiency models described in [Best. et al. (2015)](https://doi.org/10.1038/srep14629). When choosing `--pcr-model inheff` the user controls the amplification probability and noise by controlling the mean (`--pcr-inheff-mean`) and standard deviation (`--pcr-inheff-sd`) of a normal distribution defining the amplification probability of the virtual molecules across a number of PCR amplification cycles (`--pcr-cycles`). A related model, `inheffbeta`, uses a beta distrubition for parametrization purposes instead of the normal distribution, and produces intercheangeable results in the majority of cases. By default, `radinitio` uses 0.7 and 0.1 for the mean and standard deviation of these distributions, respectively.
+
+The second class of amplification models defined the amplification probability based on a log-normal distribution. Both models (`lognormal` and `logskewnormal`) use the standard deviation of the distribution (specified with `--pcr-lognormal-sd`) as the main parameter controlling amplification probability and noise. The `logskewnormal` model used the skew of the distribution (`--pcr-lognormal-skew`) as an additional parameter. For more information of these models and their specification please check the **decoratio** manuscript ([Rochette et al. 2023](https://doi.org/10.1111/1755-0998.13800)) and documentation (<https://bitbucket.org/rochette/decoratio/src/master/>).
+
+In addition to the amplification model, the other (and more important parameter) controlling the PCR duplicate distribution is the **de**pth/**co**mplexity **ratio**. Simply stated, this value describes the ratio of sequenced molecules (the depth of coverage) to the molecular complexity (the number of unique molecules). In other words, if sequencing at 30x, but the complexity is 10 molecules, the library has a depth/complexity ratio of 3:1. This means that, while it is possible to sequence 30 reads, only 10 of then can have unique information and the remaining 20 reads will be duplicates.`radinitio` users can specify this ratio using the `--pcr-deco-ratio` option. Smaller values (<1) will generally reduce the rate of PCR duplicates seen in the simulated library. See [Rochette et al. (2023)](https://doi.org/10.1111/1755-0998.13800) for further information regarding the depth/complexity ratio.
+
+#### Simulating libraries with low/moderate PCR duplicate rate
+
+Using the models and paramters described above, `radinitio` users can simulate a RADseq library containing a low-to-moderate number of PCR duplicates. We are using the default library contruction paramters (single-digest with *SbfI*, 20x coverage, 2x150bp, 350bp insert mean and 37bp insert stdev). Additionally, we are applying an inhertited efficiency amplification model (`--pcr-model inheff`). The mean amplification probability is 45% (`--pcr-inheff-mean 0.45`) with a standard deviation of 20% (`--pcr-inheff-sd 0.2`) for 12 cycles of PCR (`--pcr-cycles 12`). This means that a DNA molecule would have a 45% change of being amplified in each of the 12 PCR cycles. This distribution produces both lower and more noisy amplification probabilityes than the inherited efficienty model defaults (mean of 0.7 and stdev of 0.1 by default); however, we are increasing the noisiness in this example to increase Finally, we are also setting the depth/complexity ratio to 1:10 (`--pcr-deco-ratio 0.10`).
+
+```sh
+radinitio --simulate-all \                 # Execute the complete pipeline
+    --genome ./genome/reference.fa.gz \    # Path to reference genome
+    --out-dir ./simulations_sdRAD/ \       # Path to output directory
+    --library-type sdRAD \                 # Simulate a single-digest library
+    --enz SbfI \                           # Use the SbfI enzyme
+    --insert-mean 350 \                    # Insert size mean of 350bp
+    --insert-stdev 37 \                    # Insert size stdev of 37bp
+    --coverage 20 \                        # Depth of coverage of 20x
+    --read-length 150 \                    # Read length of 150bp (paired-end 2x150bp)
+    --pcr-model inheff \                   # Inherited efficiency amplification model
+    --pcr-cycles 12 \                      # Amplify for 12 PCR cycles
+    --pcr-inheff-mean 0.45 \               # Mean amplification of 45%
+    --pcr-inheff-sd 0.2 \                  # Stdev amplification of 20%
+    --pcr-deco-ratio 0.10                  # De/Co ratio of 1:10 or 0.1
+```
+
+After running this simulation, we can see the description of the PCR model on the `radinitio.log` file:
+
+```sh
+PCR model options:
+    PCR amplication model:   inheff:12:0.45:0.2
+    PCR cycles:              12
+    depth/complexity ratio:  0.1
+    PCR duplicates rate:     17.432%
+```
+
+This PCR model generated a PCR duplicate rate of 17.4%. We can see a per-clone size breakdown of the frequency of these duplicates (i.e., the proportion of clones with a given number of duplicates) in the `sequenced_clone_distrib.tsv` file. Additionally, the log reports the paramter of the model, including the number of cycles, depth/complexity ratio, and the "model string". This "model string" (`inheff:12:0.45:0.2` in this example) is the definition of the model, as specified by **decoratio**. In this example, the string describes (in order, separated by ":"): 1) the selected model (`inheff`), number of PCR cycles (`12`), mean amplification probability (`0.45`), and the amplification probability standard deviation (`0.2`). Different models used by **RADinitio** have different specifications and model string. See the **decoratio** documentation for additional details on model specifications.
+
+#### Simulating libraries with high PCR duplicate rate
+
+**RADinitio** users can also change the PCR amplification models to simulated RADseq libraries with elevated duplicate rates. While this is something researchers want to avoid in their empirical libraries, experimenting with high PCR duplicates in simulations may provide useful to, e.g., observe how the added noise affects the recovery and genotyping of loci and the reconstruction of biological information.
+
+In this example, we repeat the general library construction process from above (single-digest with *SbfI*, 20x coverage, 2x150bp, 350bp insert mean); however, we modify the PCR paramters to 1) increase the noise of the inherited efficiency amplification model , and 2) drastically increase the depth/complexity ratio (from 0.1 to 10).
+
+```sh
+radinitio --simulate-all \                 # Execute the complete pipeline
+    --genome ./genome/reference.fa.gz \    # Path to reference genome
+    --out-dir ./simulations_sdRAD/ \       # Path to output directory
+    --library-type sdRAD \                 # Simulate a single-digest library
+    --enz SbfI \                           # Use the SbfI enzyme
+    --insert-mean 350 \                    # Insert size mean of 350bp
+    --insert-stdev 37 \                    # Insert size stdev of 37bp
+    --coverage 20 \                        # Depth of coverage of 20x
+    --read-length 150 \                    # Read length of 150bp (paired-end 2x150bp)
+    --pcr-model inheff \                   # Inherited efficiency amplification model
+    --pcr-cycles 12 \                      # Amplify for 12 PCR cycles
+    --pcr-inheff-mean 0.25 \               # Mean amplification of 25%
+    --pcr-inheff-sd 0.5 \                  # Stdev amplification of 50%
+    --pcr-deco-ratio 10                    # De/Co ratio of 10:1 or 10
+```
+
+After completing the simulation, we evaluate the results provided in the `radinitio.log` file.
+
+```sh
+PCR model options:
+    PCR amplication model:   inheff:12:0.25:0.5
+    PCR cycles:              12
+    depth/complexity ratio:  10
+    PCR duplicates rate:     94.019%
+```
+
+We obtain 94% PCR duplicates! Notice how we didn't change the number of PCR cycles, after all their individual contribution to PCR duplicate is negligible (see [Rochette et al. (2023)](https://doi.org/10.1111/1755-0998.13800)). This increase in PCR duplicates is mainly the product of the depth/complexity ratio, as we are sequencing 10x more reads than there are available molecules in the library. This is further exacerbated by the increased noisiness in the PCR amplificaton. While this is an extreme case, it provides an example of the behavior of the PCR models in **RADinitio** and provides useful guidelines for the monitoring of empirical RADseq experiments when elevated PCR duplicate rates are observed.
 
 ### Changing the demographic model
 
@@ -301,7 +402,7 @@ The options in the wrapper are useful for more general simulations, e.g., studyi
 
 ### Tallying RAD loci in the genome
 
-A very common application of **RADinitio** is simulating an *in silico* digestion to estimate the number of RADseq loci in an experiment. This estimation is commonly used to estimate sequencing coverage and individuals in a library during experimental design (see section 2.3 in [Rivera-Colón & Catchen (2022)](https://doi.org/10.1007/978-1-0716-2313-8_7) for an example).
+Perhaps the common application of **RADinitio** is simulating an *in silico* digestion to estimate the number of RADseq loci in an experiment. This estimation is commonly used to estimate sequencing coverage and individuals in a library during experimental design (see section 2.3 in [Rivera-Colón & Catchen (2022)](https://doi.org/10.1007/978-1-0716-2313-8_7) for an example).
 
 An estimation of the number of RADseq loci in a genome can be easily generated using the `--tally-rad-loci` option in the `radinitio` wrapper script. This option only identifies and filters the RADseq loci found in the genome based on the library properties, skipping the simulation of the population(s) and the generation of sequencing reads.
 
@@ -329,7 +430,7 @@ Extracting RAD loci...
     See `./output/tally-rad-loci/ri_sdRAD_sbfI/ref_loci_vars/reference_rad_loci.stats.gz` for a detailed description of the per-cutsite position and status.
 ```
 
-**RADinitio** foind 6,120 *SbfI* loci in the genome. As this is a single-digest library, this means 3,060 instances of the *SbfI* recognition sequence (`CC|TGCAGG`), each yielding two loci in the negative and positive DNA strands. The two loci originating from a single restriction enzyme cutsite are treated as separate objects and are independently filtered. As stated by the log, these 6 thousand loci can be used to estimate sequencing coverage and number of pooled individuals in the real library.
+In this example, **RADinitio** foind 6,120 *SbfI* loci in the genome. Since this is a single-digest library, this means 3,060 instances of the *SbfI* recognition sequence (`CC|TGCAGG`), each yielding two loci in the negative and positive DNA strands. The two loci originating from a single restriction enzyme cutsite are treated as separate objects and are independently filtered. As stated by the log, these 6 thousand loci can be used to estimate sequencing coverage and number of pooled individuals in the real library.
 
 However, not all loci are retained for downstream analysis. **RADinitio** filters certain loci based on the properties of the sequence. For example, here 3 loci are removed from the analysis as they are too close to the end of the sequence. By default, this distance is equal to the base size of each reference locus. By default, this distance is 1Kbp, and can be controlled with the `--lib-base-len` advanced option. These loci are removed since it would not be possible to extract a complete sequence from the reference. Also, loci can be removed if their reference sequence contains an excess of uncalled bases (or `N`s), by default 10% (controlled with the `--lib-max-prop-n` advanced option). These loci are removed to prevent extracting loci spanning large gaps or regions of uncertain sequences.
 
@@ -471,7 +572,7 @@ Using the `--make-library-seq` option from the `radinitio` wrapper, the user can
 
 To run `radinitio` in the `--make-library-seq` pipeline stage, the user most provide a directory containing an existing population simulation (`--make-pop-sim-dir`). This directory must not be the same output directory for the run, and most contain a genome-wide master VCF as well as a population map, as described above for `--make-population`.
 
-Here, we take our previous simulation of 6 populations and 150 individuals and simulate a single-digest RADseq library. The library will have a mean insert size of 450 bp (stdev of 50bp), will be amplified using 9 cycles of PCR, and sequenced to 30x of coverage. We will additionally simulate over a specific set of chromosomes in the reference sequence.
+Here, we take our previous simulation of 6 populations and 150 individuals and simulate a single-digest RADseq library. The library will have a mean insert size of 450 bp (stdev of 50bp), will be PCR amplified using a default inherited efficiency model for 9 cycles, and sequenced to 30x of coverage. We will additionally simulate over a specific set of chromosomes in the reference sequence.
 
 ```sh
 radinitio --make-library-seq \                 # Simulate and sequence a library
@@ -483,13 +584,14 @@ radinitio --make-library-seq \                 # Simulate and sequence a library
     --enz SbfI \                               # Use the SbfI enzyme
     --insert-mean 450 \                        # Insert size mean of 450bp
     --insert-stdev 50 \                        # Insert size std deviation of 50bp
+    --pcr-model inheff \                       # Inherited efficiency amplification model
     --pcr-cycles 9 \                           # Amplify for 9 PCR cycles
     --coverage 30 \                            # Sequence to 30x coverage
     --read-length 100 \                        # Read length of 100bp (2x100bp paired-end)
     --read-out-fmt fastq                       # Export reads in FASTQ format
 ```
 
-Additionally, we will simulate a double-digest library over that same existing population. The ddRAD library will be generated with the *PstI* and *MspI* restriction enzymes, and size selected for a 250-450bp insert size range. The library will be amplified using 9 cycles of PCR, and sequenced to 30x of coverage using 2x100bp reads. We will additionally simulate over a specific set of chromosomes in the reference sequence.
+Additionally, we will simulate a double-digest library over that same existing population. The ddRAD library will be generated with the *PstI* and *MspI* restriction enzymes, and size selected for a 250-450bp insert size range. The library will be PCR amplified using an inherited efficiency model for 9 cycles, and sequenced to 30x of coverage using 2x100bp reads. We will additionally simulate over a specific set of chromosomes in the reference sequence.
 
 ```sh
 radinitio --make-library-seq \                 # Simulate and sequence a library
@@ -502,6 +604,7 @@ radinitio --make-library-seq \                 # Simulate and sequence a library
     --enz2 MspI \                              # Use the MspI enzyme as the secondary (common) cutter
     --min-insert 250 \                         # Minimum insert size of 250 bp
     --min-insert 450                           # Maximum insert size of 450 bp
+    --pcr-model inheff \                       # Inherited efficiency amplification model
     --pcr-cycles 9 \                           # Amplify for 9 PCR cycles
     --coverage 30 \                            # Sequence to 30x coverage
     --read-length 100 \                        # Read length of 100bp (2x100bp paired-end)
