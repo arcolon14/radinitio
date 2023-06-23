@@ -312,7 +312,7 @@ In addition to the amplification model, the other (and more important parameter)
 
 #### Simulating libraries with low/moderate PCR duplicate rate
 
-Using the models and paramters described above, `radinitio` users can simulate a RADseq library containing a low-to-moderate number of PCR duplicates. We are using the default library contruction paramters (single-digest with *SbfI*, 20x coverage, 2x150bp, 350bp insert mean and 37bp insert stdev). Additionally, we are applying an inhertited efficiency amplification model (`--pcr-model inheff`). The mean amplification probability is 45% (`--pcr-inheff-mean 0.45`) with a standard deviation of 20% (`--pcr-inheff-sd 0.2`) for 12 cycles of PCR (`--pcr-cycles 12`). This means that a DNA molecule would have a 45% change of being amplified in each of the 12 PCR cycles. This distribution produces both lower and more noisy amplification probabilityes than the inherited efficienty model defaults (mean of 0.7 and stdev of 0.1 by default); however, we are increasing the noisiness in this example to increase Finally, we are also setting the depth/complexity ratio to 1:10 (`--pcr-deco-ratio 0.10`).
+Using the models and paramters described above, `radinitio` users can simulate a RADseq library containing a low-to-moderate number of PCR duplicates. We are using the default library contruction paramters (single-digest with *SbfI*, 20x coverage, 2x150bp reads, 350bp insert mean and 37bp insert stdev). Additionally, we are applying an inhertited efficiency amplification model (`--pcr-model inheff`). The mean amplification probability is 45% (`--pcr-inheff-mean 0.45`) with a standard deviation of 20% (`--pcr-inheff-sd 0.2`) for 12 cycles of PCR (`--pcr-cycles 12`). This means that a DNA molecule would have a 45% change of being amplified in each of the 12 PCR cycles. This distribution produces both lower and more noisy amplification probabilityes than the inherited efficienty model defaults (mean of 0.7 and stdev of 0.1 by default); however, we are increasing the noisiness in this example to increase Finally, we are also setting the depth/complexity ratio to 1:10 (`--pcr-deco-ratio 0.10`).
 
 ```sh
 radinitio --simulate-all \                 # Execute the complete pipeline
@@ -347,7 +347,7 @@ This PCR model generated a PCR duplicate rate of 17.4%. We can see a per-clone s
 
 **RADinitio** users can also change the PCR amplification models to simulated RADseq libraries with elevated duplicate rates. While this is something researchers want to avoid in their empirical libraries, experimenting with high PCR duplicates in simulations may provide useful to, e.g., observe how the added noise affects the recovery and genotyping of loci and the reconstruction of biological information.
 
-In this example, we repeat the general library construction process from above (single-digest with *SbfI*, 20x coverage, 2x150bp, 350bp insert mean); however, we modify the PCR paramters to 1) increase the noise of the inherited efficiency amplification model , and 2) drastically increase the depth/complexity ratio (from 0.1 to 10).
+In this example, we repeat the general library construction process from above (single-digest with *SbfI*, 20x coverage, 2x150bp reads, 350bp insert mean); however, we modify the PCR paramters to 1) increase the noise of the inherited efficiency amplification model , and 2) drastically increase the depth/complexity ratio (from 0.1 to 10).
 
 ```sh
 radinitio --simulate-all \                 # Execute the complete pipeline
@@ -377,6 +377,8 @@ PCR model options:
 ```
 
 We obtain 94% PCR duplicates! Notice how we didn't change the number of PCR cycles, after all their individual contribution to PCR duplicate is negligible (see [Rochette et al. (2023)](https://doi.org/10.1111/1755-0998.13800)). This increase in PCR duplicates is mainly the product of the depth/complexity ratio, as we are sequencing 10x more reads than there are available molecules in the library. This is further exacerbated by the increased noisiness in the PCR amplificaton. While this is an extreme case, it provides an example of the behavior of the PCR models in **RADinitio** and provides useful guidelines for the monitoring of empirical RADseq experiments when elevated PCR duplicate rates are observed.
+
+WARNING: Very noisy PCR amplification models can take a long time to run. Similarly, models with *very* extreme values can also fail due to several reasons. In one example, if amplified clones reach very large sizes, they can trigger infinity-related errors when extracting the amplified clone size distribution.
 
 ### Changing the demographic model
 
