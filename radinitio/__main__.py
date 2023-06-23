@@ -25,7 +25,8 @@ VERSION = ri.__version__
 
 usage = f'''raditio version {VERSION}
 
-radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] [(demographic model options)] [(library options)]
+radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
+    [(demographic model options)] [(library options)] [(pcr options)] [(advanced options)]
 
 Pipeline stages (these options are mutually exclusive):
     --simulate-all        Run all the RADinitio stages (simulate a population, make a library,
@@ -69,15 +70,16 @@ Library preparation/sequencing:
 PCR model options
     -c, --pcr-model:      PCR amplification model from decoratio. Available models are
                           log-normal ('lognormal'), log-skew-normal ('logskewnormal'),
-                          inherited efficiency ('inheff), and inherited efficiency beta ('inheffbeta').  (default = None)
-    -c, --pcr-cycles:     Number of PCR cycles.  (default = None)
+                          inherited efficiency ('inheff'), and inherited efficiency beta
+                          ('inheffbeta').  (default = None)
+    -y, --pcr-cycles:     Number of PCR cycles.  (default = None)
     --pcr-deco-ratio:     Depth/complexity ratio.  (default = 0.1)
     --pcr-inheff-mean:    Mean amplification factor for inherited efficiency models.
                           (default = 0.7)
     --pcr-inheff-sd:      Stdev for the amplification factor in the inherited efficiency
                           models.  (default = 0.1)
-    --pcr-lognormal-sd:   Stdev for log-normal and log-skew-normal models.  (default = 0.5)
-    --pcr-lognormal-skew: Skew value for log-skew-normal model.  (default = -1)
+    --pcr-lognormal-sd:   Stdev for log-normal and log-skew-normal models.  (default = 0.2)
+    --pcr-lognormal-skew: Skew for log-skew-normal model.  (default = -1)
 
 make-library-seq()-specific options:
     --make-pop-sim-dir:   Directory containing a previous radinitio.make_population
@@ -149,10 +151,10 @@ def parse_args():
     p.add_argument('-c', '--pcr-model',        default=None, choices=[None, 'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'])
     p.add_argument('-y', '--pcr-cycles',       default=None)
     p.add_argument(      '--pcr-deco-ratio',   type=float, default=0.1)
-    p.add_argument(      '--pcr-lognormal-sd', type=float, default=0.5)
+    p.add_argument(      '--pcr-lognormal-sd', type=float, default=0.2)
     p.add_argument(      '--pcr-lognormal-skew', type=float, default=-1)
-    p.add_argument(      '--pcr-inheff-mean',  type=float, default=0.45)
-    p.add_argument(      '--pcr-inheff-sd',    type=float, default=0.2)
+    p.add_argument(      '--pcr-inheff-mean',  type=float, default=0.7)
+    p.add_argument(      '--pcr-inheff-sd',    type=float, default=0.1)
     p.add_argument(      '--pcr-pol-error',    type=float, default=4.4e-7)
 
     p.add_argument(      '--lib-bar1-len',     type=int, default=5)
