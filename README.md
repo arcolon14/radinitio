@@ -882,6 +882,11 @@ If you have any questions or are encountering any problems when running **RADini
 
 ## Changelog
 
+### RADinitio `1.2.1` - 2023 Jun 26
+
+* Bug Fix: Updated error in `setup.py` python version requirements.
+* Others: Fixed typos and other small errors in the docs.
+
 ### RADinitio `1.2.0` - 2023 Jun 23
 
 * Feature: Updated to `decoratio` PCR amplification models
