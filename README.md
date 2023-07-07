@@ -341,7 +341,7 @@ PCR model options:
     PCR duplicates rate:     17.432%
 ```
 
-This PCR model generated a PCR duplicate rate of 17.4%. We can see a per-clone size breakdown of the frequency of these duplicates (i.e., the proportion of clones with a given number of duplicates) in the `sequenced_clone_distrib.tsv` file. Additionally, the log reports the parameters of the model, including the number of cycles, depth/complexity ratio, and the "model string". This "model string" (`inheff:12:0.45:0.2` in this example) is the definition of the model, as specified by **decoratio**. In this example, the string describes (in order, separated by ":"): 1) the selected model (`inheff`), 2) number of PCR cycles (`12`), 3) mean amplification probability (`0.45`), and 4) the amplification probability standard deviation (`0.2`). Different PCR models used by **RADinitio** have different specifications and model string. See the **decoratio** documentation for additional details on PCR model specifications.
+This PCR model generated a PCR duplicate rate of 17.4%. We can see a per-clone size breakdown of the frequency of these duplicates (i.e., the proportion of clones with a given number of duplicates) in the `sequenced_clone_distrib.tsv` file. Additionally, the log reports the parameters of the model, including the number of cycles, depth/complexity ratio, and the "model string". This "model string" (`inheff:12:0.45:0.2` in this example) is the definition of the model, as specified by **decoratio**. In this example, the string describes (in order, separated by "`:`"): 1) the selected model (`inheff`), 2) number of PCR cycles (`12`), 3) mean amplification probability (`0.45`), and 4) the amplification probability standard deviation (`0.2`). Different PCR models used by **RADinitio** have different specifications and model string. See the **decoratio** documentation for additional details on PCR model specifications.
 
 #### Simulating libraries with high PCR duplicate rates
 
@@ -627,8 +627,8 @@ The simplest way to generate a chromosome list file is to extract the sequence I
 5. Save to new file
 
 ```sh
-# Create a chrom_list.tsv from all the sequences in the gzipped reference
-zcat reference.fa.gz | grep '^>' | cut -f1 -d ' ' | tr -d '>' > chrom_list.tsv
+# Create a chrom_list.txt from all the sequences in the gzipped reference
+zcat reference.fa.gz | grep '^>' | cut -f1 -d ' ' | tr -d '>' > chrom_list.txt
 ```
 
 The user can apply other filters to remove additional sequences.
@@ -660,7 +660,7 @@ chr5   29222005  129961399  60  61
 The first and second columns correspond to the sequence IDs (notice they don't have the "`>`") and lengths, respectively. We can generate a chromosome list by, for example, filtering the sequences by length. Here we filter the `fai` file to generate a chromosome list containing only sequences larger than 1Mbp using the program `awk`:
 
 ```sh
-cat reference.fa.fai | awk '$2 > 1000000 {print $1}' > chrom_list.1mbp.tsv
+cat reference.fa.fai | awk '$2 > 1000000 {print $1}' > chrom_list.1mbp.txt
 ```
 
 ## Output directories
@@ -960,8 +960,8 @@ University of Illinois at Urbana-Champaign
 <angelgr2@illinois.edu> / <arcolon14@gmail.com>
 
 **Nicolas Rochette**  
-Department of Evolution, Ecology, and Behavior  
-University of Illinois at Urbana-Champaign  
+Department of Ecology and Evolutionary Biology  
+Princeton University  
 <nic.rochette@gmail.com>
 
 **Julian Catchen**  
