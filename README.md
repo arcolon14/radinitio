@@ -341,7 +341,7 @@ PCR model options:
     PCR duplicates rate:     17.432%
 ```
 
-This PCR model generated a PCR duplicate rate of 17.4%. We can see a per-clone size breakdown of the frequency of these duplicates (i.e., the proportion of clones with a given number of duplicates) in the `sequenced_clone_distrib.tsv` file. Additionally, the log reports the parameters of the model, including the number of cycles, depth/complexity ratio, and the "model string". This "model string" (`inheff:12:0.45:0.2` in this example) is the definition of the model, as specified by **decoratio**. In this example, the string describes (in order, separated by ":": 1) the selected model (`inheff`), 2) number of PCR cycles (`12`), 3) mean amplification probability (`0.45`), and 4) the amplification probability standard deviation (`0.2`). Different PCR models used by **RADinitio** have different specifications and model string. See the **decoratio** documentation for additional details on PCR model specifications.
+This PCR model generated a PCR duplicate rate of 17.4%. We can see a per-clone size breakdown of the frequency of these duplicates (i.e., the proportion of clones with a given number of duplicates) in the `sequenced_clone_distrib.tsv` file. Additionally, the log reports the parameters of the model, including the number of cycles, depth/complexity ratio, and the "model string". This "model string" (`inheff:12:0.45:0.2` in this example) is the definition of the model, as specified by **decoratio**. In this example, the string describes (in order, separated by ":"): 1) the selected model (`inheff`), 2) number of PCR cycles (`12`), 3) mean amplification probability (`0.45`), and 4) the amplification probability standard deviation (`0.2`). Different PCR models used by **RADinitio** have different specifications and model string. See the **decoratio** documentation for additional details on PCR model specifications.
 
 #### Simulating libraries with high PCR duplicate rates
 
@@ -900,6 +900,8 @@ FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...
 ## Questions?
 
 If you have any questions or are encountering any problems when running **RADinitio**, please drop your questions in the [Stacks-users mailing list](https://groups.google.com/g/stacks-users).
+
+To check frequently asked questions and to get additional and expanded examples, see the [**RADinitio** manual](https://catchenlab.life.illinois.edu/radinitio/manual/ "RADinitio manual").
 
 ## Changelog
 
