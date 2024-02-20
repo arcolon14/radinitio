@@ -1,4 +1,17 @@
-RADinitio 1.1.1 - 2020 June 24
+RADinitio 1.2.1 - 2023 Jun 26
+-----------------------------
+    Bug Fix: Updated error in `setup.py` python version requirements.
+    Others: Fixed typos and other small errors in the docs.
+
+RADinitio 1.2.0 - 2023 Jun 23
+-----------------------------
+    Feature: Updated to `decoratio` PCR amplification models
+    Feature: Updated reporting of RAD loci tally
+    Feature: Several advanced options available in `radinitio` wrapper
+    Bug Fix: Program now prints warning and stops when no sequences are loaded from genome.
+    Other: General re-working and refactoring of main functions.
+
+RADinitio 1.1.1 - 2020 Jun 24
 ------------------------------
     Migrated to new `git` repository.
 

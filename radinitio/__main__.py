@@ -32,7 +32,7 @@ Pipeline stages (these options are mutually exclusive):
     --simulate-all        Run all the RADinitio stages (simulate a population, make a library,
                           and sequence) (Default)
     --make-population     Simulate and process variants. Produces genome-wide VCF.
-    --make-library-seq    Simulate and sequence a RAD library. Requires exising variants.
+    --make-library-seq    Simulate and sequence a RAD library. Requires existing variants.
     --tally-rad-loci      Calculate the number of kept rad loci in the genome.
 
 Input/Output files:

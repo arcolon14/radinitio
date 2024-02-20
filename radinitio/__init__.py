@@ -159,7 +159,7 @@ def load_genome(fasta_f, chrom_selection=None, min_seq_len=0):
     # Report sequences loaded
     n_chrs = len(genome_dict)
     print(f'    Read {seqs_read:,} sequences from the input FASTA.', flush=True)
-    print(f'    Loaded {n_chrs:,} chromsome/scaffold sequences.', flush=True)
+    print(f'    Loaded {n_chrs:,} chromosome/scaffold sequences.', flush=True)
     # Check for invalid characters in the genome
     check_invalid_chars_in_genome(genome_dict)
     # Return genome dictionary
@@ -2013,12 +2013,12 @@ class PCRDups:
     def __str__(self):
         if self.ampl_model is None:
             return f'''PCR model options:
-    PCR amplication model:   {self.ampl_model} (No PCR)
+    PCR amplification model: {self.ampl_model} (No PCR)
     PCR cycles:              {self.pcr_cyc}
     PCR duplicate rate:      {self.perc_duplicates:.2%}'''
         else:
             return f'''PCR model options:
-    PCR amplication model:   {self.ampl_model}
+    PCR amplification model: {self.ampl_model}
     PCR cycles:              {self.pcr_cyc}
     depth/complexity ratio:  {(self.ratio):0.6g}
     PCR duplicates rate:     {self.perc_duplicates:.3%}'''
