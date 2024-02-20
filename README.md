@@ -6,7 +6,7 @@
 
 If you use **RADinitio** in your work, please cite the [2021 *Mol Ecol Resour*](https://doi.org/10.1111/1755-0998.13163) manuscript:
 
-> Rivera-Colón, AG, Rochette, NC, Catchen, JM. (2021) Simulation with RADinitio improves RADseq experimental design and sheds light on sources of missing data. *Mol Ecol Resour* 21: 363– 378. <https://doi.org/10.1111/1755-0998.13163>
+> Rivera-Colon, AG, Rochette, NC, Catchen, JM. (2021) Simulation with RADinitio improves RADseq experimental design and sheds light on sources of missing data. *Mol Ecol Resour* 21: 363-378. <https://doi.org/10.1111/1755-0998.13163>
 
 ## Installation
 
@@ -40,7 +40,7 @@ For more information regarding the `pip` installation, please visit the [pip use
 
 ### Requirements and dependencies
 
-**RADinitio** requires Python 3.7 or higher.
+**RADinitio** requires Python 3.9 or higher.
 
 **RADinitio** depends on the following non-default Python packages:
 
@@ -880,6 +880,10 @@ If you have any questions or are encountering any problems when running **RADini
 
 ## Changelog
 
+### RADinitio `1.2.2` - 2024 Feb 20
+
+* Others: Changed Python requirements to `>=3.9.0`, since support for older versions has been dropped from `numpy` and other dependencies.
+
 ### RADinitio `1.2.1` - 2023 Jun 26
 
 * Bug Fix: Updated error in `setup.py` python version requirements.
@@ -929,17 +933,15 @@ If you have any questions or are encountering any problems when running **RADini
 
 ## Authors
 
-**Angel G. Rivera-Colón**  
-Department of Evolution, Ecology, and Behavior  
-University of Illinois at Urbana-Champaign  
-<angelgr2@illinois.edu> / <arcolon14@gmail.com>
+**Angel G. Rivera-Colon**  
+Institute of Ecology and Evolution, University of Oregon  
+Department of Evolution, Ecology, and Behavior, University of Illinois at Urbana-Champaign  
+<arcolon14@gmail.com>
 
 **Nicolas Rochette**  
-Department of Evolution, Ecology, and Behavior  
-University of Illinois at Urbana-Champaign  
+Department of Evolution, Ecology, and Behavior, University of Illinois at Urbana-Champaign  
 <nic.rochette@gmail.com>
 
 **Julian Catchen**  
-Department of Evolution, Ecology, and Behavior  
-University of Illinois at Urbana-Champaign  
+Department of Evolution, Ecology, and Behavior, University of Illinois at Urbana-Champaign  
 <jcatchen@illinois.edu>
