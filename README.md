@@ -6,7 +6,7 @@
 
 If you use **RADinitio** in your work, please cite the [2021 *Mol Ecol Resour*](https://doi.org/10.1111/1755-0998.13163) manuscript:
 
-> Rivera-Colón, AG, Rochette, NC, Catchen, JM. (2021) Simulation with RADinitio improves RADseq experimental design and sheds light on sources of missing data. *Mol Ecol Resour* 21: 363– 378. <https://doi.org/10.1111/1755-0998.13163>
+> Rivera-Colon, AG, Rochette, NC, Catchen, JM. (2021) Simulation with RADinitio improves RADseq experimental design and sheds light on sources of missing data. *Mol Ecol Resour* 21: 363-378. <https://doi.org/10.1111/1755-0998.13163>
 
 ## Installation
 
@@ -40,7 +40,7 @@ For more information regarding the `pip` installation, please visit the [pip use
 
 ### Requirements and dependencies
 
-**RADinitio** requires Python 3.7 or higher.
+**RADinitio** requires Python 3.9 or higher.
 
 **RADinitio** depends on the following non-default Python packages:
 
@@ -53,7 +53,7 @@ Running the `pip` installation, from both PyPI or the the direct installation wi
 
 ## RADinitio manual
 
-A complete version of the **RADinitio** manual including instructions for installation, documentation of command line variables, description of output files, and a tutorial to run the pipeline can be found at the [**RADinitio** website](http://catchenlab.life.illinois.edu/radinitio/ "RADinitio website").
+A complete version of the **RADinitio** manual including instructions for installation, documentation of command line variables, description of output files, and a tutorial to run the pipeline can be found at the [**RADinitio** website](http://catchenlab.life.illinois.edu/radinitio/ "RADinitio website") (Note: needs to be updated to **RADinitio** v `1.2.0`).
 
 ## Pipeline structure
 
@@ -283,7 +283,7 @@ radinitio --simulate-all \                 # Execute the complete pipeline
     --read-length 100                      # Read length of 100bp (paired-end 2x100bp)
 ```
 
-More advanced parameters for the library preparation options are available in the command line options (e.g., `--lib-bar1-len` to specify the length of barcode sequences removed from the reads), or `--lib-5-error`/`--lib-3-error` to control sequencing errors). However, these options can be left default for the vast majority of simulations. Advanced users can additionally control these options in the `radinitio.LibraryOptions()` class in the Python API.
+More advanced parameters for the library preparation options are available in the command line options (e.g., `--lib-bar1-len` to specify the length of barcode sequences removed from the reads, or `--lib-5-error`/`--lib-3-error` to control sequencing errors). However, these options can be left default for the vast majority of simulations. Advanced users can additionally control these options in the `radinitio.LibraryOptions()` class in the Python API.
 
 ### PCR duplicates model
 
@@ -291,11 +291,11 @@ More advanced parameters for the library preparation options are available in th
 
 The **RADinitio** pipeline can simulate a PCR model, which generates a distribution of PCR clone sizes and errors, which are then used when sampling sequencing reads. This model introduces both PCR duplicate reads and mutations in the sequencing reads, mimicking the error patterns seen in real-life RADseq libraries. The generation of this PCR model is off by default; however, the user can define the parameters of an amplification model from the `radinitio` wrapper command line options, or with the `radinitio.PCRDups()` class in the Python API.
 
-When no `--pcr-model` is selected, the `radinitio.log` reports the following information:
+When no `--pcr-model` is selection, the `radinitio.log` reports the following information:
 
 ```sh
 PCR model options:
-    PCR amplification model: None (No PCR)
+    PCR amplification model:   None (No PCR)
     PCR cycles:              None
     PCR duplicate rate:      0.00%
 ```
@@ -341,13 +341,13 @@ PCR model options:
     PCR duplicates rate:     17.432%
 ```
 
-This PCR model generated a PCR duplicate rate of 17.4%. We can see a per-clone size breakdown of the frequency of these duplicates (i.e., the proportion of clones with a given number of duplicates) in the `sequenced_clone_distrib.tsv` file. Additionally, the log reports the parameters of the model, including the number of cycles, depth/complexity ratio, and the "model string". This "model string" (`inheff:12:0.45:0.2` in this example) is the definition of the model, as specified by **decoratio**. In this example, the string describes (in order, separated by "`:`"): 1) the selected model (`inheff`), 2) number of PCR cycles (`12`), 3) mean amplification probability (`0.45`), and 4) the amplification probability standard deviation (`0.2`). Different PCR models used by **RADinitio** have different specifications and model string. See the **decoratio** documentation for additional details on PCR model specifications.
+This PCR model generated a PCR duplicate rate of 17.4%. We can see a per-clone size breakdown of the frequency of these duplicates (i.e., the proportion of clones with a given number of duplicates) in the `sequenced_clone_distrib.tsv` file. Additionally, the log reports the parameters of the model, including the number of cycles, depth/complexity ratio, and the "model string". This "model string" (`inheff:12:0.45:0.2` in this example) is the definition of the model, as specified by **decoratio**. In this example, the string describes (in order, separated by ":"): 1) the selected model (`inheff`), number of PCR cycles (`12`), mean amplification probability (`0.45`), and the amplification probability standard deviation (`0.2`). Different models used by **RADinitio** have different specifications and model string. See the **decoratio** documentation for additional details on model specifications.
 
 #### Simulating libraries with high PCR duplicate rates
 
 **RADinitio** users can also change the PCR amplification models to simulated RADseq libraries with elevated duplicate rates. While this is something researchers want to avoid in their empirical libraries, experimenting with high PCR duplicates in simulations may be useful (e.g., to observe how the added noise affects the recovery and genotyping of loci and the reconstruction of biological information).
 
-In this example, we repeat the general library construction process from above (single-digest with *SbfI*, 20x coverage, 2x150bp reads, 350bp insert mean); however, we modify the PCR parameters to 1) increase the noise of the inherited efficiency amplification model, and 2) drastically increase the depth/complexity ratio (from 0.1 to 10).
+In this example, we repeat the general library construction process from above (single-digest with *SbfI*, 20x coverage, 2x150bp reads, 350bp insert mean); however, we modify the PCR parameters to 1) increase the noise of the inherited efficiency amplification model , and 2) drastically increase the depth/complexity ratio (from 0.1 to 10).
 
 ```sh
 radinitio --simulate-all \                 # Execute the complete pipeline
@@ -485,7 +485,7 @@ Extracting RAD loci...
     Retained 21,148 loci (81.8%) for downstream analysis.
 ```
 
-As expected, given the smaller restriction enzyme recognition sequence, we find far more *EcoRI* loci in the genome - 25.8 thousand compared to the 6 thousand found with *SbfI*. When preparing an empirical library, the user would have to take into account how this order of magnitude difference in the number of loci would impact sequencing coverage and the number of samples in a library. Most importantly, we see how the increase in the number of loci impacts their filtering, as a higher proportion of loci are removed due to close proximity.
+As expected, given the smaller restriction enzyme recognition sequence, we find far more *EcoRI* loci in the genome--25.8 thousand compared to the 6 thousand found with *SbfI*. When preparing an empirical library, the user would have to take into account how this order of magnitude difference in the number of loci would impact sequencing coverage and the number of samples in a library. Most importantly, we see how the increase in the number of loci impacts their filtering, as a higher proportion of loci are removed due to close proximity.
 
 #### Tallying loci in ddRAD libraries
 
@@ -516,7 +516,7 @@ Extracting RAD loci...
     Retained 13,151 loci (81.9%) for downstream analysis.
 ```
 
-As for the single-digest examples above, for ddRAD libraries the `radinitio.log` file reports a total number of loci found in the genome (16 thousand in this example) which can be used for coverage estimations. Similarly, the log reports the filter of loci due to proximity with other loci and/or to the edge of sequences. A key difference between the single- and double-digest simulations is that **RADinitio** reports the presence of additional ddRAD loci present outside the size range. The line starting with "`Note`" reports that, in addition to our 16 thousand loci, an additional 9,550 are found outside the 276-424bp size range. These loci are reported with the status of `rm_no_dd_cuts` in the `reference_rad_loci.stats.gz` file. By changing the size range, the user can determine the number of additional loci retained under different library conditions.
+As for the single-digest examples above, for ddRAD libraries the `radinitio.log` file reports a total number of loci found in the genome (16 thousand in this example) which can be used for coverage estimations. Similarly, the log reports the filter of loci due to proximity with other loci and/or to the edge of sequences. A key difference between the single- and double-digest simulations is that **RADinitio** reports the presence of additional ddRAD loci present outside the size range. The line starting with `Note` reports that, in addition to our 16 thousand loci, an additional 9,550 are found outside the 276-424bp size range. These loci are reported with the status of `rm_no_dd_cuts` in the `reference_rad_loci.stats.gz` file. By changing the size range, the user can determine the number of additional loci retained under different library conditions.
 
 Here, we simulate the same library as before (ddRAD with *EcoRI* and *MseI*); however, we increase the size selection range by about 100bp (50bp in each direction), from 225bp to 475bp.
 
@@ -627,8 +627,8 @@ The simplest way to generate a chromosome list file is to extract the sequence I
 5. Save to new file
 
 ```sh
-# Create a chrom_list.txt from all the sequences in the gzipped reference
-zcat reference.fa.gz | grep '^>' | cut -f1 -d ' ' | tr -d '>' > chrom_list.txt
+# Create a chrom_list.tsv from all the sequences in the gzipped reference
+zcat reference.fa.gz | grep '^>' | cut -f1 -d ' ' | tr -d '>' > chrom_list.tsv
 ```
 
 The user can apply other filters to remove additional sequences.
@@ -660,7 +660,7 @@ chr5   29222005  129961399  60  61
 The first and second columns correspond to the sequence IDs (notice they don't have the "`>`") and lengths, respectively. We can generate a chromosome list by, for example, filtering the sequences by length. Here we filter the `fai` file to generate a chromosome list containing only sequences larger than 1Mbp using the program `awk`:
 
 ```sh
-cat reference.fa.fai | awk '$2 > 1000000 {print $1}' > chrom_list.1mbp.txt
+cat reference.fa.fai | awk '$2 > 1000000 {print $1}' > chrom_list.1mbp.tsv
 ```
 
 ## Output directories
@@ -837,19 +837,19 @@ The `rad_alleles/` directory contains per-individual gzipped fasta files contain
 Here, `reference_locus_id` refers to the original reference locus the allele was generated. `sample_id` is the **msprime** sample id, and `allele_i` refers to the allele number (`a1` or `a2` in diploid individuals).
 
 ```sh
->t0000n:msp_00:a1
+>t0n:msp_0:a1
 TGCAGGCACGCAAGCGGCTCTAGGGATTCCTTGAGAGGAAAAATGCAACGCTGGTTTAACG...
->t0000n:msp_00:a2
+>t0n:msp_0:a2
 TGCAGGCACGCAAGCGGCTCTAGGGATTCCTTGAGAGGAAAAATGCAACGCTGGTTTAACG...
->t0001p:msp_00:a1
+>t1p:msp_0:a1
 TGCAGGGGCCCCCGCACCACACGTTGGGAACCCCTGATTGACCAGAAACATATTAAAGTTG...
->t0001p:msp_00:a2
+>t1p:msp_0:a2
 TGCAGGGGCCCCCGCACCACACGTTGGGAACCCCTGATTGACCACAAACATATTAAAGTTG...
 ```
 
 ### RAD reads
 
-The `rad_reads/` directory contains per-individual gzipped paired-end fasta (or fastq) files containing the RAD reads for each simulated sample. For each individual read, the sequence headers contain the following information (for fasta output in this example):
+The `rad_reads/` contains per-individual gzipped paired-end fasta (or fastq) files containing the RAD reads for each simulated sample. For each individual read, the fasta headers contains the following information:
 
 ```sh
 reference_locus_id:sample_id:allele_i:clone_id:duplicate_i/read_pair
@@ -860,50 +860,29 @@ The basename of the read, which contains `reference_locus_id:sample_id:allele_i`
 Notice in the fasta example below that for reads 3 and 4, they both have a `clone_id` of 3. Read 3 has a `clone_i` of 1, meaning is the first read in the clone. Read 4 has a `clone_id` of 2, meaning it is the second read in the clone and thus a duplicate product of PCR.
 
 ```sh
->t0005n:msp_00:a2:1:1/1    # Read 1
+>t5n:msp_0:a2:1:1/1
 TGCAGGCTTAGGCTACACCCAACGAGCCACTGGGTGCAGTTGGACCCGAGGGATCTGTAT...
->t0004n:msp_00:a1:2:1/1    # Read 2
+>t4n:msp_0:a1:2:1/1
 TGCAGGTCTCCTGCTACCACCATTCCACCTGTGCAGCTCATCCAGAATGCAGCAGCTCCA...
->t0002n:msp_00:a2:3:1/1    # Read 3
+>t2n:msp_0:a2:3:1/1
 TGCAGGAAGAGACGAACCCATCGCCAGTACCACCCCCTGTACATCTGACATCACTCTTAC...
->t0002n:msp_00:a2:3:2/1    # Read 4
+>t2n:msp_0:a2:3:2/1
 TGCAGGAAGAGACGAACCCATCGCCAGTACCACCCCCTGTACATCTGACATCACTCTTAC...
->t0005p:msp_00:a1:4:1/1    # Read 5
+>t5p:msp_0:a1:4:1/1
 TGCAGGGCTTCCACTCCATACTTGTAAAATTAGGGGAAAACACTTTTTTTAACCTCCCAG...
 ```
 
-The contents of `rad_reads/` contain the main output of RADinitio. These reads behave as empirical paired-end reads and are fully compatible with the majority of bioinformatic software. Reads can be exported in both fasta (default) and fastq formats, as specified by the `--read-out-fmt` option in the `radinitio` wrapper. Both output formats report the sample allele information, as well as the identity of PCR clones. For an example in fastq format:
-
-```sh
-@t0005n:msp_00:a2:1:1/1    # Read 1
-TGCAGGCTTAGGCTACACCCAACGAGCCACTGGGTGCAGTTGGACCCGAGGGATCTGTAT...
-+
-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...
-@t0004n:msp_00:a1:2:1/1    # Read 2
-TGCAGGTCTCCTGCTACCACCATTCCACCTGTGCAGCTCATCCAGAATGCAGCAGCTCCA...
-+
-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...
-@t0002n:msp_00:a2:3:1/1    # Read 2
-TGCAGGAAGAGACGAACCCATCGCCAGTACCACCCCCTGTACATCTGACATCACTCTTAC...
-+
-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...
-@t0002n:msp_00:a2:3:2/1    # Read 3
-TGCAGGAAGAGACGAACCCATCGCCAGTACCACCCCCTGTACATCTGACATCACTCTTAC...
-+
-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...
-@t0005p:msp_00:a1:4:1/1    # Read 4
-TGCAGGGCTTCCACTCCATACTTGTAAAATTAGGGGAAAACACTTTTTTTAACCTCCCAG...
-+
-FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF...
-```
+The contents of `rad_reads/` contain the main output of RADinitio. These reads behave as empirical paired-end reads and are fully compatible with the majority of bioinformatic software. Reads can be exported in both fasta (default) and fastq formats, as specified by the `--read-out-fmt` option in the `radinitio` wrapper. Both output formats report the sample allele information, as well as the identity of PCR clones.
 
 ## Questions?
 
 If you have any questions or are encountering any problems when running **RADinitio**, please drop your questions in the [Stacks-users mailing list](https://groups.google.com/g/stacks-users).
 
-To check frequently asked questions and to get additional and expanded examples, see the [**RADinitio** manual](https://catchenlab.life.illinois.edu/radinitio/manual/ "RADinitio manual").
-
 ## Changelog
+
+### RADinitio `1.2.2` - 2024 Feb 20
+
+* Others: Changed Python requirements to `>=3.9.0`, since support for older versions has been dropped from `numpy` and other dependencies.
 
 ### RADinitio `1.2.1` - 2023 Jun 26
 
@@ -954,17 +933,15 @@ To check frequently asked questions and to get additional and expanded examples,
 
 ## Authors
 
-**Angel G. Rivera-Colón**  
-Department of Evolution, Ecology, and Behavior  
-University of Illinois at Urbana-Champaign  
-<angelgr2@illinois.edu> / <arcolon14@gmail.com>
+**Angel G. Rivera-Colon**  
+Institute of Ecology and Evolution, University of Oregon  
+Department of Evolution, Ecology, and Behavior, University of Illinois at Urbana-Champaign  
+<arcolon14@gmail.com>
 
 **Nicolas Rochette**  
-Department of Ecology and Evolutionary Biology  
-Princeton University  
+Department of Evolution, Ecology, and Behavior, University of Illinois at Urbana-Champaign  
 <nic.rochette@gmail.com>
 
 **Julian Catchen**  
-Department of Evolution, Ecology, and Behavior  
-University of Illinois at Urbana-Champaign  
+Department of Evolution, Ecology, and Behavior, University of Illinois at Urbana-Champaign  
 <jcatchen@illinois.edu>
