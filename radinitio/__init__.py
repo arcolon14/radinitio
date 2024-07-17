@@ -1380,7 +1380,7 @@ def sample_a_template(alleles_list, library_opts=LibraryOptions()):
         allele = random.choice(alleles_list)
         insert_len = 0
         while not library_opts.rlen <= insert_len <= len(allele[1]):
-            # sample insert length from standard distribution
+            # sample insert length from insert distribution
             insert_len = library_opts.ins_len()
     # process template for ddRAD
     elif library_opts.type == 'ddrad':
@@ -1390,7 +1390,10 @@ def sample_a_template(alleles_list, library_opts=LibraryOptions()):
             allele = random.choice(alleles_list)
             # find all 'good' dd cutsites
             temp_dd_cuts = double_digest(allele[1], library_opts.renz_2, library_opts)
-            if len(temp_dd_cuts) > 0:
+            # If no cuts are found at all, just sample new allele
+            if temp_dd_cuts is None:
+                dd_cuts = None
+            elif len(temp_dd_cuts) > 0:
                 dd_cuts = temp_dd_cuts
         # Once you find a "good" allele return one insert length
         insert_len = random.choice(dd_cuts) + len(library_opts.renz_2.remainder)
