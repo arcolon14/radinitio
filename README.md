@@ -880,6 +880,9 @@ If you have any questions or are encountering any problems when running **RADini
 
 ## Changelog
 
+### RADinitio `1.2.3` - 2024 Jul 17
+* Bug Fix: Fixed `TypeError` when missing dd cutsutes are missing in template sequences.
+
 ### RADinitio `1.2.2` - 2024 Feb 20
 
 * Others: Changed Python requirements to `>=3.9.0`, since support for older versions has been dropped from `numpy` and other dependencies.
