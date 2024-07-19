@@ -223,7 +223,7 @@ def main():
         # Parse chromosomes
         chromosomes = None
         if args.chromosomes is not None:
-            chromosomes = open(args.chromosomes).read().split()
+            chromosomes = ri.parse_chrom_file(args.chromosomes)
         # TODO: Add to the chrom.list file if available?
         recomb_rate = args.genome_rec_rate
 

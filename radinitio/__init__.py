@@ -49,6 +49,36 @@ def print_dependencies():
     scipy:                   {sc.__version__}\n'''
     print(text, flush=True)
 
+def parse_chrom_file(chrom_f : str) -> list:
+    '''
+    Parse the chromosome file
+    Args:
+        chrom_f : (str) Path to chromosome file
+    Returns:
+        chromosomes : (list) chromosme IDs
+    '''
+    if not os.path.exists(chrom_f):
+        sys.exit(f'Error: chromosome file ({chrom_f}) not found!')
+    chromosomes = list()
+    with open(chrom_f) as fh:
+        for line in fh:
+            line = line.strip('\n')
+            # Skip comment lines
+            if line.startswith('#'):
+                continue
+            # Skip empty lines
+            if len(line) == 0:
+                continue
+            fields = re.split(', | |\t|;', line)
+            # File must only contain a single line
+            # TODO: Second column for recombination rate?
+            if len(fields) > 1:
+                sys.exit('Error: chromosomes file must contain a single column')
+            chromosomes.append(fields[0])
+    # Check for fasta headers
+    check_brackets_in_chr_ids(chromosomes)
+    return chromosomes
+
 #
 # function to reverse complete sequence. It finds complement and inverts the order
 def rev_comp(sequence):
@@ -81,7 +111,7 @@ def chrom_set(chrom_list_path):
 
 # Print a warning if the brackets from the
 # fasta headers (>) are present in the IDs
-def check_brackets_in_chr_ids(chromosomes):
+def check_brackets_in_chr_ids(chromosomes: list) -> None:
     '''
     Check for the fasta header bracket (>) in a list
     of chromosome IDs
@@ -97,7 +127,6 @@ def check_brackets_in_chr_ids(chromosomes):
         print('    Warning: \'>\' found in the chromosome list.', flush=True)
         # TODO: @Gio: Color the warning characters?
         sys.stderr.write('Warning: \'>\' found in the chromosome list. Program will run assuming these are part of the sequence IDs.\n')
-
 
 #
 # Create a chromosome class
@@ -329,6 +358,7 @@ known_enz_set = set([ e.lower() for e in known_enz_names ])
 
 #
 # set the restriction enzyme class and related variables
+# TODO: How to add new enzymes?
 class RestrictionEnzyme:
     def __init__(self, enzyme_name):
         # Check if in available enzymes
@@ -1050,8 +1080,8 @@ def merge_vcf(genome_dict : dict,
         seq = genome_dict[chrom].seq
         prev_pos = 0
         # Open msprime VCF
+        n_sim_vcfs += 1
         for line in gzip.open(f'{msp_vcf_dir}/{chrom}.vcf.gz', 'rt'):
-            n_sim_vcfs += 1
             # Extract vcf header
             msp = []
             iden = []
@@ -2205,7 +2235,6 @@ def simulate(
             print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
     else:
         print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
-        check_brackets_in_chr_ids(chromosomes)
     print_msp_params(msprime_simulate_args, sys.stdout)
     print(f'\n{mutation_opts}', flush=True)
     print(f'\n{library_opts}', flush=True)
@@ -2293,7 +2322,6 @@ def make_population(
             print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
     else:
         print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
-        check_brackets_in_chr_ids(chromosomes)
     print_msp_params(msprime_simulate_args, sys.stdout)
     print('\n{}'.format(mutation_opts), flush=True)
 
@@ -2355,7 +2383,6 @@ def tally_rad_loci(
             print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
     else:
         print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
-        check_brackets_in_chr_ids(chromosomes)
     print(f'\n{library_opts}', flush=True)
 
     # Load and check the genome
@@ -2413,7 +2440,6 @@ def make_library_seq(
             print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
     else:
         print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
-        check_brackets_in_chr_ids(chromosomes)
     print(f'\n{library_opts}', flush=True)
     print(f'\n{pcr_opts}', flush=True)
 
