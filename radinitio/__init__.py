@@ -37,6 +37,10 @@ def now():
     '''
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+def date():
+    '''Print today's date'''
+    return f'{datetime.datetime.now().strftime("%Y%m%d")}'
+
 def print_dependencies():
     text = f'''Dependency versions:
     msprime:                 {msprime.__version__}
@@ -1003,11 +1007,22 @@ class MutationModel:
 #
 # Function to merge msprime VCFs into master VCF
 #
-# TODO: Update logs
-def merge_vcf(genome_dict,                       # Genome dictionary
-              msp_vcf_dir,                       # Directory containing msprime VCFs
-              out_dir,                           # Directory to save master VCF
-              mutation_opts=MutationModel() ):   # Mutation model class
+def merge_vcf(genome_dict : dict,
+              msp_vcf_dir : str,
+              out_dir : str,
+              mutation_opts : MutationModel=MutationModel() ) -> None:
+    '''
+    Merge simulated VCFs and adjust alleles based on reference.
+
+    Args:
+        genome_dict:   dictionary containing the genome sequence objects
+        msp_vcf_dir:   path to the simulated VCFs directory
+        out_dir:       path to output directory
+        mutation_opts: a MutationModel class object
+
+    Returns:
+        None
+    '''
     # Check variables and classes
     assert type(genome_dict) == dict
     assert isinstance(mutation_opts, MutationModel)
@@ -1020,10 +1035,14 @@ def merge_vcf(genome_dict,                       # Genome dictionary
     # open output file
     out_f = gzip.open('{}/ri_master.vcf.gz'.format(out_dir), 'wt')
     # work on the vcf header
-    out_f.write(f'##fileformat=VCFv4.2\n##source=RADinitio version {__version__} - radinitio.merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n')
+    out_f.write(f'##fileformat=VCFv4.2\n##fileDate={date()}\n##source=RADinitio version {__version__} - radinitio.merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n')
     for chrom in sorted(genome_dict):
         out_f.write(f'##contig=<ID={chrom},length={genome_dict[chrom].len}>\n')
     out_f.write('##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n')
+    # Keep tally of sites seen and kept
+    sites_seen = 0
+    sites_kept = 0
+    n_sim_vcfs = 0
     # Loop throught chromosomes
     for chr_i, chrom in enumerate(sorted(genome_dict)):
         assert isinstance(genome_dict[chrom], Chromosome)
@@ -1032,6 +1051,7 @@ def merge_vcf(genome_dict,                       # Genome dictionary
         prev_pos = 0
         # Open msprime VCF
         for line in gzip.open(f'{msp_vcf_dir}/{chrom}.vcf.gz', 'rt'):
+            n_sim_vcfs += 1
             # Extract vcf header
             msp = []
             iden = []
@@ -1050,7 +1070,8 @@ def merge_vcf(genome_dict,                       # Genome dictionary
                         iden.append('msp_' + str(format(m, pad)))
                     out_f.write('\t'.join(iden)+'\n')
                 continue
-            # Process alleles
+            # Process Genotype lines
+            sites_seen += 1
             fields = line.strip('\n').split('\t')
             pos = int(fields[1]) - 1 # 0-based position of the SNP in the reference sequence
             # In case any simulated positions are larger than the reference chromosome...
@@ -1069,8 +1090,12 @@ def merge_vcf(genome_dict,                       # Genome dictionary
             if fields[3] == 'N':
                 continue
             # Write new VCF line
+            sites_kept += 1
             out_f.write('\t'.join(fields)+'\n')
     out_f.close()
+    # Report to logs
+    print(f'    Read {sites_seen:,} total variants across {n_sim_vcfs:,} simulated VCFs.', flush=True)
+    print(f'    Kept {sites_kept:,} total variants in the merged VCF.', flush=True)
 
 #
 # Function to create a RAD position set dictionary for variant filtering

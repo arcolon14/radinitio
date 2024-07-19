@@ -882,6 +882,7 @@ If you have any questions or are encountering any problems when running **RADini
 
 ### RADinitio `1.2.3` - 2024 Jul 17
 * Bug Fix: Fixed `TypeError` when missing dd cutsutes are missing in template sequences.
+* Feature: Updated report when merging simulated VCFs.
 
 ### RADinitio `1.2.2` - 2024 Feb 20
 
