@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** the known bugs are fixed on `dev`, and all tests pass. The next step is the baseline output.
+**Status:** the known bugs are fixed, and were released in version 1.2.5. The next step is the baseline output.
 
 ## Contents
 
@@ -26,10 +26,10 @@ Done:
 - [x] Add the `--seed` option
 - [x] Write the first set of tests
 - [x] Fix the known bugs (section 2)
+- [x] Release the fixes as 1.2.5 (2026-12-27), and merge it into `dev`
 
 Next, in this order:
 
-- [ ] Decide whether to release the fixes as 1.2.5
 - [ ] **Save baseline output** from seeded runs of the corrected code
 - [ ] **Refactor**: move one module at a time, and compare with the baseline after each move
 - [ ] Remove unused code
@@ -43,7 +43,7 @@ The bugs come before the baseline so that wrong results are not saved as the ref
 
 ## 2. Known bugs
 
-All of these are in version 1.2.4, and are fixed on `dev`.
+All of these are in version 1.2.4, and are fixed in version 1.2.5.
 
 | # | Bug | Where | Test |
 |---|---|---|---|
@@ -66,9 +66,8 @@ Notes:
 
 ## 3. Open questions
 
-- [ ] **Several variants at one position.** `merge_vcf` can write two records for the same position, e.g., `A>C` twice. This was the case for 214 positions out of 35,137 variants in a 3 Mb test with default options. An allele that carries both has no single correct sequence. The cause is that the old `msprime` function places mutations between bases, and they are rounded to the same base in the VCF. The `msprime` update solves this (section 8). Still to decide: whether the 1.2.x fixes need a temporary solution, such as keeping only the first record.
+- [ ] **Several variants at one position.** `merge_vcf` can write two records for the same position, e.g., `A>C` twice. This was the case for 214 positions out of 35,137 variants in a 3 Mb test with default options. An allele that carries both has no single correct sequence. The cause is that the old `msprime` function places mutations between bases, and they are rounded to the same base in the VCF. The `msprime` update solves this (section 8). Version 1.2.5 still has this problem.
 - [ ] **Published results.** Do bugs 1 to 4 affect results that were already published or shared?
-- [ ] **Release of the fixes.** Release them as 1.2.5 from `main`, or wait for 1.3.0?
 - [ ] **Unused functions.** Which of those listed in section 5 are used in outside scripts?
 
 ### Decisions
@@ -247,6 +246,7 @@ From comments in the code:
 
 Documentation and release:
 
+- [ ] Tell users about the bugs fixed in 1.2.5: GitHub release and Stacks mailing list
 - [ ] Update the Catchen Lab website and manual, which predate version 1.2.0
 - [ ] Update the installation section of the README
 - [ ] Publish on Bioconda
