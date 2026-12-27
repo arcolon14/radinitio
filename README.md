@@ -38,16 +38,18 @@ python3 -m pip install radinitio-version.tar.gz --user
 
 For more information regarding the `pip` installation, please visit the [pip user-guide](https://pip.pypa.io/en/stable/user_guide/ "pip user-guide").
 
+The **RADinitio** source code is available on [GitHub](https://github.com/arcolon14/radinitio "RADinitio GitHub repository").
+
 ### Requirements and dependencies
 
 **RADinitio** requires Python 3.9 or higher.
 
 **RADinitio** depends on the following non-default Python packages:
 
-* `msprime` ([Kelleher et al. 2016](http://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1004842/); [Baumdicker et al. 2022](https://doi.org/10.1093/genetics/iyab229); <https://tskit.dev/msprime/docs/latest/intro.html>)
+* `msprime` ([Kelleher et al. 2016](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1004842); [Baumdicker et al. 2022](https://doi.org/10.1093/genetics/iyab229); <https://tskit.dev/msprime/docs/latest/intro.html>)
 * `decoratio` ([Rochette et al. 2023](https://doi.org/10.1111/1755-0998.13800); <https://pypi.org/project/decoratio/>)
-* `scipy` ([Harris et al. 2020](https://doi.org/10.1038/s41586-020-2649-2); <https://scipy.org/>)
-* `numpy` ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2); <https://numpy.org/>)
+* `scipy` ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2); <https://scipy.org/>)
+* `numpy` ([Harris et al. 2020](https://doi.org/10.1038/s41586-020-2649-2); <https://numpy.org/>)
 
 Running the `pip` installation, from both PyPI or the the direct installation will take care of all dependencies, including **msprime**, **decoratio**, **scipy**, **numpy**.
 
@@ -382,7 +384,7 @@ WARNING: Very noisy PCR amplification models can take a long time to run. Simila
 
 ### Changing the demographic model
 
-The `radinitio` wrapper script simulates a population using an island model from **msprime** ([Kelleher et al. 2016](http://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1004842/); [Baumdicker et al. 2022](https://doi.org/10.1093/genetics/iyab229)). By default, this model simulates two populations, each with an effective population size (Ne) of 5,000 individuals. Ten individuals are sampled and sequenced per population, for a total of 20 individuals in the library.
+The `radinitio` wrapper script simulates a population using an island model from **msprime** ([Kelleher et al. 2016](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1004842); [Baumdicker et al. 2022](https://doi.org/10.1093/genetics/iyab229)). By default, this model simulates two populations, each with an effective population size (Ne) of 5,000 individuals. Ten individuals are sampled and sequenced per population, for a total of 20 individuals in the library.
 
 The wrapper script allow the user to modify some parameters of this model. For example, the user can change the number of populations (`--n-pops`), the effective size of the populations (`--pop-eff-size`), and the number of sampled individuals per population (`--n-seq-indv`). Other parameters, e.g., controlling the migration rate (`--pop-mig-rate`), growth rate (`--pop-growth-rate`), and mutation rate (`--genome-mut-rate`), are available in the advanced options.
 
@@ -876,7 +878,7 @@ The contents of `rad_reads/` contain the main output of RADinitio. These reads b
 
 ## Questions?
 
-If you have any questions or are encountering any problems when running **RADinitio**, please drop your questions in the [Stacks-users mailing list](https://groups.google.com/g/stacks-users).
+If you have any questions or are encountering any problems when running **RADinitio**, please drop your questions in the [Stacks-users mailing list](https://groups.google.com/g/stacks-users). Bugs can also be reported on the [GitHub issues page](https://github.com/arcolon14/radinitio/issues).
 
 ## Changelog
 
