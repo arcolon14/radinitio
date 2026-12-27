@@ -23,7 +23,7 @@ setuptools.setup(
     ],
     project_urls={
         'Manual' : 'http://catchenlab.life.illinois.edu/radinitio/manual/',
-        'Source' : 'https://bitbucket.org/angelgr2/radinitio/src/default/'
+        'Source' : 'https://github.com/arcolon14/radinitio'
     },
     install_requires=[
         'scipy',
