@@ -1,4 +1,4 @@
-import random, re, gzip, sys, argparse, os, multiprocessing, math, pkg_resources, datetime
+import random, re, gzip, sys, argparse, os, multiprocessing, math, datetime, importlib.metadata
 import numpy as np
 import scipy as sc
 from scipy.stats import poisson, binom
@@ -27,7 +27,7 @@ import decoratio
 #
 
 try:
-    __version__ = pkg_resources.get_distribution('radinitio').version
+    __version__ = importlib.metadata.version('radinitio')
 except Exception:
     __version__ = 'unknown'
 
