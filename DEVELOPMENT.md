@@ -13,8 +13,9 @@ Working plan for version 1.3.0, developed on the `dev` branch. Update this file 
 5. [Refactor map](#5-refactor-map)
 6. [Multiprocessing](#6-multiprocessing)
 7. [CIGARs and code to recover from `old/`](#7-cigars-and-code-to-recover-from-old)
-8. [Other TODOs](#8-other-todos)
-9. [Working rules](#9-working-rules)
+8. [`msprime` update](#8-msprime-update)
+9. [Other TODOs](#9-other-todos)
+10. [Working rules](#10-working-rules)
 
 ## 1. Roadmap
 
@@ -32,6 +33,7 @@ Next, in this order:
 - [ ] **Save baseline output** from seeded runs of the corrected code
 - [ ] **Refactor**: move one module at a time, and compare with the baseline after each move
 - [ ] Remove unused code
+- [ ] **Update the `msprime` code**, then save a new baseline, since the results will change
 - [ ] Add CIGARs
 - [ ] Add multiprocessing
 - [ ] Run the tests automatically with GitHub Actions
@@ -52,6 +54,7 @@ All of these are in version 1.2.4.
 | 5 | [ ] The run crashes when a variant is simulated at position 0 of a sequence | `sim_one_chromosome` | `test_variant_at_position_zero` |
 | 6 | [ ] Indels are applied incorrectly in negative-strand loci (hidden by bug 1) | `variant_vcf_to_rad` | `test_variant_inside_locus` |
 | 7 | [ ] Some deletions that remove part of the cutsite do not drop the allele | `filter_rad_variants`, `variant_vcf_to_rad` | `test_deletion_over_cutsite_edge_drops_allele` |
+| 8 | [ ] The `ts` substitution model favors C>G instead of C>T | `substitution_matrices` | needs a test |
 
 Notes:
 
@@ -59,12 +62,14 @@ Notes:
 - **Bug 4** happens because the check is in an `elif`, so it only runs on alleles that were already discarded.
 - **Bug 5** affected 0.7% of sequences with the default population options (42 of 6,000). This is about 16% of runs with 24 sequences, and nearly all runs with 1,000. The error comes from the VCF output of recent `tskit` versions. Positions should be written starting from 1, which is what `merge_vcf` already assumes.
 - **Bug 6** needs the position logic from `old/extract_rad_loci.py`: move an indel to the base after it before reversing it.
+- **Bug 8** is in the C row of the matrix, `[1/4, 0, 1/2, 1/4]`, which should be `[1/4, 0, 1/4, 1/2]`. It only affects runs with `--mut-subs-model ts`.
 
 ## 3. Open questions
 
-- [ ] **Several variants at one position.** `merge_vcf` can write two records for the same position, e.g., `A>C` twice. This was the case for 214 positions out of 35,137 variants in a 3 Mb test with default options. An allele that carries both has no single correct sequence. Options: keep only the first record, or make the site multiallelic.
+- [ ] **Several variants at one position.** `merge_vcf` can write two records for the same position, e.g., `A>C` twice. This was the case for 214 positions out of 35,137 variants in a 3 Mb test with default options. An allele that carries both has no single correct sequence. The cause is that the old `msprime` function places mutations between bases, and they are rounded to the same base in the VCF. The `msprime` update solves this (section 8). Still to decide: whether the 1.2.x fixes need a temporary solution, such as keeping only the first record.
 - [ ] **Published results.** Do bugs 1 to 4 affect results that were already published or shared?
 - [ ] **Release of the fixes.** Release them as 1.2.5 from `main`, or wait for 1.3.0?
+- [ ] **Sites with three or more alleles**, after the `msprime` update: support them, or keep only sites with two alleles?
 - [ ] **Unused functions.** Which of those listed in section 5 are used in outside scripts?
 
 ## 4. Tests
@@ -173,11 +178,58 @@ Other code worth recovering:
 - [ ] Label loci with a cutsite missing in all samples (`rm_fixed_absence`), from `extract_rad_loci.py`
 - [ ] Delete `old/` once everything useful is recovered; it stays in the Git history
 
-## 8. Other TODOs
+## 8. `msprime` update
+
+RADinitio works with current `msprime` versions, but calls `simulate()`, its deprecated 0.x function. The replacements are `sim_ancestry()` for the genealogies and `sim_mutations()` for the mutations.
+
+### Findings
+
+Tested with `msprime` 1.4.5:
+
+| Topic | Result |
+|---|---|
+| Equivalence | Number of sites, diversity, and Fst match the old function (400 replicates of 20 kb, default model) |
+| Speed | Similar: 1.7 s and 1.8 s for 9 Mb |
+| Variants at the same position | Solved: mutations are placed on whole bases, with one record per position |
+| Sites with three alleles | 110 of 34,741 sites with default options. RADinitio only supports two. |
+| Sites without variation in the samples | 10 of 34,741 sites; these must be removed |
+| REF from the genome | Possible, see below |
+| Substitution models | `JC69` matches `equal`, and `HKY(kappa=0.5)` matches `tv`. `HKY(kappa=2)` matches the corrected `ts` (bug 8). `GTR`, `F84`, and custom matrices are also available. |
+| Regions with Ns | A `RateMap` with a mutation rate of 0 leaves them without variants |
+| Indels | No built-in model, see below |
+| Position 0 | Still an error when writing the VCF, so bug 5 must be fixed either way |
+
+**REF from the genome.** By default, `msprime` picks the ancestral base at random. It keeps bases that are already in the tree sequence, so the genome bases can be added first:
+
+1. Run `sim_mutations()` once to get the mutated positions.
+2. Add those positions to the original tree sequence, with the genome base as the ancestral state.
+3. Run `sim_mutations()` again with the same seed.
+
+All sites then had the genome base as REF, for both `JC69` and `HKY`. This relies on both runs choosing the same positions, so the code must check it. Adding every position of the genome also works without that assumption, but needs more memory: 128 MB for 5 Mb.
+
+**Indels.** `msprime` does not simulate their length or sequence, so RADinitio must still do that and handle overlaps. Proposal: simulate them in a second `sim_mutations()` run over the same genealogy, with rate = mutation rate x indel probability. In a 3 Mb test, this gave 377 indels (1.1%, 1% requested), and only one shared a position with a substitution.
+
+### Tasks
+
+- [ ] Replace `simulate()` with `sim_ancestry()` and `sim_mutations()`
+- [ ] Replace the island model with `Demography.island_model()`
+- [ ] Keep accepting the old `msprime_simulate_args` in the Python functions. `Demography.from_old_style()` converts the populations, but the sample sizes must be passed separately.
+- [ ] Accept any `Demography` object in the Python functions, e.g., for population splits
+- [ ] Take REF from the genome, and use the `msprime` substitution models
+- [ ] Set the mutation rate to 0 in regions with Ns
+- [ ] Simulate indels in a separate run
+- [ ] Support or remove sites with three or more alleles, and remove sites without variation
+- [ ] Use separate seeds for the genealogy, substitutions, and indels
+- [ ] Set the minimum `msprime` version in `pyproject.toml`
+- [ ] Simplify `merge_vcf`, which will no longer choose the alleles of substitutions
+- [ ] Test that diversity and Fst match the old results
+
+Possible later additions: recombination maps, and demographic models from `demes` files.
+
+## 9. Other TODOs
 
 From comments in the code:
 
-- [ ] Upgrade to the `msprime` 1.x functions
 - [ ] Read per-chromosome recombination rates from a file
 - [ ] Allow new enzymes to be added
 - [ ] Improve the log messages of each step
@@ -188,7 +240,7 @@ Documentation and release:
 - [ ] Update the installation section of the README
 - [ ] Publish on Bioconda
 
-## 9. Working rules
+## 10. Working rules
 
 - Nothing is pushed without Angel's review and approval.
 - Each bug fix comes with a test that fails without it.
