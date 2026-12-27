@@ -882,10 +882,16 @@ If you have any questions or are encountering any problems when running **RADini
 
 ## Changelog
 
+### RADinitio `1.2.4` - 2026 Dec 27
+
+* Bug Fix: Replaced `pkg_resources`, which has been removed from recent versions of `setuptools`, with `importlib.metadata`. This fixes a `ModuleNotFoundError` when starting **RADinitio** in new installations.
+* Other: Reworked the parsing and check of input chromosome IDs. The chromosome list must contain a single ID per line; empty lines and comments (`#`) are skipped.
+* Other: Moved the source code repository to GitHub (<https://github.com/arcolon14/radinitio>).
+* Other: Fixed citations and broken links in the docs.
+
 ### RADinitio `1.2.3` - 2024 Jul 17
 * Bug Fix: Fixed `TypeError` when missing dd cutsutes are missing in template sequences.
 * Feature: Updated report when merging simulated VCFs.
-* Other: reworked check of input chromosome IDs.
 
 ### RADinitio `1.2.2` - 2024 Feb 20
 
