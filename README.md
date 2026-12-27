@@ -42,7 +42,7 @@ The **RADinitio** source code is available on [GitHub](https://github.com/arcolo
 
 ### Requirements and dependencies
 
-**RADinitio** requires Python 3.9 or higher.
+**RADinitio** requires Python 3.11 or higher.
 
 **RADinitio** depends on the following non-default Python packages:
 
