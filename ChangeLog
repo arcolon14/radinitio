@@ -1,3 +1,12 @@
+RADinitio 1.2.5 - 2026 Dec 27
+-----------------------------
+    Bug Fix: Variants inside negative-strand RAD loci were ignored, so about half of the loci had no variation. This affected all previous releases since `1.0.0`.
+    Bug Fix: Variants at a cutsite now drop the allele in both of the loci that share it. This includes deletions that only remove part of the cutsite.
+    Bug Fix: Variants at the cutsite are now identified using the selected enzyme. Previously, SbfI was always used.
+    Bug Fix: ddRAD alleles that lose their second cutsite are now dropped, and reported in the log of dropped alleles.
+    Bug Fix: Fixed a `ValueError` when a variant is simulated at the first position of a sequence.
+    Bug Fix: The `ts` substitution model now favors C>T over C>G.
+
 RADinitio 1.2.4 - 2026 Dec 27
 -----------------------------
     Bug Fix: Replaced `pkg_resources`, which has been removed from recent versions of `setuptools`, with `importlib.metadata`. This fixes a `ModuleNotFoundError` when starting RADinitio in new installations.
