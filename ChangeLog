@@ -1,5 +1,11 @@
 RADinitio 1.3.0 - Unreleased
 ----------------------------
+    Bug Fix: Variants inside negative-strand RAD loci were ignored, so about half of the loci had no variation. This affected all previous releases since `1.0.0`.
+    Bug Fix: Variants at a cutsite now drop the allele in both of the loci that share it. This includes deletions that only remove part of the cutsite.
+    Bug Fix: Variants at the cutsite are now identified using the selected enzyme. Previously, SbfI was always used.
+    Bug Fix: ddRAD alleles that lose their second cutsite are now dropped, and reported in the log of dropped alleles.
+    Bug Fix: Fixed a `ValueError` when a variant is simulated at the first position of a sequence.
+    Bug Fix: The `ts` substitution model now favors C>T over C>G.
     Feature: Added the `--seed` option to generate reproducible simulations. The seed of each run is reported in the log.
     Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
     Other: Python 3.11 or higher is now required, since older versions have reached their end of life.

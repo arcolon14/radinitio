@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** the first set of tests is written. The known bugs are not fixed yet, so some tests fail as expected.
+**Status:** the known bugs are fixed on `dev`, and all tests pass. The next step is the baseline output.
 
 ## Contents
 
@@ -25,10 +25,10 @@ Done:
 - [x] Require Python 3.11 or higher
 - [x] Add the `--seed` option
 - [x] Write the first set of tests
+- [x] Fix the known bugs (section 2)
 
 Next, in this order:
 
-- [ ] **Fix the known bugs** until all tests pass
 - [ ] Decide whether to release the fixes as 1.2.5
 - [ ] **Save baseline output** from seeded runs of the corrected code
 - [ ] **Refactor**: move one module at a time, and compare with the baseline after each move
@@ -43,34 +43,37 @@ The bugs come before the baseline so that wrong results are not saved as the ref
 
 ## 2. Known bugs
 
-All of these are in version 1.2.4.
+All of these are in version 1.2.4, and are fixed on `dev`.
 
 | # | Bug | Where | Test |
 |---|---|---|---|
-| 1 | [ ] Variants inside negative-strand loci are ignored | `create_rad_pos_set_dict` | `test_variant_inside_locus` |
-| 2 | [ ] A cutsite variant is applied to only one of the two loci that share the cutsite | `filter_rad_variants` | `test_cutsite_substitution_drops_allele` |
-| 3 | [ ] Variants are always filtered using the SbfI cutsite, whatever the selected enzyme | `simulate`, `make_library_seq` | `test_make_library_seq_uses_selected_enzyme` |
-| 4 | [ ] ddRAD alleles that lose the second cutsite are not recorded as dropped | `create_allele` | `test_ddrad_second_cutsite_loss_drops_allele` |
-| 5 | [ ] The run crashes when a variant is simulated at position 0 of a sequence | `sim_one_chromosome` | `test_variant_at_position_zero` |
-| 6 | [ ] Indels are applied incorrectly in negative-strand loci (hidden by bug 1) | `variant_vcf_to_rad` | `test_variant_inside_locus` |
-| 7 | [ ] Some deletions that remove part of the cutsite do not drop the allele | `filter_rad_variants`, `variant_vcf_to_rad` | `test_deletion_over_cutsite_edge_drops_allele` |
-| 8 | [ ] The `ts` substitution model favors C>G instead of C>T | `substitution_matrices` | needs a test |
+| 1 | [x] Variants inside negative-strand loci are ignored | `create_rad_pos_set_dict` | `test_variant_inside_locus` |
+| 2 | [x] A cutsite variant is applied to only one of the two loci that share the cutsite | `filter_rad_variants` | `test_cutsite_substitution_drops_allele` |
+| 3 | [x] Variants are always filtered using the SbfI cutsite, whatever the selected enzyme | `simulate`, `make_library_seq` | `test_make_library_seq_uses_selected_enzyme` |
+| 4 | [x] ddRAD alleles that lose the second cutsite are not recorded as dropped | `create_allele` | `test_ddrad_second_cutsite_loss_drops_allele` |
+| 5 | [x] The run crashes when a variant is simulated at position 0 of a sequence | `sim_one_chromosome` | `test_variant_at_position_zero` |
+| 6 | [x] Indels are applied incorrectly in negative-strand loci (hidden by bug 1) | `variant_vcf_to_rad` | `test_variant_inside_locus` |
+| 7 | [x] Some deletions that remove part of the cutsite do not drop the allele | `filter_rad_variants`, `variant_vcf_to_rad` | `test_deletion_over_cutsite_edge_drops_allele` |
+| 8 | [x] The `ts` substitution model favors C>G instead of C>T | `substitution_matrices` | `test_substitution_probabilities` |
 
 Notes:
 
 - **Bug 1** leaves about half of the loci without variation. It dates from April 2019 (commit `504ef4b`), and the same code is in the releases checked: 1.0.0, 1.1.0, 1.1.1, 1.2.0, and 1.2.3. In 1.2.4 output, 0 of 78 negative sdRAD loci had any variation, although the VCF had 973 variants inside them.
 - **Bug 4** happens because the check is in an `elif`, so it only runs on alleles that were already discarded.
-- **Bug 5** affected 0.7% of sequences with the default population options (42 of 6,000). This is about 16% of runs with 24 sequences, and nearly all runs with 1,000. The error comes from the VCF output of recent `tskit` versions. Positions should be written starting from 1, which is what `merge_vcf` already assumes.
-- **Bug 6** needs the position logic from `old/extract_rad_loci.py`: move an indel to the base after it before reversing it.
-- **Bug 8** is in the C row of the matrix, `[1/4, 0, 1/2, 1/4]`, which should be `[1/4, 0, 1/4, 1/2]`. It only affects runs with `--mut-subs-model ts`.
+- **Bug 5** affected 0.7% of sequences with the default population options (42 of 6,000). This is about 16% of runs with 24 sequences, and nearly all runs with 1,000. The error comes from the VCF output of recent `tskit` versions. Positions are now written starting from 1, which is what `merge_vcf` already assumed.
+- **Bug 6** was fixed using the position logic from `old/extract_rad_loci.py`: an indel is moved to the base after it before reversing it.
+- **Bug 8** is in the C row of the matrix, `[1/4, 0, 1/2, 1/4]`, and is now `[1/4, 0, 1/4, 1/2]`. It only affected runs with `--mut-subs-model ts`.
 
 ## 3. Open questions
 
 - [ ] **Several variants at one position.** `merge_vcf` can write two records for the same position, e.g., `A>C` twice. This was the case for 214 positions out of 35,137 variants in a 3 Mb test with default options. An allele that carries both has no single correct sequence. The cause is that the old `msprime` function places mutations between bases, and they are rounded to the same base in the VCF. The `msprime` update solves this (section 8). Still to decide: whether the 1.2.x fixes need a temporary solution, such as keeping only the first record.
 - [ ] **Published results.** Do bugs 1 to 4 affect results that were already published or shared?
 - [ ] **Release of the fixes.** Release them as 1.2.5 from `main`, or wait for 1.3.0?
-- [ ] **Sites with three or more alleles**, after the `msprime` update: support them, or keep only sites with two alleles?
 - [ ] **Unused functions.** Which of those listed in section 5 are used in outside scripts?
+
+### Decisions
+
+- **Sites with three or more alleles** will be kept (Angel, 2026-12-27). RADinitio must support them as part of the `msprime` update (section 8).
 
 ## 4. Tests
 
@@ -86,6 +89,7 @@ Tests should use the public names, such as `radinitio.create_allele`, so that th
 First set:
 
 - [x] `test_alleles.py`: alleles made from known variants, on both strands
+- [x] `test_mutations.py`: probabilities of each substitution model
 - [x] `test_pipeline.py`: every allele can be rebuilt from the genome, VCF, and genotypes
 - [x] `test_pipeline.py`: reference alleles match the genome, and the dropped allele log matches the alleles
 
@@ -171,7 +175,7 @@ CIGARs were removed from the read names in May 2019 (commit `1cb6f28`). `create_
 
 Other code worth recovering:
 
-- [ ] Position logic for negative-strand indels, from `extract_rad_loci.py` (needed for bug 6)
+- [x] Position logic for negative-strand indels, from `extract_rad_loci.py` (bug 6)
 - [ ] SAM output with the true position of each read, from `radsims-fa2sam`. The leading and trailing `H` values count reference bases, so they must be converted to standard SAM. It also needs mate information and support for chromosome names with `.` or `-`.
 - [ ] Per-locus VCF with the true genotypes, including dropped alleles, from `extract_rad_loci.py`
 - [ ] Number of template molecules from ng of DNA, from `total_molecules_per_sample` in `extract_rad_reads.py`
@@ -191,7 +195,7 @@ Tested with `msprime` 1.4.5:
 | Equivalence | Number of sites, diversity, and Fst match the old function (400 replicates of 20 kb, default model) |
 | Speed | Similar: 1.7 s and 1.8 s for 9 Mb |
 | Variants at the same position | Solved: mutations are placed on whole bases, with one record per position |
-| Sites with three alleles | 110 of 34,741 sites with default options. RADinitio only supports two. |
+| Sites with three alleles | 110 of 34,741 sites with default options. They will be kept, but RADinitio only supports two alleles for now. |
 | Sites without variation in the samples | 10 of 34,741 sites; these must be removed |
 | REF from the genome | Possible, see below |
 | Substitution models | `JC69` matches `equal`, and `HKY(kappa=0.5)` matches `tv`. `HKY(kappa=2)` matches the corrected `ts` (bug 8). `GTR`, `F84`, and custom matrices are also available. |
@@ -218,7 +222,14 @@ All sites then had the genome base as REF, for both `JC69` and `HKY`. This relie
 - [ ] Take REF from the genome, and use the `msprime` substitution models
 - [ ] Set the mutation rate to 0 in regions with Ns
 - [ ] Simulate indels in a separate run
-- [ ] Support or remove sites with three or more alleles, and remove sites without variation
+- [ ] Support sites with three or more alleles:
+  - [ ] `merge_vcf`: write all the alternative alleles in the `ALT` column
+  - [ ] `filter_rad_variants`: read genotypes with any allele number, not only `0` and `1`
+  - [ ] `RADVariant`: store a list of alternative alleles. `get_genotype` only accepts `0` and `1`.
+  - [ ] `variant_vcf_to_rad`: convert all the alleles in negative loci, and find those that alter the cutsite
+  - [ ] `create_allele`: use the alternative allele given by the genotype
+  - [ ] Test alleles with two different variants at the same position
+- [ ] Remove sites without variation in the samples
 - [ ] Use separate seeds for the genealogy, substitutions, and indels
 - [ ] Set the minimum `msprime` version in `pyproject.toml`
 - [ ] Simplify `merge_vcf`, which will no longer choose the alleles of substitutions

@@ -18,23 +18,6 @@ def write_fasta(path, genome):
             fh.write(f'>{chrom}\n{seq}\n')
 
 
-def simulate_any_seed(out_dir, **kwargs):
-    '''
-    Run `simulate()` with the first seed that does not place a variant at position 0.
-    TODO: use a single seed once test_variant_at_position_zero passes.
-    '''
-    for seed in range(1, 50):
-        run_dir = out_dir / f'seed_{seed}'
-        run_dir.mkdir()
-        try:
-            ri.simulate(out_dir=str(run_dir), seed=seed, **kwargs)
-            return run_dir
-        except ValueError as error:
-            if 'position of 0' not in str(error):
-                raise
-    raise RuntimeError('No usable seed')
-
-
 class Run:
     '''Output of one simulation.'''
     def __init__(self, run_dir, genome, library_opts):
@@ -83,14 +66,17 @@ def run(request, tmp_path_factory):
     write_fasta(out_dir / 'genome.fa.gz', genome)
     library_opts = ri.LibraryOptions(library_type=library_type, renz_1=enzyme, renz_2='MspI', coverage=1)
     # High mutation and indel rates, to have many variants in every locus
-    run_dir = simulate_any_seed(
-        out_dir,
+    run_dir = out_dir / 'run'
+    run_dir.mkdir()
+    ri.simulate(
+        out_dir=str(run_dir),
         genome_fa=str(out_dir / 'genome.fa.gz'),
         chromosomes=None,
         chrom_recomb_rates=3e-8,
         msprime_simulate_args=ri.simple_msp_island_model(3, 5000, 2, mutation_rate=5e-7),
         library_opts=library_opts,
-        mutation_opts=ri.MutationModel(indel_prob=0.2))
+        mutation_opts=ri.MutationModel(indel_prob=0.2),
+        seed=1)
     return Run(run_dir, genome, library_opts)
 
 
