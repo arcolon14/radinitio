@@ -62,7 +62,7 @@ def parse_chrom_file(chrom_f : str) -> list:
     chromosomes = list()
     with open(chrom_f) as fh:
         for line in fh:
-            line = line.strip('\n')
+            line = line.strip()
             # Skip comment lines
             if line.startswith('#'):
                 continue
