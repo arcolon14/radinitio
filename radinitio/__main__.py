@@ -17,7 +17,7 @@
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
-import os, sys, argparse
+import os, sys, argparse, secrets
 import radinitio as ri
 
 PROG = sys.argv[0]
@@ -86,6 +86,10 @@ make-library-seq()-specific options:
                           run. Cannot be the same as out-dir.
 
 Additional options:
+    --seed:               Seed for the random number generators, an integer of 0 or larger.
+                          Runs with the same seed, inputs, and options produce the same
+                          results. If not provided, a random seed is chosen and reported
+                          in the log.  (default = None)
     -V, --version:        Print program version.
     -h, --help:           Display this help message.
 
@@ -120,6 +124,12 @@ Advanced options (can be left default for the majority of cases):
     --pcr-pol-error:      PCRDups: Probability of PCR errors.  (default = 4.4e-7)
 '''
 
+def seed_value(value):
+    # isdecimal() also rejects signs and decimals
+    if not value.isdecimal():
+        raise argparse.ArgumentTypeError(f"'{value}' is not an integer of 0 or larger")
+    return int(value)
+
 def parse_args():
     p = argparse.ArgumentParser(prog=PROG)
     s = p.add_mutually_exclusive_group() # For the different pipeline stages
@@ -144,6 +154,7 @@ def parse_args():
     p.add_argument('-r', '--read-length',      type=int, default=150)
     p.add_argument('-f', '--read-out-fmt',     type=str, default='fasta', choices=['fasta', 'fastq', 'FASTA', 'FASTQ'])
     p.add_argument(      '--make-pop-sim-dir', default=None)
+    p.add_argument(      '--seed',             type=seed_value, default=None)
     p.add_argument('-V', '--version',          action='version', version=f'radinitio version {VERSION}\n')
     p.add_argument('-j', '--min-insert',       default=None)
     p.add_argument('-x', '--max-insert',       default=None)
@@ -187,6 +198,8 @@ def parse_args():
     if args.chromosomes is not None:
         if not os.path.exists(args.chromosomes):
             sys.exit(f"Error: '{args.chromosomes}' not found")
+    if args.seed is None:
+        args.seed = secrets.randbelow(2**32)
     if args.min_insert is not None:
         args.min_insert = int(args.min_insert)
     if args.max_insert is not None:
@@ -215,6 +228,9 @@ def main():
         print(f'RADinitio version {VERSION}', flush=True)
         print(f'radinitio.{pipeline} started on {ri.now()}.\n', flush=True)
         ri.print_dependencies()
+        # Tallying loci does not use random numbers
+        if pipeline != 'tally_rad_loci':
+            print(f'Random seed: {args.seed}\n', flush=True)
 
 
 
@@ -275,7 +291,8 @@ def main():
                 chrom_recomb_rates = recomb_rate,
                 msprime_simulate_args = msprime_simulate_args,
                 mutation_opts = muts_opts,
-                min_seq_len = args.min_seq_len)
+                min_seq_len = args.min_seq_len,
+                seed = args.seed)
 
         #
         # =========================
@@ -307,7 +324,8 @@ def main():
                 inheff_mean = args.pcr_inheff_mean,
                 inheff_sd = args.pcr_inheff_sd,
                 pol_error = args.pcr_pol_error,
-                library_opts = library_opts)
+                library_opts = library_opts,
+                seed = args.seed)
             # Call radinitio.make-library_seq
             ri.make_library_seq(
                 out_dir = args.out_dir,
@@ -317,7 +335,8 @@ def main():
                 library_opts = library_opts,
                 mutation_opts = muts_opts,
                 pcr_opts = pcr_opts,
-                min_seq_len = args.min_seq_len)
+                min_seq_len = args.min_seq_len,
+                seed = args.seed)
 
         #
         # =================================================
@@ -341,7 +360,8 @@ def main():
                 inheff_mean = args.pcr_inheff_mean,
                 inheff_sd = args.pcr_inheff_sd,
                 pol_error = args.pcr_pol_error,
-                library_opts = library_opts)
+                library_opts = library_opts,
+                seed = args.seed)
             # Call radinitio.simulate
             ri.simulate(
                 out_dir = args.out_dir,
@@ -352,7 +372,8 @@ def main():
                 library_opts = library_opts,
                 mutation_opts = muts_opts,
                 pcr_opts = pcr_opts,
-                min_seq_len = args.min_seq_len)
+                min_seq_len = args.min_seq_len,
+                seed = args.seed)
 
         print(f'\nradinitio.{pipeline} completed completed on {ri.now()}.', flush=True)
     finally:

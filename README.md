@@ -164,6 +164,8 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 #### Additional options
 
+`--seed` : (*int*) Seed for the random number generators, an integer of 0 or larger. Runs with the same seed, inputs, and options produce the same results. If not provided, a random seed is chosen and reported in the log. (default = `None`)
+
 `-V,` `--version` : Print program version.
 
 `-h`, `--help` : Display this help message.
@@ -616,6 +618,26 @@ radinitio --make-library-seq \                 # Simulate and sequence a library
     --read-out-fmt fastq                       # Export reads in FASTQ format
 ```
 
+### Reproducible simulations
+
+By default, each **RADinitio** run uses a different random seed, which is reported in the `radinitio.log` file:
+
+```sh
+Random seed: 2718281828
+```
+
+To repeat a simulation, provide the same seed using `--seed`, along with the same inputs and options:
+
+```sh
+radinitio --simulate-all \
+    --genome ./genome/reference.fa.gz \
+    --chromosomes ./genome/chrom.list \
+    --out-dir ./simulations/ \
+    --seed 2718281828
+```
+
+Results can differ between versions of **RADinitio** and its dependencies. These versions are also reported in the log.
+
 ### Additional examples
 
 #### How to generate a chromosome list file
@@ -884,6 +906,7 @@ If you have any questions or are encountering any problems when running **RADini
 
 ### RADinitio `1.3.0` - Unreleased
 
+* Feature: Added the `--seed` option to generate reproducible simulations. The seed of each run is reported in the log.
 * Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
 * Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
 * Other: Moved the package configuration from `setup.py` to `pyproject.toml`.

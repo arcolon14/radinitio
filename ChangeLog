@@ -1,5 +1,6 @@
 RADinitio 1.3.0 - Unreleased
 ----------------------------
+    Feature: Added the `--seed` option to generate reproducible simulations. The seed of each run is reported in the log.
     Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
     Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
     Other: Moved the package configuration from `setup.py` to `pyproject.toml`.

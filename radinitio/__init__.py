@@ -1,4 +1,4 @@
-import random, re, gzip, sys, argparse, os, multiprocessing, math, datetime, importlib.metadata
+import random, re, gzip, sys, argparse, os, multiprocessing, math, datetime, hashlib, importlib.metadata
 import numpy as np
 import scipy as sc
 from scipy.stats import poisson, binom
@@ -48,6 +48,43 @@ def print_dependencies():
     numpy:                   {np.__version__}
     scipy:                   {sc.__version__}\n'''
     print(text, flush=True)
+
+def derive_seed(seed : int, stage : str, task : str = '', n_bits : int = 128) -> int:
+    '''
+    Derive an independent seed for one task (e.g., one chromosome or one sample).
+    It only depends on the main seed, the stage, and the name of the task, so
+    results are the same regardless of the order in which the tasks are run.
+    Args:
+        seed :   (int) Main seed of the run
+        stage :  (str) Name of the pipeline stage
+        task :   (str) Name of the task, e.g., chromosome or sample ID
+        n_bits : (int) Size of the derived seed, in bits
+    Returns:
+        task_seed : (int) Derived seed, always larger than 0
+    '''
+    assert isinstance(seed, int) and seed >= 0, f'Seed ({seed}) must be an integer >= 0.'
+    digest = hashlib.sha256(f'{seed}\t{stage}\t{task}'.encode()).digest()
+    # msprime seeds must be larger than 0
+    return max(1, int.from_bytes(digest, 'big') >> (256 - n_bits))
+
+def seed_task(seed, stage : str, task : str = '') -> None:
+    '''
+    Seed the `random` and `numpy.random` global generators for one task. The global
+    generators are used since `decoratio` samples from them. Does nothing if the
+    seed is `None`.
+    Args:
+        seed :  (int) Main seed of the run, or None
+        stage : (str) Name of the pipeline stage
+        task :  (str) Name of the task, e.g., chromosome or sample ID
+    Returns:
+        None
+    '''
+    if seed is None:
+        return
+    task_seed = derive_seed(seed, stage, task)
+    random.seed(task_seed)
+    # numpy takes the seed as a list of 32-bit integers
+    np.random.seed([ (task_seed >> shift) & 0xFFFFFFFF for shift in (0, 32, 64, 96) ])
 
 def parse_chrom_file(chrom_f : str) -> list:
     '''
@@ -289,9 +326,14 @@ def print_msp_params(msprime_simulate_args, log_file):
             print('            ', row,  file=log_file, flush=True)
 
 # Function to do msprime simulations for one chromosome
-def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
+def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path, seed=None):
     assert isinstance(chromosome, Chromosome)
     assert chromosome.rec is not None and type(chromosome.rec) == float
+    # Seed msprime, unless the user already did so in the msprime arguments
+    if seed is not None and msprime_simulate_args.get('random_seed') is None:
+        msprime_simulate_args = {
+            **msprime_simulate_args,
+            'random_seed' : derive_seed(seed, 'msprime', chromosome.id, n_bits=32) }
     simulation = msprime.simulate(
         **msprime_simulate_args,
         length = chromosome.len,
@@ -300,13 +342,13 @@ def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path):
         simulation.write_vcf(vcf_file, 2)
 
 # TODO: Update reporting here
-def sim_all_chromosomes(msprime_simulate_args, genome_dict, out_dir):
+def sim_all_chromosomes(msprime_simulate_args, genome_dict, out_dir, seed=None):
     assert os.path.isdir(out_dir)
     for chrom_name in sorted(genome_dict):
         print('    {}...'.format(chrom_name), flush=True)
         chromosome = genome_dict[chrom_name]
         vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
-        sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path)
+        sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path, seed)
 
 # Compatible enzymes
 known_enzymes = { e[0].lower() : e for e in [
@@ -1040,7 +1082,8 @@ class MutationModel:
 def merge_vcf(genome_dict : dict,
               msp_vcf_dir : str,
               out_dir : str,
-              mutation_opts : MutationModel=MutationModel() ) -> None:
+              mutation_opts : MutationModel=MutationModel(),
+              seed : int=None ) -> None:
     '''
     Merge simulated VCFs and adjust alleles based on reference.
 
@@ -1049,6 +1092,7 @@ def merge_vcf(genome_dict : dict,
         msp_vcf_dir:   path to the simulated VCFs directory
         out_dir:       path to output directory
         mutation_opts: a MutationModel class object
+        seed:          main seed of the run (default = None)
 
     Returns:
         None
@@ -1076,6 +1120,7 @@ def merge_vcf(genome_dict : dict,
     # Loop throught chromosomes
     for chr_i, chrom in enumerate(sorted(genome_dict)):
         assert isinstance(genome_dict[chrom], Chromosome)
+        seed_task(seed, 'merge_vcf', chrom)
         # Extract working sequence
         seq = genome_dict[chrom].seq
         prev_pos = 0
@@ -2002,7 +2047,8 @@ class PCRDups:
                  base=(2**0.1),
                  max_iter=100,
                  pol_error=4.4e-7,
-                 library_opts=LibraryOptions()):
+                 library_opts=LibraryOptions(),
+                 seed=None):
         # Check classes
         assert isinstance(library_opts, LibraryOptions)
         # Check the DeCo Ratio
@@ -2029,6 +2075,8 @@ class PCRDups:
             self.seq_clone_errors_vals = [(0, 0), (1, 0)]
             self.seq_clone_errors_freq = [ 0.00,   1.00 ]
         else:
+            # Some of the PCR models are simulated
+            seed_task(seed, 'pcr_model')
             # Amplified PCR duplicate distribution:
             # Added for version 1.2.0 using the decoration amplification models
             try:
@@ -2168,7 +2216,7 @@ def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions
 
 # Sequence library
 # TODO: Update logs.
-def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups()):
+def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups(), seed=None):
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
@@ -2192,6 +2240,7 @@ def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOpti
         # Extract sample alleles
         alleles_list = load_sample_alleles(sample, alleles_dir, library_opts)
         # Sequence sample
+        seed_task(seed, 'sequence_library', sample)
         sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
     # TODO parallelize
 
@@ -2211,7 +2260,8 @@ def simulate(
         library_opts = LibraryOptions(),
         mutation_opts = MutationModel(),
         pcr_opts = PCRDups(),
-        min_seq_len = 0):
+        min_seq_len = 0,
+        seed = None):
 
     # Check variables and classes
     assert type(msprime_simulate_args) == dict
@@ -2257,14 +2307,14 @@ def simulate(
 
     # Run msprime
     print('\nSimulating chromosomes with msprime...', flush=True)
-    sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir)
+    sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir, seed)
     # Write the population map.
     print('\nWriting the popmap.tsv...', flush=True)
     popmap_file = '{}/popmap.tsv'.format(out_dir)
     write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
     # Merge and process variants.
     print('\nMerging msprime VCFs and generating variants...', flush=True)
-    merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
+    merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts, seed)
 
     # Extract reference RAD loci and generate loci dictionary.
     ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
@@ -2287,7 +2337,7 @@ def simulate(
     pcr_opts.print_seq_clone_dist(out_dir)
     # Sequence samples
     print('\nSequencing library...', flush=True)
-    sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
+    sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts, seed)
 
 
 # Function to run RADinito variant generation and processing
@@ -2300,7 +2350,8 @@ def make_population(
         chrom_recomb_rates,
         msprime_simulate_args,
         mutation_opts = MutationModel(),
-        min_seq_len = 0):
+        min_seq_len = 0,
+        seed = None):
 
     # Check variables and classes
     assert type(msprime_simulate_args) == dict
@@ -2342,14 +2393,14 @@ def make_population(
 
     # Run msprime
     print('\nSimulating chromosomes with msprime...', flush=True)
-    sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir)
+    sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir, seed)
     # Write the population map.
     print('\nWriting the popmap.tsv...', flush=True)
     popmap_file = f'{out_dir}/popmap.tsv'
     write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
     # Merge and process variants.
     print('\nMerging msprime VCFs and generating variants...', flush=True)
-    merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts)
+    merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts, seed)
 
 
 # Provide a breakdown of the number of RAD loci in the genome following library parameters
@@ -2406,7 +2457,8 @@ def make_library_seq(
         library_opts = LibraryOptions(),
         mutation_opts = MutationModel(),
         pcr_opts = PCRDups(),
-        min_seq_len = 0):
+        min_seq_len = 0,
+        seed = None):
 
     # Check variables and classes
     assert isinstance(library_opts, LibraryOptions)
@@ -2470,7 +2522,7 @@ def make_library_seq(
     pcr_opts.print_seq_clone_dist(out_dir)
     # Sequence samples
     print('\nSequencing library...', flush=True)
-    sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts)
+    sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts, seed)
 
 
 
