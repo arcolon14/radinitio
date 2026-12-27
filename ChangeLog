@@ -1,3 +1,9 @@
+RADinitio 1.3.0 - Unreleased
+----------------------------
+    Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
+    Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
+    Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
+
 RADinitio 1.2.4 - 2026 Dec 27
 -----------------------------
     Bug Fix: Replaced `pkg_resources`, which has been removed from recent versions of `setuptools`, with `importlib.metadata`. This fixes a `ModuleNotFoundError` when starting RADinitio in new installations.
