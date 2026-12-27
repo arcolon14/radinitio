@@ -26,6 +26,9 @@ dependencies = [
     "msprime",
 ]
 
+[project.optional-dependencies]
+dev = ["pytest"]
+
 [project.urls]
 Homepage = "https://github.com/arcolon14/radinitio"
 Manual = "http://catchenlab.life.illinois.edu/radinitio/manual/"
@@ -36,3 +39,6 @@ radinitio = "radinitio.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["radinitio*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

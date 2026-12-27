@@ -1,0 +1,180 @@
+'''
+Checks on the output of whole pipeline stages, using small genomes.
+'''
+import gzip
+
+import pytest
+
+import radinitio as ri
+from helpers import (expected_allele, make_variant, plant, random_sequence, read_alleles,
+                     read_master_vcf, write_master_vcf)
+
+SITES = {'EcoRI' : 'GAATTC', 'MspI' : 'CCGG'}
+
+
+def write_fasta(path, genome):
+    with gzip.open(path, 'wt') as fh:
+        for chrom, seq in genome.items():
+            fh.write(f'>{chrom}\n{seq}\n')
+
+
+def simulate_any_seed(out_dir, **kwargs):
+    '''
+    Run `simulate()` with the first seed that does not place a variant at position 0.
+    TODO: use a single seed once test_variant_at_position_zero passes.
+    '''
+    for seed in range(1, 50):
+        run_dir = out_dir / f'seed_{seed}'
+        run_dir.mkdir()
+        try:
+            ri.simulate(out_dir=str(run_dir), seed=seed, **kwargs)
+            return run_dir
+        except ValueError as error:
+            if 'position of 0' not in str(error):
+                raise
+    raise RuntimeError('No usable seed')
+
+
+class Run:
+    '''Output of one simulation.'''
+    def __init__(self, run_dir, genome, library_opts):
+        self.genome = genome
+        self.library_opts = library_opts
+        self.variants = read_master_vcf(run_dir / 'ref_loci_vars/ri_master.vcf.gz')
+        self.samples = [ line.split('\t')[0] for line in open(run_dir / 'popmap.tsv') ]
+        self.alleles = { s : read_alleles(run_dir / f'rad_alleles/{s}.alleles.fa.gz') for s in self.samples }
+        self.loci = []
+        with gzip.open(run_dir / 'ref_loci_vars/reference_rad_loci.fa.gz', 'rt') as fh:
+            for line in fh:
+                if line.startswith('>'):
+                    locus_id, position = line[1:].split()
+                    chrom, span = position.replace('ref_pos=', '').split(':')
+                    start, end = [ int(i) - 1 for i in span.split('-') ]
+                else:
+                    self.loci.append(ri.ReferenceRADLocus(locus_id, chrom, None, start, end, line.strip()))
+        with gzip.open(run_dir / 'rad_alleles/dropped_alleles.tsv.gz', 'rt') as fh:
+            assert next(fh).split()[2:] == self.samples
+            self.dropped_log = set()
+            for line in fh:
+                locus_id, allele, *status = line.split()
+                for sample, value in zip(self.samples, status):
+                    if value == '1':
+                        self.dropped_log.add((sample, locus_id, int(allele[1:]) - 1))
+
+    def cutsite_start(self, locus):
+        enz = self.library_opts.renz_1
+        if locus.dir == 'positive':
+            return locus.sta - (len(enz.cutsite) - len(enz.remainder))
+        return locus.end - len(enz.remainder) + 1
+
+
+# The sdRAD library uses MspI, since its cutsite is much shorter than that of the default enzyme (SbfI)
+@pytest.fixture(scope='module', params=[('sdRAD', 'MspI'), ('ddRAD', 'EcoRI')], ids=['sdRAD', 'ddRAD'])
+def run(request, tmp_path_factory):
+    library_type, enzyme = request.param
+    site = SITES[enzyme]
+    genome = {}
+    for i, chrom in enumerate(['chr1', 'chr2']):
+        seq = random_sequence(40000, seed=10+i, avoid=[site])
+        for position in range(2500, 38000, 2500):
+            seq = plant(seq, position, site)
+        genome[chrom] = seq
+    out_dir = tmp_path_factory.mktemp(library_type)
+    write_fasta(out_dir / 'genome.fa.gz', genome)
+    library_opts = ri.LibraryOptions(library_type=library_type, renz_1=enzyme, renz_2='MspI', coverage=1)
+    # High mutation and indel rates, to have many variants in every locus
+    run_dir = simulate_any_seed(
+        out_dir,
+        genome_fa=str(out_dir / 'genome.fa.gz'),
+        chromosomes=None,
+        chrom_recomb_rates=3e-8,
+        msprime_simulate_args=ri.simple_msp_island_model(3, 5000, 2, mutation_rate=5e-7),
+        library_opts=library_opts,
+        mutation_opts=ri.MutationModel(indel_prob=0.2))
+    return Run(run_dir, genome, library_opts)
+
+
+def test_reference_alleles_match_genome(run):
+    assert sum( len(v) for v in run.variants.values() ) > 100
+    for chrom, variants in run.variants.items():
+        for position, ref, alt, _ in variants:
+            assert run.genome[chrom][position:position+len(ref)] == ref
+
+
+@pytest.mark.parametrize('strand', ['positive', 'negative'])
+def test_alleles_can_be_rebuilt(run, strand):
+    '''
+    Rebuild every allele from the genome, the VCF, and the genotypes.
+
+    Skips alleles without a single clear answer: those with an indel at the cutsite (see
+    test_alleles.py) or at the far end of the locus, and those with two variants at the
+    same position (see the open questions in DEVELOPMENT.md).
+    '''
+    compared = with_variants = 0
+    wrong = []
+    site_len = len(run.library_opts.renz_1.cutsite)
+    for locus in [ l for l in run.loci if l.dir == strand ]:
+        cut = run.cutsite_start(locus)
+        far_end = locus.end if strand == 'positive' else locus.sta
+        nearby = [ v for v in run.variants[locus.chrom] if min(cut, locus.sta) - 50 <= v[0] <= max(cut + site_len, locus.end) + 50 ]
+        for sample_i, sample in enumerate(run.samples):
+            for allele in (0, 1):
+                carried = [ v for v in nearby if v[3][sample_i * 2 + allele] == '1' ]
+                if len({ v[0] for v in carried }) < len(carried):
+                    continue
+                indels = [ v for v in carried if len(v[1]) != len(v[2]) ]
+                if any( v[0] <= cut + site_len and v[0] + len(v[1]) >= cut for v in indels ):
+                    continue
+                if any( v[0] <= far_end + 20 and v[0] + len(v[1]) >= far_end - 20 for v in indels ):
+                    continue
+                expected = expected_allele(run.genome[locus.chrom], locus, carried)
+                dropped = any( cut <= v[0] < cut + site_len for v in carried )
+                if run.library_opts.type == 'ddrad':
+                    dropped = dropped or not ri.double_digest(expected, run.library_opts.renz_2, run.library_opts)
+                compared += 1
+                with_variants += expected != locus.seq
+                if run.alleles[sample].get((locus.id, allele)) != (None if dropped else expected):
+                    wrong.append((sample, locus.id, allele))
+    assert compared > 50 and with_variants > 50
+    assert not wrong, f'{len(wrong)} of {compared} alleles are wrong, e.g., {wrong[:3]}'
+
+
+def test_dropped_allele_log_matches_alleles(run):
+    missing = { (sample, locus.id, allele)
+                for sample in run.samples for locus in run.loci for allele in (0, 1)
+                if (locus.id, allele) not in run.alleles[sample] }
+    assert missing == run.dropped_log
+
+
+@pytest.mark.parametrize('column', [3, 4])
+@pytest.mark.parametrize('strand', ['positive', 'negative'])
+def test_make_library_seq_uses_selected_enzyme(tmp_path, strand, column):
+    '''Variants right after the MspI cutsite (C/CGG) must not drop the allele.'''
+    cut = 3000
+    seq = plant(random_sequence(6000, seed=2, avoid=[SITES['MspI']]), cut, SITES['MspI'])
+    # The locus starts with the last three bases of the cutsite, so columns 0-2 are the cutsite
+    position = cut + 1 + column if strand == 'positive' else cut + 2 - column
+    variant = make_variant(seq, position, 'substitution', '1000')
+    population, out_dir = tmp_path / 'population', tmp_path / 'library'
+    (population / 'ref_loci_vars').mkdir(parents=True)
+    out_dir.mkdir()
+    write_fasta(tmp_path / 'genome.fa.gz', {'chr1' : seq})
+    samples = write_master_vcf(population / 'ref_loci_vars/ri_master.vcf.gz', [variant])
+    (population / 'popmap.tsv').write_text(''.join( f'{s}\tpop0\n' for s in samples ))
+    ri.make_library_seq(
+        out_dir=str(out_dir), genome_fa=str(tmp_path / 'genome.fa.gz'), chromosomes=None,
+        make_pop_sim_dir=str(population), library_opts=ri.LibraryOptions(renz_1='MspI', coverage=1), seed=1)
+    alleles = read_alleles(out_dir / f'rad_alleles/{samples[0]}.alleles.fa.gz')
+    ids = [ key for key in alleles if key[0][-1] == strand[0] ]
+    assert len(ids) == 2, 'one of the two alleles was dropped'
+    carrier = [ alleles[key] for key in ids if key[1] == 0 ][0]
+    reference = [ alleles[key] for key in ids if key[1] == 1 ][0]
+    assert [ i for i in range(len(reference)) if carrier[i] != reference[i] ] == [column]
+
+
+def test_variant_at_position_zero(tmp_path):
+    '''With this mutation rate, there is always a variant at the start of the sequence.'''
+    chromosome = ri.Chromosome('chr1', 'A' * 100)
+    chromosome.rec = 3e-8
+    model = ri.simple_msp_island_model(3, 5000, 2, mutation_rate=1e-3)
+    ri.sim_one_chromosome(model, chromosome, str(tmp_path / 'chr1.vcf.gz'), seed=1)
