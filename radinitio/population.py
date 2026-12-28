@@ -287,6 +287,17 @@ def write_popmap(popmap_file : str, population_opts) -> None:
         for i, pop in enumerate(pops):
             popmap.write(f'msp_{i:0{pad}d}\t{pop}\n')
 
+def read_popmap_samples(popmap_file : str) -> list:
+    '''
+    Read the samples of a population map.
+    Args:
+        popmap_file : (str) Path to the population map, made by `write_popmap()`
+    Returns:
+        samples : (list) Sample IDs, in the order of the file
+    '''
+    with open(popmap_file, 'r') as popmap:
+        return [ line.strip('\n').split('\t')[0] for line in popmap ]
+
 def save_demography(population_opts, path : str) -> None:
     '''
     Save the demographic model in demes format, so that it can be used in other runs. Prints

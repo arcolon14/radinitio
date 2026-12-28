@@ -5,6 +5,8 @@ Genome: one 6,000 bp chromosome with a single EcoRI cutsite (G/AATTC), so there
 is one positive and one negative locus. Only the first allele of the first
 sample carries the variant (genotypes = '1000').
 '''
+import gzip
+
 import pytest
 
 import radinitio as ri
@@ -89,3 +91,49 @@ def test_ddrad_second_cutsite_loss_drops_allele(seq, ddrad, tmp_path, strand):
     for sample, allele in NON_CARRIERS:
         assert alleles[(sample, strand, allele)] == loci[strand].seq
     assert (0, strand, CARRIER) not in alleles
+
+
+def test_dropped_alleles(sdrad):
+    '''Losing the main cutsite, by a variant or by the sequence.'''
+    seq = sdrad.renz_1.remainder + 'ACGTACGT'
+    cut = ri.RADVariant('t1p', 1, 'A', 'C', '01', cut_var=True)
+    assert ri.create_allele(seq, [cut], 0, 0, sdrad) == (seq, '1000M', False)
+    assert ri.create_allele(seq, [cut], 1, 0, sdrad)[2]
+    assert ri.create_allele('C' + seq, [], 0, 0, sdrad)[2]
+
+
+def test_variants_at_the_ends(sdrad):
+    '''Variants outside of the locus are ignored, and deletions stop at its end.'''
+    seq = sdrad.renz_1.remainder + 'ACGTACGT'
+    n = len(seq)
+    outside = [ ri.RADVariant('t1p', position, 'A', 'C', '11') for position in (-1, n) ]
+    assert ri.create_allele(seq, outside, 0, 0, sdrad)[0] == seq
+    deletion = ri.RADVariant('t1p', n - 3, 'CGTTT', 'C', '11')
+    assert ri.create_allele(seq, [deletion], 0, 0, sdrad)[0] == seq[:-2]
+    insertion = ri.RADVariant('t1p', n - 1, 'T', 'TGG', '11')
+    assert ri.create_allele(seq, [insertion], 0, 0, sdrad)[0] == seq + 'GG'
+
+
+@pytest.mark.parametrize('with_log', [True, False])
+def test_allele_files(sdrad, tmp_path, with_log):
+    '''Files of each sample, and table of dropped alleles.'''
+    seq = sdrad.renz_1.remainder + 'ACGTACGT'
+    loci = {'chr1' : { name : ri.ReferenceRADLocus(name, 'chr1', 0, 1, len(seq), seq) for name in ('t1p', 't2p') }}
+    variants = {'t1p' : [ri.RADVariant('t1p', 0, 'A', 'C', '0100', cut_var=True)],
+                't2p' : [ri.RADVariant('t2p', 6, 'C', 'G', '1001')]}
+    (tmp_path / 'popmap.tsv').write_text('one\tpop0\ntwo\tpop1\n')
+    log = gzip.open(tmp_path / 'dropped.gz', 'wt') if with_log else None
+    ri.extract_rad_alleles(loci, variants, str(tmp_path / 'popmap.tsv'), str(tmp_path / 'alleles'), sdrad, log_f=log)
+    alternative = seq[:6] + 'G' + seq[7:]
+    assert ri.load_sample_alleles('one', str(tmp_path / 'alleles')) == [
+        ('t1p:one:a1 cig=1000M', seq), ('t2p:one:a1 cig=1000M', alternative), ('t2p:one:a2 cig=1000M', seq)]
+    assert ri.load_sample_alleles('two', str(tmp_path / 'alleles')) == [
+        ('t1p:two:a1 cig=1000M', seq), ('t1p:two:a2 cig=1000M', seq), ('t2p:two:a1 cig=1000M', seq), ('t2p:two:a2 cig=1000M', alternative)]
+    if with_log:
+        with gzip.open(tmp_path / 'dropped.gz', 'rt') as table:
+            assert table.read() == 'locus\tallele\tone\ttwo\nt1p\ta1\t0\t0\nt1p\ta2\t1\t0\nt2p\ta1\t0\t0\nt2p\ta2\t0\t0\n'
+
+
+def test_popmap_samples(tmp_path):
+    ri.write_popmap(str(tmp_path / 'popmap.tsv'), ri.island_model(n_seq_indv=6))
+    assert ri.read_popmap_samples(str(tmp_path / 'popmap.tsv')) == [ f'msp_{i:02d}' for i in range(12) ]

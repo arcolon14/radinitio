@@ -164,7 +164,7 @@ Tests should use the public names, such as `radinitio.create_allele`, so that th
 
 First set:
 
-- [x] `test_alleles.py`: alleles made from known variants, on both strands
+- [x] `test_alleles.py`: alleles made from known variants, on both strands, and files of each sample
 - [x] `test_mutations.py`: probabilities of each substitution model, and random mutations
 - [x] `test_pcr.py`: PCR errors match simulated clones, clone probabilities match a direct calculation, all models finish, and duplicate rates are correct with high ratios
 - [x] `test_population.py`: parameters of the island model, conversion of the old `msprime` arguments, simulated sites, and diversity and Fst of the example demographies
@@ -223,7 +223,7 @@ Later:
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [x] | `variants.py` | `RADVariant`, `rename_vcf_samples`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
-| [x] | `alleles.py` | `create_allele`, `extract_rad_alleles`, `load_sample_alleles` |
+| [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
 | [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `sequence_sample`, `sequence_library` |
 | [x] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq` |
@@ -248,7 +248,7 @@ Time per step, in a 46-second run (6 Mb genome, EcoRI, 8 samples, 10x coverage):
 - [ ] Time a larger, more realistic genome before starting
 - [x] Replace the lambdas in `LibraryOptions` (`ins_len`) and `MutationModel` (`indel_model`) with functions, since they cannot be sent to other processes
 - [ ] Open the log in one place; `tally_rad_loci` opens it again and replaces `sys.stdout`
-- [ ] Split the per-sample part of `extract_rad_alleles` into its own function
+- [x] Split the per-sample part of `extract_rad_alleles` into its own function (`extract_sample_alleles`)
 - [ ] Add an option for the number of CPUs
 - [x] Give each chromosome and sample its own seed, so results do not depend on the number of CPUs
 
@@ -474,7 +474,7 @@ Every function and class has a docstring with a description, its arguments, and 
 | [x] | `demography.py`, `population.py` |
 | [x] | `loci.py` |
 | [x] | `variants.py` |
-| [ ] | `alleles.py` |
+| [x] | `alleles.py` |
 | [ ] | `pcr.py` |
 | [ ] | `sequencing.py` |
 | [ ] | `pipeline.py`, `__main__.py` |
@@ -577,6 +577,24 @@ Other:
 
 - [ ] `merge_vcf` cannot create an output directory inside another one that does not exist. If it is a file, the error says `oops`.
 
+### Future fixes: `alleles.py`
+
+Wrong results without an error:
+
+- [ ] **Genotypes are assigned by the order of the samples in `popmap.tsv`, not by their names.** If this file is edited before `--make-library-seq`, e.g., to reorder or remove samples, the remaining ones silently get the genotypes of other samples. Read the names from the header of the VCF instead.
+- [ ] New main cutsites made by the variants of an allele are ignored. The enzyme would cut the allele there, so the locus would be shorter, and there would be two new loci.
+- [ ] If a sample is repeated in `popmap.tsv`, only the alleles of the last one are kept
+
+Unclear errors:
+
+- [ ] A blank line in `popmap.tsv`, or more samples than in the VCF, fails with `IndexError`
+- [ ] The error if the output directory is a file says `oops`
+
+To decide:
+
+- [ ] `extract_rad_alleles`: remove the `ploidy` argument? Only 2 is supported.
+- [ ] `load_sample_alleles`: remove the `library_opts` argument? It is not used.
+
 ### Future fixes: all modules
 
 - [ ] Options that are not valid stop with an `AssertionError` and a traceback. Use the same clear errors as in the demographic options.
@@ -585,5 +603,6 @@ Other:
 
 To check when reviewing each module:
 
-- [ ] **`alleles.py`: genotypes are assigned by the order of the samples in `popmap.tsv`, not by their names.** If this file is edited before `--make-library-seq`, e.g., to reorder or remove samples, the remaining ones silently get the genotypes of other samples.
+- [ ] `sequencing.py`: in FASTQ format, a sample without any alleles fails with `IndexError`. In FASTA, its files are empty.
+- [ ] `sequencing.py`: use `read_popmap_samples()` to read the population map
 - [ ] `__main__.py`: the last line of the log says `completed completed`

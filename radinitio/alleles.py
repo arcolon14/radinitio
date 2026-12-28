@@ -28,155 +28,165 @@ import sys
 
 from .library import LibraryOptions
 from .loci import double_digest
+from .population import read_popmap_samples
 from .variants import RADVariant
 
-# Function to create allele from template sequence
-def create_allele(ref_locus_sequence, locus_variants, allele_i, sample_i, library_opts=LibraryOptions()):
-    # Check classes
+def create_allele(
+        ref_locus_sequence : str,
+        locus_variants : list,
+        allele_i : int,
+        sample_i : int,
+        library_opts : LibraryOptions=LibraryOptions()) -> tuple:
+    '''
+    Make the sequence of an allele, by applying the variants that a sample carries to the sequence
+    of the locus. The allele is dropped if it loses the main cutsite or, in ddRAD, if it does not
+    have any second cutsites in the insert size range.
+    Args:
+        ref_locus_sequence : (str) Sequence of the locus, starting from the cutsite
+        locus_variants :     (list) RADVariant objects of the locus, from `filter_rad_variants()`
+        allele_i :           (int) Copy of the locus, 0 or 1
+        sample_i :           (int) Index of the sample in the genotypes
+        library_opts :       (LibraryOptions) Library options
+    Returns:
+        allele_seq : (str) Sequence of the allele. It is incomplete if a variant alters the main cutsite
+        cigar :      (str) For now, the same in all the alleles (e.g., 1000M)
+        discard :    (bool) True if the allele is dropped
+    '''
     assert isinstance(library_opts, LibraryOptions)
-    # Convert reference sequence into list for indexing
+    # One element per base. Insertions add bases to an element, and deletions make it empty.
     seq_list = list(ref_locus_sequence)
-    # Create base CIGAR
+    # TODO: Set the CIGARs
     cigar = f'{library_opts.base_len}M'
-    # Keep cutsite?
     discard = False
-    # Iterate over the variants
     for variant in locus_variants:
         assert isinstance(variant, RADVariant)
-        # TODO: set the CIGARs
-        # Check the genotype
-        genotype = variant.get_genotype(sample_i, allele_i)
-        if genotype == 1:
-            # Process variant cutsites
-            if variant.cut_variant == True:
-                discard = True
-                # IMMEDIATELY drop allele if cutsite is mutated
-                break
-            # In instance variant is not within locus
-            if variant.pos not in range(0, len(seq_list)):
-                continue
-            # Process all other variants
-            # For substitutions
-            if variant.type == 'substitution':
-                seq_list[variant.pos] = variant.alt
-            # For insertions
-            elif variant.type == 'insertion':
-                seq_list[variant.pos] = variant.alt
-            # For deletions
-            elif variant.type == 'deletion':
-                for bp in range(len(variant.ref) - 1):
-                    # in deletions, you delete the nucleotides AFTER the variant position
-                    del_i = variant.pos + bp + 1
-                    try:
-                        seq_list[del_i] = ''
-                    # Stop if the deletion goes beyond the base sequence
-                    except IndexError:
-                        # print(variant)
-                        continue
+        if variant.get_genotype(sample_i, allele_i) == 0:
+            continue
+        # The allele is dropped, so the other variants do not matter
+        if variant.cut_variant:
+            discard = True
+            break
+        # Skip variants outside of the sequence
+        if not 0 <= variant.pos < len(seq_list):
+            continue
+        if variant.type in ('substitution', 'insertion'):
+            seq_list[variant.pos] = variant.alt
+        elif variant.type == 'deletion':
+            # The deleted bases are those after the position of the variant. They can continue after the locus.
+            for i in range(variant.pos + 1, min(variant.pos + len(variant.ref), len(seq_list))):
+                seq_list[i] = ''
     allele_seq = ''.join(seq_list)
-    # Check forward cutsite
-    enzyme = library_opts.renz_1
-    if not discard:
-        cut_1 = allele_seq[:len(enzyme.remainder)]
-        if cut_1 != enzyme.remainder:
-            discard = True
-    # Check reverse cutsite if ddRAD
+    # FIXME: New cutsites made by the variants of the allele do not shorten it
+    if not allele_seq.startswith(library_opts.renz_1.remainder):
+        discard = True
+    # Check the second cutsites. The result is None or empty if there are none.
     if not discard and library_opts.type == 'ddrad':
-        # Find all 'good' dd cutsites
-        dd_cuts = double_digest(allele_seq, library_opts.renz_2, library_opts)
-        if dd_cuts is None or len(dd_cuts) == 0:
-            # Discard if no goood dd cutsites are found
+        if not double_digest(allele_seq, library_opts.renz_2, library_opts):
             discard = True
-    # Return new sequence string, new CIGAR (TODO), and status of allele
     return allele_seq, cigar, discard
 
-# Function to extract alleles
-# TODO: Update logs.
-def extract_rad_alleles(loci_dict, rad_variants_dict, popmap_file, out_dir, library_opts=LibraryOptions(), ploidy = 2, log_f=None):
-    # Check variables and classes
+def extract_sample_alleles(
+        loci_dict : dict,
+        rad_variants_dict : dict,
+        sample : str,
+        sample_i : int,
+        out_dir : str,
+        library_opts : LibraryOptions=LibraryOptions(),
+        ploidy : int=2) -> set:
+    '''
+    Make the alleles of all the loci in one sample, and save them to `<sample>.alleles.fa.gz`.
+    Args:
+        loci_dict :         (dict) Loci from `extract_reference_rad_loci()`: { chromosome : { locus ID : ReferenceRADLocus } }
+        rad_variants_dict : (dict) Variants of each locus, from `filter_rad_variants()`
+        sample :            (str) Sample ID
+        sample_i :          (int) Index of the sample in the genotypes
+        out_dir :           (str) Path to the output directory
+        library_opts :      (LibraryOptions) Library options
+        ploidy :            (int) Number of alleles per locus
+    Returns:
+        dropped : (set) Dropped alleles, as (locus ID, allele index)
+    '''
+    dropped = set()
+    with gzip.open(f'{out_dir}/{sample}.alleles.fa.gz', 'wt') as al_fasta:
+        for chrom in sorted(loci_dict):
+            for loc_id in sorted(loci_dict[chrom]):
+                locus = loci_dict[chrom][loc_id]
+                variants = rad_variants_dict.get(locus.id, []) # Some loci have no variants
+                for allele in range(ploidy):
+                    allele_seq, cigar, discard = create_allele(locus.seq, variants, allele, sample_i, library_opts)
+                    if discard:
+                        dropped.add((loc_id, allele))
+                        continue
+                    al_fasta.write(f'>{locus.id}:{sample}:a{allele+1:d} cig={cigar}\n{allele_seq}\n')
+    return dropped
+
+def extract_rad_alleles(
+        loci_dict : dict,
+        rad_variants_dict : dict,
+        popmap_file : str,
+        out_dir : str,
+        library_opts : LibraryOptions=LibraryOptions(),
+        ploidy : int=2,
+        log_f=None) -> None:
+    '''
+    Make the alleles of all the samples, with one file per sample.
+    Args:
+        loci_dict :         (dict) Loci from `extract_reference_rad_loci()`: { chromosome : { locus ID : ReferenceRADLocus } }
+        rad_variants_dict : (dict) Variants of each locus, from `filter_rad_variants()`
+        popmap_file :       (str) Path to the population map
+        out_dir :           (str) Path to the output directory. Created if it does not exist
+        library_opts :      (LibraryOptions) Library options
+        ploidy :            (int) Number of alleles per locus. Only 2 is supported
+        log_f :             (file or None) Open file, for the table of dropped alleles: one row per
+                            locus and allele, and one column per sample, with 1 for the dropped
+                            alleles and 0 for the others. It is closed at the end
+    Returns:
+        None
+    '''
     assert type(loci_dict) == dict
     assert type(rad_variants_dict) == dict
     assert isinstance(library_opts, LibraryOptions)
-    # Check output directory
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
     elif not os.path.isdir(out_dir):
         sys.exit('oops')
-    # generate a sample list from popmap
-    samples = list()
-    for sample in open(popmap_file, 'r'):
-        samples.append(sample.strip('\n').split('\t')[0])
+    samples = read_popmap_samples(popmap_file)
+    assert len(samples) > 0, f'There are no samples in {popmap_file}'
+    # FIXME: The genotypes are found by the order in the population map, which can be different from the VCF
+    # TODO: Run samples in parallel
+    # TODO: Report the number of alleles, and of dropped alleles, to the log
+    dropped = [ extract_sample_alleles(loci_dict, rad_variants_dict, sample, sample_i, out_dir, library_opts, ploidy)
+                for sample_i, sample in enumerate(samples) ]
+    if log_f is None:
+        return
+    with log_f:
+        log_f.write('\t'.join(['locus', 'allele'] + samples) + '\n')
+        for loc_id in sorted( loc_id for loci in loci_dict.values() for loc_id in loci ):
+            for allele in range(ploidy):
+                status = [ '1' if (loc_id, allele) in sample_dropped else '0' for sample_dropped in dropped ]
+                log_f.write('\t'.join([loc_id, f'a{allele+1}'] + status) + '\n')
 
-    # Structure to keep track of dropped alleles
-    #   locus_id             allele_1                    allele_2
-    # { locus_1 : ( [sample_1, ..., sample_n ], [sample_1, ..., sample_n ] ),
-    #  ...
-    #   locus_n : ( [sample_1, ..., sample_n ], [sample_1, ..., sample_n ] ) }
-    allele_stat_dict = dict()
-    # Only do this if log is wanted
-    if log_f is not None:
-        for chrom in sorted(loci_dict):
-            for loc_id in sorted(loci_dict[chrom]):
-                alleles = [ [] for _ in range(ploidy) ]
-                for i in range(ploidy):
-                    samples_allele = [ '0' for _ in range(len(samples)) ]
-                    alleles[i] = samples_allele
-                allele_stat_dict[loc_id] = alleles
-
-    # Iterate over the samples
-    # TODO: split this into smaller function for parallelization
-    for sam_i, sample in enumerate(samples):
-        # create an output file for the sample
-        al_fasta = gzip.open(f'{out_dir}/{sample}.alleles.fa.gz', 'wt')
-        # iterate over the loci dictionary
-        for chrom in sorted(loci_dict):
-            for loc_id in sorted(loci_dict[chrom]):
-                # Set sequence and variant info for the current locus
-                curr_locus = loci_dict[chrom][loc_id]
-                locus_vars = rad_variants_dict.get(curr_locus.id, []) # In case there are loci with no variants
-                # Iterate over the number of alleles
-                for allele in range(ploidy):
-                    # Check if cutsite needs to be discarded
-                    discard = False
-                    # Generate allele sequence
-                    allele_seq, allele_cig, discard = create_allele(curr_locus.seq, locus_vars, allele, sam_i, library_opts)
-                    # Remove allele if needed
-                    if discard == True:
-                        # Store discarded status in dictionary
-                        if log_f is not None:
-                            allele_stat_dict[loc_id][allele][sam_i] = '1'
-                        continue
-                    # Save sequences into output file
-                    al_fasta.write(f'>{curr_locus.id}:{sample}:a{allele+1:d} cig={allele_cig}\n{allele_seq}\n')
-
-    # Report dropped alleles
-    if log_f is not None:
-        log_f.write('locus\tallele\t{}\n'.format('\t'.join(samples)))
-        for loc_id in sorted(allele_stat_dict):
-            for a_i, allele in enumerate(allele_stat_dict[loc_id]):
-                log_f.write('{}\ta{}\t{}\n'.format(loc_id, a_i+1, '\t'.join(allele)))
-    log_f.close()
-    al_fasta.close()
-
-# Function to load the alleles of a single sample
-def load_sample_alleles(sample_name, alleles_dir, library_opts=LibraryOptions()):
-    # Check variables and classes
+def load_sample_alleles(sample_name : str, alleles_dir : str, library_opts : LibraryOptions=LibraryOptions()) -> list:
+    '''
+    Load the alleles of a sample, from the file made by `extract_rad_alleles()`.
+    Args:
+        sample_name :  (str) Sample ID
+        alleles_dir :  (str) Path to the directory with the alleles
+        library_opts : (LibraryOptions) Not used
+    Returns:
+        alleles_list : (list) One (header, sequence) per allele. The header does not include the `>`
+    '''
     assert isinstance(library_opts, LibraryOptions)
-    # Check input directory
     alleles_dir = alleles_dir.rstrip('/')
     if not os.path.isdir(alleles_dir):
         sys.exit('oops')
-    # Set library parameters
-    #enz = library_opts.renz_1
-    # Create allele list
     alleles_list = []
     header = None
-    # Open file and read
-    alleles_fa = f'{alleles_dir}/{sample_name}.alleles.fa.gz'
-    for line in gzip.open(alleles_fa, 'rt'):
-        if line.startswith('>'):
-            header = line[1:-1]
-        else:
-            alleles_list.append( (header, line[:-1]) )
+    with gzip.open(f'{alleles_dir}/{sample_name}.alleles.fa.gz', 'rt') as alleles_fa:
+        for line in alleles_fa:
+            if line.startswith('>'):
+                header = line[1:-1]
+            else:
+                alleles_list.append((header, line[:-1]))
     return alleles_list
