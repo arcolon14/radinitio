@@ -2,7 +2,9 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 12 are fixed on `dev`. The `msprime` update is in progress (section 8): steps 1 to 3 and 5 are done, and step 4 is postponed.
+**Status (2026-12-27):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 12 are fixed on `dev`. Bug 13 is still open. The `msprime` update is done, except for sites with three or more alleles, which are postponed (section 8).
+
+**Next:** fix the problems found in the review, starting with group 1 (reads, including bug 13), once Angel confirms the order in section 11.
 
 ## Contents
 
@@ -26,7 +28,7 @@ Done:
 - [x] Require Python 3.11 or higher
 - [x] Add the `--seed` option
 - [x] Write the first set of tests
-- [x] Fix the known bugs (section 2)
+- [x] Fix bugs 1 to 8 (section 2)
 - [x] Release the fixes as 1.2.5 (2026-12-27), and merge it into `dev`
 - [x] Save baseline output from seeded runs of the corrected code
 - [x] Refactor: split `__init__.py` into modules (section 5)
@@ -34,22 +36,27 @@ Done:
 - [x] New model for PCR errors (bug 11)
 - [x] Check the parameters of the island model (bug 12), and add example demographies
 - [x] Remove the unused functions that were deprecated or replaced (section 5)
+- [x] Update the `msprime` code: new functions, custom demographies, alleles from the genome, `--mut-kappa`, and separate indels (section 8, steps 1 to 3 and 5)
+- [x] Review the code, one module at a time (section 11)
 
 Next, in this order:
 
-- [ ] **Update the `msprime` code** (plan in section 8), then save a new baseline, since the results will change
-- [x] Review the code, one module at a time (section 11)
-- [ ] Fix the problems found in the review, in the order of section 11
+- [ ] Fix the problems found in the review, in the order of section 11. This includes bug 13.
 - [ ] Add CIGARs
 - [ ] Add multiprocessing
 - [ ] Run the tests automatically with GitHub Actions
 - [ ] Release 1.3.0
 
-The bugs come before the baseline so that wrong results are not saved as the reference. They come before the refactor so that the same fixes can be applied to the 1.2.x code.
+Not scheduled yet:
+
+- [ ] Sites with three or more alleles (section 8, step 4)
+- [ ] New enzymes and protocols, in this order (section 9): ambiguous cutsites, custom enzymes, and other RADseq protocols. To decide: before or after 1.3.0.
 
 ## 2. Known bugs
 
-Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 are in all versions since 1.2.0, including 1.2.5. They are fixed on `dev`. Bug 13 is also in 1.2.5, and is not fixed yet (section 11).
+Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 are in all versions since 1.2.0, including 1.2.5. Bug 12 is also in 1.2.5. Bugs 9 to 12 are fixed on `dev`. Bug 13 is also in 1.2.5, and is not fixed yet.
+
+The "Where" column has the names of the functions when each bug was found. Some have since been replaced.
 
 | # | Bug | Where | Test |
 |---|---|---|---|
@@ -83,7 +90,8 @@ Notes:
   - Clones are limited to 1,000 reads. Runs now stop with an error if more than 1% of the clones would be larger. For `lognormal` this happens somewhere between a ratio of 500 and 1,000, and for `inheff` with 12 cycles, between 100 and 300.
   - High ratios are slow to set up: about 5 s for 100 and 50 s for 500 (`lognormal`), with the new model for PCR errors.
 - **Bug 11** happened because each clone could have only one mutation. This worked for small clones, but large ones should have many. See the new model below.
-- **Bug 12** happened with `--pop-mig-rate 0` and more than one population, or with a negative `--pop-growth-rate`, also in 1.2.5. The samples may never reach a common ancestor, and `msprime` kept running without any message (stopped after 25 s for 100 kb, which normally takes less than 1 s). The new `msprime` functions do not detect it either. These parameters now stop the run with an error, as do other values that are not valid, such as a population size of 0. Very low migration rates (down to 1e-6) work. Custom demographies will need their own check (section 8, step 2).
+- **Bug 12** happened with `--pop-mig-rate 0` and more than one population, or with a negative `--pop-growth-rate`, also in 1.2.5. The samples may never reach a common ancestor, and `msprime` kept running without any message (stopped after 25 s for 100 kb, which normally takes less than 1 s). The new `msprime` functions do not detect it either. These parameters now stop the run with an error, as do other values that are not valid, such as a population size of 0. Very low migration rates (down to 1e-6) work. Custom demographies have their own check, `check_demography`.
+- **Bug 13** does not change the total number of errors, only their position in read 2. Details in section 11, `sequencing.py`.
 
 ### Model for PCR errors (bug 11)
 
@@ -126,7 +134,7 @@ Results barely change up to 12 cycles. PCR duplicate rates do not change.
 **Limitations.** These are the same as before:
 
 - All the mutated reads of a clone share one mutation. With the default error rate this is a good approximation: two mutated reads in the same clone most often inherited the same one. It would be less accurate with error rates far above the default.
-- Clones grow one molecule at a time, instead of in cycles, as in the current code. This gives somewhat more copies per molecule than real cycles: for `inheff`, error rates are about 15% too high with 4 cycles, and 40% with 20. It could be corrected for the `inheff` models, but the log-normal models do not define a number of cycles.
+- Clones grow one molecule at a time, instead of in cycles, as in the previous model. This gives somewhat more copies per molecule than real cycles: for `inheff`, error rates are about 15% too high with 4 cycles, and 40% with 20. It could be corrected for the `inheff` models, but the log-normal models do not define a number of cycles.
 
 - [ ] TODO, later: correct the number of copies for the `inheff` models, using their number of cycles
 
@@ -138,7 +146,21 @@ Results barely change up to 12 cycles. PCR duplicate rates do not change.
 
 ### Decisions
 
-- **Sites with three or more alleles** will be kept (Angel, 2026-12-27). RADinitio must support them as part of the `msprime` update (section 8).
+- **Sites with three or more alleles** will be kept (Angel, 2026-12-27). RADinitio must support them in step 4 of the `msprime` update (section 8), which is postponed.
+- **Incomplete digestion in ddRAD** is intended: loci with an earlier second cutsite are kept (Angel, 2026-12-27). Giving more weight to the first cutsite is still to be discussed (section 9).
+- **PHRED scores** are fixed at 37 on purpose (Angel, 2026-12-27). Modelling them is a low priority (section 11).
+- Other decisions on the `msprime` update are in section 8.
+
+### Waiting for an answer from Angel
+
+- [ ] Order of the fixes (section 11, Priorities)
+- [ ] Sample names for custom populations, and for the default ones (section 9)
+- [ ] Loci with some Ns: simulate them, or always remove them? (section 11, `loci.py`)
+- [ ] Should `--min-insert` and `--max-insert` be limits in sdRAD? (section 11, `library.py`)
+- [ ] Digestion efficiency in ddRAD (section 9)
+- [ ] Unused functions and arguments to keep or remove: `avg_num_reads`, `fix_genome_bases`, the read dropout group (section 5), `RestrictionEnzyme.olap_len`, `ploidy` in `extract_rad_alleles`, and `library_opts` in `load_sample_alleles` (section 11)
+- [ ] Are VCFs from other programs supported? (section 11, `variants.py`)
+- [ ] New enzymes and protocols: before or after 1.3.0, and is "3b-RAD" the same as 3RAD? (section 9)
 
 ## 4. Tests
 
@@ -156,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped during the refactor.** When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 329 tests in total (2026-12-27). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -193,15 +215,16 @@ With each module:
 - [x] `test_cigar.py`, `test_dropout.py`: CIGARs of random reads, and dropout at the level of the reads
 - [x] `test_command.py`: the help and README have all the options, with their default values, options that are not valid, and the output of each stage
 - [x] `test_sequencing.py`: reads match their allele when the error rate is 0, read 2 is reverse-complemented, sequencing errors, PCR mutations, and clones
-- [ ] Options: invalid settings are rejected (done for the library, mutation, and demographic options)
+- [x] Options: settings that are not valid are rejected (library, mutation, demographic, PCR, and command-line options)
 - [x] Seeds: derived seeds do not change, and differ between tasks
-- [ ] All pipeline stages: sdRAD and ddRAD, FASTA and FASTQ, with and without PCR duplicates
-- [ ] A genome without cutsites ends with a clear message
-- [ ] Read counts match the requested coverage
+- [ ] Full runs with all combinations of sdRAD and ddRAD, FASTA and FASTQ, with and without PCR duplicates. The baseline covers each option, but not all combinations, e.g., ddRAD with FASTQ or PCR duplicates.
+- [ ] A genome without cutsites ends with a clear message (now it fails, section 11)
+- [ ] Sequencing errors increase along both reads (bug 13)
+- [x] Read counts match the requested coverage (`test_sequencing.py`)
 
 Statistical checks (slower):
 
-- [ ] Insert sizes, sequencing errors, and mutation types match the requested values
+- [x] Insert sizes (`test_library.py`), and mutation types (`test_mutations.py`, `test_simulated_variants.py`), match the requested values
 - [ ] PCR duplicates match the rate reported in the log
 - [ ] Positive and negative loci have similar diversity
 
@@ -222,8 +245,8 @@ Later:
 | [x] | `library.py` | `LibraryOptions` |
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
 | [x] | `demography.py` | `load_demography`, `check_demography`, `get_reachable_populations`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
-| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
+| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_island_model_parameters` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [x] | `variants.py` | `RADVariant`, `rename_vcf_samples`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
@@ -241,7 +264,7 @@ Unused functions, which nothing in the package calls:
 
 ## 6. Multiprocessing
 
-Time per step, in a 46-second run (6 Mb genome, EcoRI, 8 samples, 10x coverage):
+Time per step, in a 46-second run (6 Mb genome, EcoRI, 8 samples, 10x coverage). These times are from before the refactor and the review:
 
 | Step | Time | Split by |
 |---|---|---|
@@ -249,7 +272,7 @@ Time per step, in a 46-second run (6 Mb genome, EcoRI, 8 samples, 10x coverage):
 | `extract_rad_alleles` | 23% | sample |
 | All others | 10% | not needed yet |
 
-- [ ] Time a larger, more realistic genome before starting
+- [ ] Time the current code again, with a larger, more realistic genome, before starting. Adding the sequencing errors is now faster, and most of the time of `sequence_library` is the compression of the reads. A lower level (section 11) would change the table above.
 - [x] Replace the lambdas in `LibraryOptions` (`ins_len`) and `MutationModel` (`indel_model`) with functions, since they cannot be sent to other processes
 - [ ] Open the log in one place; `tally_rad_loci` opens it again and replaces `sys.stdout`
 - [x] Split the per-sample part of `extract_rad_alleles` into its own function (`extract_sample_alleles`)
@@ -261,7 +284,7 @@ Time per step, in a 46-second run (6 Mb genome, EcoRI, 8 samples, 10x coverage):
 CIGARs were removed from the read names in May 2019 (commit `1cb6f28`). `create_allele` now writes the same CIGAR for all alleles, e.g., `1000M`.
 
 - [ ] Build the CIGAR of each allele, based on `old/extract_rad_loci.py` (lines 503-549). That code fails when a deletion goes past the end of the locus.
-- [ ] Use the current `extract_read_cigar` for the reads, with the length of the **reference** locus. It was correct in 40,000 random cases. The commented-out code uses the allele length, which gives the wrong final clip.
+- [ ] Use the current `extract_read_cigar` for the reads, with the length of the **reference** locus. It was correct in 40,000 random cases. The code that was commented out in `sequencing.py` used the allele length, which gives the wrong final clip.
 - [ ] Write the CIGARs in the allele FASTA headers (`cig=`), and leave the read names unchanged
 - [ ] Test by rebuilding reads from the reference and their CIGAR
 
@@ -270,13 +293,13 @@ Other code worth recovering:
 - [x] Position logic for negative-strand indels, from `extract_rad_loci.py` (bug 6)
 - [ ] SAM output with the true position of each read, from `radsims-fa2sam`. The leading and trailing `H` values count reference bases, so they must be converted to standard SAM. It also needs mate information and support for chromosome names with `.` or `-`.
 - [ ] Per-locus VCF with the true genotypes, including dropped alleles, from `extract_rad_loci.py`
-- [ ] Number of template molecules from ng of DNA, from `total_molecules_per_sample` in `extract_rad_reads.py`
+- [ ] Number of template molecules from ng of DNA, from `total_molecules_per_sample` in `extract_rad_reads.py`. The copy in `pcr.py` was removed, so this is the only one.
 - [ ] Label loci with a cutsite missing in all samples (`rm_fixed_absence`), from `extract_rad_loci.py`
 - [ ] Delete `old/` once everything useful is recovered; it stays in the Git history
 
 ## 8. `msprime` update
 
-RADinitio works with current `msprime` versions, but calls `simulate()`, its deprecated 0.x function. The replacements are `sim_ancestry()` for the genealogies and `sim_mutations()` for the mutations.
+RADinitio used `simulate()`, the deprecated 0.x function of `msprime`. It now uses `sim_ancestry()` for the genealogies and `sim_mutations()` for the mutations. The findings below are from before the update, and explain the plan.
 
 ### Findings
 
@@ -293,7 +316,7 @@ Tested with `msprime` 1.4.5:
 | Substitution models | `JC69` matches `equal`, and `HKY(kappa=0.5)` matches `tv`. `HKY(kappa=2)` matches the corrected `ts` (bug 8). `GTR`, `F84`, and custom matrices are also available. |
 | Regions with Ns | A `RateMap` with a mutation rate of 0 leaves them without variants |
 | Indels | No built-in model, see below |
-| Position 0 | Still an error when writing the VCF, so bug 5 must be fixed either way |
+| Position 0 | Still an error when writing the VCF, so the fix of bug 5 is still needed |
 
 **REF from the genome.** By default, `msprime` picks the ancestral base at random. It keeps bases that are already in the tree sequence, so the genome bases can be added first:
 
@@ -307,7 +330,7 @@ All sites then had the genome base as REF, for both `JC69` and `HKY`. This relie
 
 ### Findings on demographies
 
-Tested with `msprime` 1.4.4. Currently, all populations have the same size, growth rate, and number of samples, and exchange migrants at the same rate. Anything else needs a Python script.
+Tested with `msprime` 1.4.4. Before the update, all populations had the same size, growth rate, and number of samples, and exchanged migrants at the same rate. Anything else needed a Python script.
 
 | Topic | Result |
 |---|---|
@@ -341,19 +364,19 @@ The steps are separate commits, each one tested. All of them change the simulate
 - [x] `PopulationOptions` class: demography, samples per population, and mutation rate
 - [x] Replace `simulate()` with `sim_ancestry()` and `sim_mutations()`, and the island model with `Demography.island_model()`
 - [x] Keep accepting the old `msprime_simulate_args` in the Python functions. `get_population_options()` converts them, including past events. `simple_msp_island_model()` still returns the old arguments, for existing scripts, and `radinitio` uses the new `island_model()`.
-- [x] Use separate seeds for the genealogy and mutations. Indels will have their own in step 5.
+- [x] Use separate seeds for the genealogy and mutations. Indels have their own (step 5).
 - [x] Set the minimum `msprime` version: 1.3.4. Versions 1.3.0 and 1.3.3 failed to import in a new Python 3.11 environment.
 - [x] Remove sites without variation in the samples
 - [x] Test that diversity and Fst match the old function. With 1,050 replicates of 40 kb in a model with growth, the mean diversity was 0.00354 with both.
 
-Mutations use alleles 0 and 1 for now, with at most one variant per position, and `merge_vcf` still chooses the nucleotides. Steps 3 and 4 will replace this.
+In this step, mutations still used alleles 0 and 1, and `merge_vcf` chose the nucleotides. Step 3 replaced this.
 
 **Step 2. Demographies** (done)
 
 - [x] Example `demes` files in `radinitio/demographies/`, with comments on how to modify them: `island`, `split`, `bottleneck`, `stepping_stone`, and `founder`. They are installed with the package.
 - [x] Check the parameters of the island model (bug 12)
-- [x] `--demography`: the name of an example (e.g., `split`) or the path to a `demes` file. The default is `island`, which is the same as the current default model.
-- [x] `--n-pops`, `--pop-eff-size`, `--pop-mig-rate`, and `--pop-growth-rate` modify the island model, with the same defaults as now. Stop with an error if they are used with another demography.
+- [x] `--demography`: the name of an example (e.g., `split`) or the path to a `demes` file. The default is `island`, which is the same as the previous default model.
+- [x] `--n-pops`, `--pop-eff-size`, `--pop-mig-rate`, and `--pop-growth-rate` modify the island model, with the same defaults as before. Stop with an error if they are used with another demography.
 - [x] `--copy-demographies`: copy the example files to a directory, since it is hard to find them in an installed package
 - [x] `--samples main=10,founder=5`: number of individuals per population, for `demes` files and for the island model. Without it, `--n-seq-indv` applies to every population that exists in the present.
 - [x] Use the population names of the file in `popmap.tsv`. The island model keeps `pop0`, `pop1`, etc.
@@ -408,7 +431,7 @@ VCFs made with other programs can now include their own indels, if the alleles m
 
 - [ ] Option to use the `SMCK` approximation for large chromosomes, after more tests
 - [ ] Base frequencies, and other substitution models (`GTR`)
-- [ ] Recombination maps, and recombination rates for each chromosome
+- [ ] Recombination maps, and recombination rates for each chromosome, read from a file (e.g., a second column in the list of chromosomes)
 
 ### Decisions on the `msprime` update
 
@@ -439,11 +462,44 @@ Requested by Angel:
   - With this model, loci with earlier cutsites have a lower coverage. With `e = 1`, the digestion is complete, and they have no reads.
   - To decide: the default value of `e`, its command-line option, if the loci should differ in coverage or only in the choice of cutsite, and if the main cutsite can also be missed
 
+- [ ] **Enzymes with ambiguous cutsites** (2026-12-27): IUPAC codes such as `R`, `Y`, `W`, or `N`, e.g., ApeKI (`G/CWGC`). All the enzymes available now only have `A`, `C`, `G`, and `T`. Only the cutsite is ambiguous: the genome must still have only `A`, `C`, `G`, `T`, and `N`.
+  - Use a single function to check if a sequence matches a cutsite, and use it in all the steps below. An `N` in the genome is an unknown base, so it should not match any code.
+  - Finding cutsites: `find_loci` and `double_digest` (`loci.py`) search for the exact sequence. Convert the codes to a pattern, e.g., `GC[AT]GC`, that also finds cutsites that overlap (section 11).
+  - Both strands: the code assumes that the cutsite is its own reverse complement, so it only searches one strand. For the others, search for both.
+  - Mutations: `variant_vcf_to_rad` (`variants.py`) drops the allele with any substitution in the cutsite. With `GCWGC`, an `A` to `T` at the `W` keeps the cutsite, but an `A` to `G` does not. Apply the variants to the cutsite, and check if the result still matches. This also solves the indels that leave the cutsite intact (section 11).
+  - Alleles that keep the cutsite must have their variant in the reads, since it is now real variation inside the remainder
+  - `create_allele` (`alleles.py`) checks that the allele starts with the exact remainder. Use the same function.
+  - `rev_comp` (`utils.py`) changes all codes other than `A`, `C`, `G`, and `T` to `N`. The cutsites need the complement of each code, e.g., `R` to `Y`.
+  - Tests: cutsites for each code, both strands, variants that keep or lose the cutsite, and the same results as now for the current enzymes
+- [ ] **Custom enzymes** (2026-12-27), with an option and examples for users. `RestrictionEnzyme` only accepts the enzymes in `known_enzymes`.
+  - Possible design: a YAML file, given with a new option (e.g., `--enzyme-file`), and then used by name in `--enz` and `--enz2`:
+
+    ```yaml
+    enzymes:
+      - name: ApeKI
+        cutsite: G/CWGC
+    ```
+
+  - Provide an example file, and an option to copy it, as with `--copy-demographies`
+  - Add a README section with examples, and the list of available enzymes
+  - Check the file: one `/` in each cutsite, valid codes, and repeated names. Decide if users can replace an available enzyme.
+  - Define the position of the `/` before users write their own files. In the current list, it is the start of the remainder, which is not the real cut in enzymes with a 3' overhang (section 11). Users will expect to copy the cut position from the page of the manufacturer.
+  - Write the cutsite of the enzyme in the log, and save the file with the output, to be able to repeat a run
+  - Reading YAML needs a package: `demes` already installs `ruamel.yaml`, but it should be added to `pyproject.toml` if it is used directly
+  - This can be done before the ambiguous cutsites, if the codes are rejected until then
+- [ ] **Other RADseq protocols** (2026-12-27), e.g., 2b-RAD and 3b-RAD. This needs the ambiguous cutsites, and changes in the library options and the definition of the loci.
+  - 2b-RAD uses type IIB enzymes, which cut at both sides of their cutsite and make short fragments of a fixed length: 33 bp with BsaXI, and 36 bp with AlfI and BcgI. The cutsites have Ns inside, e.g., `GCANNNNNNTGC` for AlfI, and some are not their own reverse complement, e.g., `ACNNNNNCTCC` for BsaXI. Check the cutsites and cut positions with the manufacturer.
+    - Loci: one for each cutsite, with the cutsite in the middle, instead of two that start at it. The `/` notation needs two cuts, outside the cutsite.
+    - Library: no insert size, and reads that can be longer than the fragment. `LibraryOptions` now requires inserts longer than the reads.
+    - Alleles: a mutation in the fixed bases of the cutsite drops the allele, but one in the Ns or in the flanks is normal variation. The start of the allele is no longer the cutsite.
+    - Indels change the sequence between the cuts, but not the length of the fragment
+  - 3b-RAD: confirm with Angel if this is 3RAD (Bayona-Vásquez et al. 2019, <https://peerj.com/articles/7724>). It is similar to ddRAD, with a third enzyme that cuts the adapter dimers. The loci may be the same as in ddRAD, except for those that the third enzyme also cuts.
+  - Design: `library_type` is now checked in several modules. Consider one class for each protocol, with its options, how it finds its loci, how it checks the cutsites of an allele, and how it makes a fragment. Move sdRAD and ddRAD first, without changing their results, and then add the new protocols.
+  - Update the README, the options, and the tests, and add baseline runs for each protocol
+
 From comments in the code:
 
-- [ ] Read per-chromosome recombination rates from a file
-- [ ] Allow new enzymes to be added
-- [ ] Improve the log messages of each step
+- [ ] Improve the log messages of each step: number of variants in the loci and in their cutsites, alleles, dropped alleles, and reads
 
 Documentation and release:
 
@@ -460,12 +516,14 @@ Documentation and release:
 - Nothing is pushed without Angel's review and approval.
 - Each bug fix comes with a test that fails without it.
 - Refactoring commits only move code. Changes in behavior go in separate commits.
+- Changes that should not alter the results are compared with the previous code, and the baseline must not change. When the results are expected to change, the new baseline is in the same commit.
+- This file is updated with each change.
 - User-facing changes are added to both `ChangeLog` and the changelog in `README.md`.
 - The version number is only set in `pyproject.toml`.
 
 ## 11. Code review
 
-Review of every function, one module at a time. The changes in this review do not change the results: remove unused variables and repeated code, and add missing documentation. Problems that need a change in behavior are listed below, to be fixed later in separate commits.
+**Status:** finished (2026-12-27). Every function was reviewed, one module at a time, without changing the results: unused variables and repeated code were removed, and missing documentation was added. Problems that need a change in behavior are listed below, to be fixed in separate commits.
 
 Every function and class has a docstring with a description, its arguments, and what it returns.
 
@@ -532,7 +590,7 @@ Unclear errors:
 - [ ] `derive_seed`: accept `numpy` integers as seeds. Now, `np.int64(3)` fails with `Seed (3) must be an integer >= 0`.
 - [ ] `known_enzymes`: the correct name is `HindIII`, not `HinDIII`. It only changes the name in the log, since the names are not case sensitive.
 - [ ] `known_enzymes`: the log shows the wrong cut position for enzymes with a 3' overhang, e.g., `CC/TGCAGG` for SbfI, which cuts `CCTGCA/GG`. The loci and reads are correct.
-- [ ] Add the list of available enzymes to the README. It is only shown in the error for an unknown enzyme.
+- [ ] Add the list of available enzymes to the README (with the custom enzymes, section 9). It is only shown in the error for an unknown enzyme.
 - [ ] Decide: `RestrictionEnzyme.olap_len` is not used. Keep or remove?
 
 ### Future fixes: `library.py`
@@ -547,6 +605,7 @@ Unclear errors:
 
 ### Future fixes: `mutations.py`
 
+- [ ] `MutationModel.random_mutation`: decide what to do with bases other than `A`, `C`, `G`, and `T` (comment in the code from 2019)
 - [ ] Typos: `substution model` in the log, and `Subsitution matrices` in an error
 - [ ] Deletions next to a region with Ns can include some of them, e.g., REF `GTNN` and ALT `G`
 - [ ] The message for a wrong insertion/deletion ratio says that it must be greater than 0, but 0 is valid (only deletions)
@@ -568,7 +627,7 @@ Wrong results without an error:
 - [ ] **Loci with any Ns are removed, but reported as kept.** `find_loci` allows up to 10% of Ns (`--lib-max-prop-n`), but `extract_reference_rad_loci` then removes all the loci with at least one. The number of retained loci in the log and in `reference_rad_loci.stats.gz` is too high, and `--lib-max-prop-n` does not change which loci are simulated. Decide if loci with some Ns should be simulated, or never kept.
 - [ ] ddRAD loci near the start of a chromosome are lost: those in the negative strand within 1 kb of the start are never kept, even if they fit, and some are not counted. At the other end, loci that fit are kept.
 - [ ] The insert size range of ddRAD is applied to the position of the second cutsite, but the inserts also include its remainder. With MspI, the inserts are 3 bp longer: up to 427 bp with a maximum of 424 bp.
-- [ ] Cutsites that overlap each other are not found, e.g., the second `GCGC` in `GCGCGC`. HinP1I is the only available enzyme with this problem.
+- [ ] Cutsites that overlap each other are not found, e.g., the second `GCGC` in `GCGCGC`. HinP1I is the only available enzyme with this problem. More can have it with ambiguous or custom cutsites (section 9).
 - [ ] `avg_num_reads` never worked: it counts two loci in each chromosome, or fails. Remove it, or fix it.
 
 Errors:
