@@ -16,6 +16,7 @@ Working plan for version 1.3.0, developed on the `dev` branch. Update this file 
 8. [`msprime` update](#8-msprime-update)
 9. [Other TODOs](#9-other-todos)
 10. [Working rules](#10-working-rules)
+11. [Code review](#11-code-review)
 
 ## 1. Roadmap
 
@@ -37,6 +38,7 @@ Done:
 Next, in this order:
 
 - [ ] **Update the `msprime` code** (plan in section 8), then save a new baseline, since the results will change
+- [ ] Review the code, one module at a time (section 11)
 - [ ] Add CIGARs
 - [ ] Add multiprocessing
 - [ ] Run the tests automatically with GitHub Actions
@@ -179,7 +181,7 @@ Before the refactor:
 
 With each module:
 
-- [ ] Genome: chromosome lists, gzipped FASTA, minimum length, invalid characters
+- [x] `test_genome.py`: chromosome lists, gzipped FASTA, minimum length, invalid characters
 - [x] Loci: limits of the ddRAD insert range
 - [ ] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
 - [ ] Reads: match their allele when the error rate is 0, and read 2 is reverse-complemented
@@ -437,3 +439,44 @@ Documentation and release:
 - Refactoring commits only move code. Changes in behavior go in separate commits.
 - User-facing changes are added to both `ChangeLog` and the changelog in `README.md`.
 - The version number is only set in `pyproject.toml`.
+
+## 11. Code review
+
+Review of every function, one module at a time. The changes in this review do not change the results: remove unused variables and repeated code, and add missing documentation. Problems that need a change in behavior are listed below, to be fixed later in separate commits.
+
+Every function and class has a docstring with a description, its arguments, and what it returns.
+
+| Done | Module |
+|---|---|
+| [x] | `genome.py` |
+| [ ] | `utils.py`, `rng.py`, `enzymes.py` |
+| [ ] | `library.py` |
+| [ ] | `mutations.py` |
+| [ ] | `demography.py`, `population.py` |
+| [ ] | `loci.py` |
+| [ ] | `variants.py` |
+| [ ] | `alleles.py` |
+| [ ] | `pcr.py` |
+| [ ] | `sequencing.py` |
+| [ ] | `pipeline.py`, `__main__.py` |
+| [ ] | `cigar.py`, `dropout.py` (unused for now) |
+
+### Future fixes: `genome.py`
+
+All were confirmed by running the code.
+
+Wrong or missing results without an error:
+
+- [ ] `load_genome`: IDs in the chromosome list that are not in the genome are ignored. A typo removes a chromosome from the simulation without a warning.
+- [ ] `load_genome`: if two sequences have the same ID, only the last one is kept
+- [ ] `load_genome`: an empty file, or one without headers, loads a sequence with `None` as its ID
+- [ ] `parse_chrom_file`: `chr1,chr2` (without a space) is accepted as a single ID, while `chr1, chr2` is an error
+- [ ] `fix_genome_bases`: a path that ends in `.gz` can lose other characters: `zebra.fa.gz` is written to `ebra.fa.gz`, and `./genome.fa.gz` becomes `/genome.fa.gz`, in the root directory. Use `removesuffix()`.
+- [ ] `fix_genome_bases`: replaces an existing file without a warning, if the path is given without `.gz`
+
+Unclear errors:
+
+- [ ] `load_genome`: sequences without any bases are loaded, and `msprime` then fails with `Position values not strictly increasing`
+- [ ] `load_genome`: a header without an ID fails with `IndexError`
+- [ ] `check_invalid_chars_in_genome`: report the characters found and their sequences. A space at the end of a line is also an error, and the message does not make this clear.
+- [ ] `check_invalid_chars_in_genome`: the message suggests `fix_genome_bases`, which cannot load these genomes (section 5)
