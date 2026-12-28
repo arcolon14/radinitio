@@ -184,6 +184,7 @@ With each module:
 - [x] `test_loci.py`: coordinates, sequences, and status of the loci, in sdRAD and ddRAD
 - [x] `test_library.py`: insert sizes, sequencing errors, and options that are not valid
 - [x] `test_enzymes.py`: cutsites and remainders of the enzymes, reverse complement, and other functions of `utils.py`
+- [x] `test_variants.py`: sample names, merging chromosomes, and variants in the coordinates of the loci
 - [x] `test_genome.py`: chromosome lists, gzipped FASTA, minimum length, invalid characters
 - [x] Loci: limits of the ddRAD insert range
 - [x] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
@@ -220,7 +221,7 @@ Later:
 | [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
-| [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
+| [x] | `variants.py` | `RADVariant`, `rename_vcf_samples`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_rad_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
@@ -422,12 +423,17 @@ Angel, 2026-12-27:
 Requested by Angel:
 
 - [ ] **New sample names**, with the population and the number of the individual, e.g., `ri_pop_1_ind_01` (2026-12-27). Now, `merge_vcf` changes the `tsk_N` names of `msprime` to `msp_N`, padded with zeroes.
-  - The names are made in two places, which must match: `write_popmap` (`population.py`) and the header in `merge_vcf` (`variants.py`). Use a single function for both.
-  - `merge_vcf` finds the sample columns by their `msp` or `tsk` prefix. Use the position of the columns instead, so that it also works with VCFs that have other names.
+  - The names are made in two places, which must match: `write_popmap` (`population.py`) and the header of the merged VCF, in `rename_vcf_samples` (`variants.py`). Use a single function for both.
+  - `rename_vcf_samples` finds the sample columns by their `msp` or `tsk` prefix. Use the position of the columns instead, so that it also works with VCFs that have other names.
   - Use the same names in `msprime_vcfs/` (`individual_names` in `write_vcf()`)
   - They are part of the file names, FASTA headers, and read names. Update the README, and add it to the changelog, since scripts may use the old names.
   - The random seed of each sample depends on its name, so the reads of a given seed will change
   - To decide: the names for custom populations (e.g., `ri_main_ind_01`), and if the default populations change from `pop0` and `pop1` to `pop_1` and `pop_2`
+- [ ] **Incomplete digestion in ddRAD** (2026-12-27, to discuss). Loci with an earlier second cutsite are kept on purpose, since real datasets have fragments from incomplete digestions. The first cutsite should be sampled more often than the others.
+  - Now, `sample_a_template` (`sequencing.py`) chooses any of the cutsites in the insert size range with the same probability. Cutsites before the range are ignored, so these loci have the same coverage as those without them.
+  - Possible model: each cutsite is cut with a probability `e` (digestion efficiency). A fragment ends at the first cutsite with probability `e`, at the second with `e(1-e)`, and at the number `k` with `e(1-e)^(k-1)`. The count includes the cutsites before the range, which make fragments that are too short.
+  - With this model, loci with earlier cutsites have a lower coverage. With `e = 1`, the digestion is complete, and they have no reads.
+  - To decide: the default value of `e`, its command-line option, if the loci should differ in coverage or only in the choice of cutsite, and if the main cutsite can also be missed
 
 From comments in the code:
 
@@ -467,7 +473,7 @@ Every function and class has a docstring with a description, its arguments, and 
 | [x] | `mutations.py` |
 | [x] | `demography.py`, `population.py` |
 | [x] | `loci.py` |
-| [ ] | `variants.py` |
+| [x] | `variants.py` |
 | [ ] | `alleles.py` |
 | [ ] | `pcr.py` |
 | [ ] | `sequencing.py` |
@@ -532,7 +538,7 @@ Unclear errors:
 
 Wrong results without an error:
 
-- [ ] **ddRAD loci with an earlier second cutsite are kept.** `double_digest` accepts any second cutsite in the insert size range, even if there is another one closer to the main cutsite. In a complete digestion, the fragment ends at the first one, so these loci would be too short to be sequenced. In a random genome of 20 Mb, this was the case for 67% of the kept EcoRI-MspI loci (2,277 of 3,408), and 73% with SbfI-MspI. The number of ddRAD loci is overestimated, unless the goal is to simulate incomplete digestions. **To decide (Angel).**
+- [ ] **ddRAD loci with an earlier second cutsite are kept.** `double_digest` accepts any second cutsite in the insert size range, even if there is another one closer to the main cutsite. In a complete digestion, the fragment ends at the first one, so these loci would be too short to be sequenced. In a random genome of 20 Mb, this was the case for 67% of the kept EcoRI-MspI loci (2,277 of 3,408), and 73% with SbfI-MspI. This is intended, to simulate incomplete digestions (Angel, 2026-12-27). To improve: give more weight to the first cutsite (section 9).
 - [ ] **Loci with any Ns are removed, but reported as kept.** `find_loci` allows up to 10% of Ns (`--lib-max-prop-n`), but `extract_reference_rad_loci` then removes all the loci with at least one. The number of retained loci in the log and in `reference_rad_loci.stats.gz` is too high, and `--lib-max-prop-n` does not change which loci are simulated. Decide if loci with some Ns should be simulated, or never kept.
 - [ ] ddRAD loci near the start of a chromosome are lost: those in the negative strand within 1 kb of the start are never kept, even if they fit, and some are not counted. At the other end, loci that fit are kept.
 - [ ] The insert size range of ddRAD is applied to the position of the second cutsite, but the inserts also include its remainder. With MspI, the inserts are 3 bp longer: up to 427 bp with a maximum of 424 bp.
@@ -551,6 +557,26 @@ Small differences, only in the reported status:
 - [ ] The start of negative ddRAD loci without cutsites in the range is wrong. It is only used to count Ns.
 - [ ] The error if the output directory is a file says `oops`
 
+### Future fixes: `variants.py`
+
+With the simulated variants:
+
+- [ ] Some indels in the cutsite leave the same sequence, but the allele is dropped, e.g., deleting the first of the two `C` in `GAATTCC`. This was the case for 10% of the deletions and 12% of the insertions counted as cutsite variants, with EcoRI and SbfI.
+- [ ] `merge_vcf`: variants after the end of the chromosome, or at an N, are removed without being reported in the log
+
+With VCFs from other programs, or edited files. Decide if these should be supported:
+
+- [ ] `rename_vcf_samples` fails with `IndexError` if the samples are not named `tsk_` or `msp_`
+- [ ] Genotypes other than `0|1` and `0/1` fail in `create_allele` with unclear errors: missing (`.|.`), haploid, or with other alleles
+- [ ] `filter_rad_variants` does not check that the REF matches the genome, so `--make-library-seq` accepts the variants of a different genome
+- [ ] Variants that change several bases (`AC` to `GT`, or `ACG` to `TT`) are counted as indels, and are not applied correctly to the alleles
+- [ ] Alleles in lowercase are replaced with random ones. Symbolic alleles, such as `<DEL>`, are also replaced.
+- [ ] Two variants at the same position are both kept
+
+Other:
+
+- [ ] `merge_vcf` cannot create an output directory inside another one that does not exist. If it is a file, the error says `oops`.
+
 ### Future fixes: all modules
 
 - [ ] Options that are not valid stop with an `AssertionError` and a traceback. Use the same clear errors as in the demographic options.
@@ -559,4 +585,5 @@ Small differences, only in the reported status:
 
 To check when reviewing each module:
 
+- [ ] **`alleles.py`: genotypes are assigned by the order of the samples in `popmap.tsv`, not by their names.** If this file is edited before `--make-library-seq`, e.g., to reorder or remove samples, the remaining ones silently get the genotypes of other samples.
 - [ ] `__main__.py`: the last line of the log says `completed completed`

@@ -104,7 +104,8 @@ def double_digest(sequence : str, enzyme : RestrictionEnzyme, library_opts : Lib
     raw_cuts = [ match.start() for match in re.finditer(enzyme.cutsite, sequence) ]
     if len(raw_cuts) == 0:
         return None
-    # FIXME: Keeps cutsites in the range even if there is another one before them, closer to the main cutsite
+    # Cutsites with others before them are kept on purpose, to simulate incomplete digestions
+    # TODO: Sample the first cutsite more often than the others
     return [ cut for cut in raw_cuts if library_opts.ins_min <= cut <= library_opts.ins_max ]
 
 def def_rad_tag(
