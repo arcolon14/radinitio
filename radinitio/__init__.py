@@ -34,7 +34,7 @@ from .genome import (
     check_brackets_in_chr_ids, fix_genome_bases)
 from .demography import (
     get_example_demographies, copy_example_demographies, load_demography,
-    get_present_populations, parse_samples, check_demography)
+    get_present_populations, parse_samples, get_reachable_populations, check_demography)
 from .population import (
     PopulationOptions, get_population_names, check_island_model_parameters,
     island_model, demography_model, simple_msp_island_model, get_population_options,

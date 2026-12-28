@@ -33,12 +33,19 @@ from msprime.demography import Admixture, PopulationSplit
 # Directory with the example models, in demes format
 EXAMPLES_DIR = importlib.resources.files(__package__) / 'demographies'
 
-# Names of the example models
-def get_example_demographies():
+def get_example_demographies() -> list:
+    '''Names of the example demographic models, in alphabetical order.'''
     return sorted( path.name.removesuffix('.yaml') for path in EXAMPLES_DIR.iterdir() if path.name.endswith('.yaml') )
 
-# Copy the example models to a directory, so they can be modified
-def copy_example_demographies(out_dir):
+def copy_example_demographies(out_dir : str) -> list:
+    '''
+    Copy the example demographic models to a directory, so they can be modified. Exits,
+    without copying any of them, if one of the files already exists.
+    Args:
+        out_dir : (str) Path to an existing directory
+    Returns:
+        paths : (list) Paths to the new files
+    '''
     if not os.path.isdir(out_dir):
         sys.exit(f"Error: '{out_dir}': directory does not exist.")
     paths = { name : os.path.join(out_dir, f'{name}.yaml') for name in get_example_demographies() }
@@ -51,9 +58,15 @@ def copy_example_demographies(out_dir):
             fh.write((EXAMPLES_DIR / f'{name}.yaml').read_text())
     return list(paths.values())
 
-# Load a demographic model from the name of an example, or the path to a file in demes format
-# Returns the msprime.Demography object and the text of the file
-def load_demography(name):
+def load_demography(name : str) -> tuple:
+    '''
+    Load a demographic model. Exits if it does not exist, or if the file is not valid.
+    Args:
+        name : (str) Name of an example, or path to a file in demes format
+    Returns:
+        demography : (msprime.Demography) Demographic model
+        text :       (str) Contents of the file
+    '''
     if name in get_example_demographies():
         text = (EXAMPLES_DIR / f'{name}.yaml').read_text()
     elif os.path.isfile(name):
@@ -69,12 +82,19 @@ def load_demography(name):
         sys.exit(f"Error: The demographic model '{name}' is not a valid demes file: {error}")
     return demography, text
 
-# Names of the populations that exist in the present
-def get_present_populations(demography):
+def get_present_populations(demography : msprime.Demography) -> list:
+    '''Names of the populations that exist in the present, i.e., not only in the past.'''
     return [ pop.name for pop in demography.populations if not pop.default_sampling_time ]
 
-# Parse the number of samples per population, e.g., 'main=10,founder=5'
-def parse_samples(text):
+def parse_samples(text : str) -> dict:
+    '''
+    Parse the number of individuals to sample from each population. Exits if the text is
+    not valid. It does not check if the populations are in the demographic model.
+    Args:
+        text : (str) Number of individuals per population, e.g., `main=10,founder=5`
+    Returns:
+        samples : (dict) Number of individuals: { population : number }
+    '''
     samples = {}
     for field in text.split(','):
         name, _, number = ( part.strip() for part in field.partition('=') )
@@ -85,39 +105,62 @@ def parse_samples(text):
         samples[name] = int(number)
     return samples
 
-# Check that all the samples can share an ancestor. Otherwise, msprime would run forever.
-#
-# Going back in time, find the populations where the ancestors of the samples can be. In the oldest period, which
-# has no end, all of them must be able to reach the same population, or group of populations with migration.
-def check_demography(demography, samples):
+def get_reachable_populations(epoch : msprime.demography.Epoch) -> dict:
+    '''
+    Find the populations that are connected by migration during one period of a demographic
+    model. This can be through other populations, and in only one direction.
+    Args:
+        epoch : (msprime.demography.Epoch) Period of time, from the msprime debugger
+    Returns:
+        reachable : (dict) Populations where the ancestors of each population can be, going
+                    back in time: { population number : set of population numbers }
+    '''
+    active = { pop.id for pop in epoch.active_populations }
+    reachable = {}
+    for start in active:
+        reachable[start], to_visit = {start}, [start]
+        while to_visit:
+            pop = to_visit.pop()
+            for other in active - reachable[start]:
+                if epoch.migration_matrix[pop][other] > 0:
+                    reachable[start].add(other)
+                    to_visit.append(other)
+    return reachable
+
+def check_demography(demography : msprime.Demography, samples) -> None:
+    '''
+    Check that all the samples can share an ancestor, and exit if they cannot. Otherwise,
+    `msprime` would run forever.
+
+    Going back in time, find the populations where the ancestors of the samples can be. In
+    the oldest period, which has no end, all of them must be able to reach the same
+    population, or group of populations with migration.
+    Args:
+        demography : (msprime.Demography) Demographic model
+        samples :    (dict or list) Names of the sampled populations
+    Returns:
+        None
+    '''
     # Populations are identified by their name or number
     ids = lambda pops: { demography[pop].id for pop in pops }
     reached = ids(samples)
     for epoch in demography.debug().epochs:
+        # Events at the start of this period
         for event in epoch.events:
-            if isinstance(event, (PopulationSplit, Admixture)):
-                derived = event.derived if isinstance(event, PopulationSplit) else [event.derived]
-                ancestral = [event.ancestral] if isinstance(event, PopulationSplit) else event.ancestral
-                if reached & ids(derived):
-                    reached = (reached - ids(derived)) | ids(ancestral)
+            if isinstance(event, PopulationSplit):
+                if reached & ids(event.derived):
+                    reached = (reached - ids(event.derived)) | ids([event.ancestral])
+            elif isinstance(event, Admixture):
+                if reached & ids([event.derived]):
+                    reached = (reached - ids([event.derived])) | ids(event.ancestral)
             elif isinstance(event, msprime.MassMigration):
-                source, = ids([event.source])
-                if source in reached and event.proportion > 0:
+                if reached & ids([event.source]) and event.proportion > 0:
                     reached |= ids([event.dest])
                     if event.proportion == 1:
-                        reached.discard(source)
-        # Populations that can be reached from each one by migration during this period
-        active = { pop.id for pop in epoch.active_populations }
-        reachable = {}
-        for start in active:
-            reachable[start], to_visit = {start}, [start]
-            while to_visit:
-                pop = to_visit.pop()
-                for other in active - reachable[start]:
-                    if epoch.migration_matrix[pop][other] > 0:
-                        reachable[start].add(other)
-                        to_visit.append(other)
-        reached = set().union(*( reachable[pop] for pop in reached if pop in active ))
+                        reached -= ids([event.source])
+        # Migration during this period
+        reachable = get_reachable_populations(epoch)
+        reached = set().union(*( reachable[pop] for pop in reached if pop in reachable ))
     # Groups of populations that the ancestors cannot leave once they are there
     groups = { frozenset(reachable[pop]) for pop in reached if all( pop in reachable[other] for other in reachable[pop] ) }
     names = lambda group: ', '.join( demography[pop].name for pop in sorted(group) )

@@ -215,7 +215,7 @@ Later:
 | [x] | `enzymes.py` | `known_enzymes`, `known_enz_names`, `known_enz_set`, `RestrictionEnzyme` |
 | [x] | `library.py` | `LibraryOptions` |
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
-| [x] | `demography.py` | `load_demography`, `check_demography`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
+| [x] | `demography.py` | `load_demography`, `check_demography`, `get_reachable_populations`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
 | [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
@@ -454,7 +454,7 @@ Every function and class has a docstring with a description, its arguments, and 
 | [x] | `utils.py`, `rng.py`, `enzymes.py` |
 | [x] | `library.py` |
 | [x] | `mutations.py` |
-| [ ] | `demography.py`, `population.py` |
+| [x] | `demography.py`, `population.py` |
 | [ ] | `loci.py` |
 | [ ] | `variants.py` |
 | [ ] | `alleles.py` |
@@ -507,6 +507,15 @@ Unclear errors:
 - [ ] Typos: `substution model` in the log, and `Subsitution matrices` in an error
 - [ ] Deletions next to a region with Ns can include some of them, e.g., REF `GTNN` and ALT `G`
 - [ ] The message for a wrong insertion/deletion ratio says that it must be greater than 0, but 0 is valid (only deletions)
+
+### Future fixes: `demography.py`, `population.py`
+
+- [ ] Chromosome IDs with a `/` fail with `FileNotFoundError`, since the ID is the name of the VCF
+- [ ] The files in `msprime_vcfs/` have `1` as the ID of the chromosome, a length that is 1 bp too long, and `tsk_` instead of `msp_` in the sample IDs. `ri_master.vcf.gz` is correct.
+- [ ] The diversity in the log includes the variants that `merge_vcf` removes: sites with three or more alleles, and those that overlap with indels
+- [ ] Very high mutation rates can take too long, without a message. In Python, a rate of 2 for 2 kb did not finish in 20 s. The command line only rejects rates of 1 or more. Add a warning, or a lower limit.
+- [ ] Add a warning if there are more sampled individuals than the population size
+- [ ] No message when an old `msprime.simulate()` model has an odd number of sequences, or when the recombination rate is an integer, such as `0`. `PopulationOptions` accepts decimals as the number of individuals.
 
 ### Future fixes: all modules
 

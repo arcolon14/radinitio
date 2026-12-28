@@ -37,17 +37,34 @@ from .genome import Chromosome
 from .mutations import MutationModel
 from .rng import derive_seed, seed_task
 
-# Population options class
-# Defines the demographic model, the samples, and the mutation rate
 class PopulationOptions:
+    '''
+    Options of the simulated populations. Exits if a sampled population is not in the
+    demographic model, or if the samples may never share an ancestor.
+    Args:
+        demography :     (msprime.Demography) Demographic model
+        samples :        (dict) Number of (diploid) individuals sampled from each population:
+                         { population : number }
+        mutation_rate :  (float) Mutation rate, per base per generation. It includes both
+                         substitutions and indels
+        ancestry_model : (msprime.AncestryModel, str, or None) Model used by
+                         `msprime.sim_ancestry()`. None is the standard coalescent
+        seed :           (int or None) Seed for `msprime`. If None, use the main seed of the run
+        name :           (str) Name of the demographic model, for the log
+        demes_text :     (str or None) Contents of the demes file, if the model comes from one
+    Attributes:
+        samples :        (dict) Sampled populations, in the same order as in the model
+        mut_rate :       (float) Mutation rate
+        demography, ancestry_model, seed, name, demes_text : Same as the arguments
+    '''
     def __init__(self,
-                 demography,                # msprime.Demography object
-                 samples,                   # Number of (diploid) individuals of each population: { name : number }
+                 demography,
+                 samples,
                  mutation_rate=7e-8,
-                 ancestry_model=None,       # Model used by msprime.sim_ancestry(). None is the standard coalescent
-                 seed=None,                 # If set, use it for msprime instead of the main seed of the run
-                 name='custom',             # Name of the model, for the log
-                 demes_text=None):          # Contents of the demes file, if the model comes from one
+                 ancestry_model=None,
+                 seed=None,
+                 name='custom',
+                 demes_text=None):
         assert isinstance(demography, msprime.Demography)
         assert type(samples) is dict
         assert mutation_rate >= 0
@@ -86,14 +103,23 @@ class PopulationOptions:
             text += f'\n    Number of past events:   {self.demography.num_events}'
         return text
 
-# Names of the populations in the island model: pop0, pop1, etc.
-def get_population_names(n_pops):
+def get_population_names(n_pops : int) -> list:
+    '''Names of the populations in the island model: pop0, pop1, etc.'''
     pad = len(str(n_pops - 1))
     return [ f'pop{i:0{pad}d}' for i in range(n_pops) ]
 
-# Check the parameters of the island model
-# Some of them would keep msprime running forever, since the samples may never share an ancestor
-def check_island_model_parameters(n_seq_indv, pop_eff_size, n_pops, mutation_rate, pop_immigration_rate, growth_rate):
+def check_island_model_parameters(
+        n_seq_indv : int,
+        pop_eff_size : float,
+        n_pops : int,
+        mutation_rate : float,
+        pop_immigration_rate : float,
+        growth_rate : float) -> None:
+    '''
+    Check the parameters of the island model, and exit if any of them is not valid. Some
+    of them would keep `msprime` running forever, since the samples may never share an
+    ancestor. See `island_model()` for the arguments.
+    '''
     if n_pops < 1:
         sys.exit(f'Error: The number of populations ({n_pops}) must be 1 or more.')
     if n_seq_indv < 1:
@@ -111,12 +137,28 @@ def check_island_model_parameters(n_seq_indv, pop_eff_size, n_pops, mutation_rat
         sys.exit(f'Error: The growth rate ({growth_rate:g}) must be 0 or more. With a negative growth rate, the '
                  'populations are larger the further back in time, and may never share an ancestor.')
 
-# Make the island model: populations of the same size, with symmetric migration
-def island_model(n_seq_indv=10, pop_eff_size=5000, n_pops=2, mutation_rate=7e-8, pop_immigration_rate=0.001, growth_rate=0.0):
-    # Check the parameters
+def island_model(
+        n_seq_indv : int=10,
+        pop_eff_size : float=5000,
+        n_pops : int=2,
+        mutation_rate : float=7e-8,
+        pop_immigration_rate : float=0.001,
+        growth_rate : float=0.0) -> PopulationOptions:
+    '''
+    Make the island model, which is the default: populations of the same size, which
+    exchange migrants at the same rate.
+    Args:
+        n_seq_indv :           (int) Number of individuals sampled from each population
+        pop_eff_size :         (float) Effective size (Ne) of each population
+        n_pops :               (int) Number of populations
+        mutation_rate :        (float) Mutation rate, per base per generation
+        pop_immigration_rate : (float) Total immigration rate of each population, per generation
+        growth_rate :          (float) Growth rate of each population, per generation
+    Returns:
+        population_opts : (PopulationOptions) Options of the populations
+    '''
     check_island_model_parameters(n_seq_indv, pop_eff_size, n_pops, mutation_rate, pop_immigration_rate, growth_rate)
-    # `pop_immigration_rate` is the total immigration rate of each population, per generation
-    # msprime uses the rate between each pair of populations
+    # msprime uses the migration rate between each pair of populations
     pair_rate = pop_immigration_rate / (n_pops - 1) if n_pops > 1 else 0
     demography = msprime.Demography.island_model([pop_eff_size] * n_pops, pair_rate, growth_rate=[growth_rate] * n_pops)
     names = get_population_names(n_pops)
@@ -124,10 +166,19 @@ def island_model(n_seq_indv=10, pop_eff_size=5000, n_pops=2, mutation_rate=7e-8,
         pop.name = name
     return PopulationOptions(demography, { name : n_seq_indv for name in names }, mutation_rate, name='island')
 
-# Make the population options from the name of an example model, or the path to a file in demes format
-# `samples` has the number of individuals of each population. If None, sample `n_seq_indv` from each of the
-# populations that exist in the present.
-def demography_model(name, samples=None, n_seq_indv=10, mutation_rate=7e-8):
+def demography_model(name : str, samples : dict=None, n_seq_indv : int=10, mutation_rate : float=7e-8) -> PopulationOptions:
+    '''
+    Make the population options for a custom demographic model.
+    Args:
+        name :          (str) Name of an example, or path to a file in demes format
+        samples :       (dict or None) Number of individuals sampled from each population:
+                        { population : number }. If None, sample `n_seq_indv` from each of the
+                        populations that exist in the present
+        n_seq_indv :    (int) Number of individuals sampled from each population
+        mutation_rate : (float) Mutation rate, per base per generation
+    Returns:
+        population_opts : (PopulationOptions) Options of the populations
+    '''
     if not 0 <= mutation_rate < 1:
         sys.exit(f'Error: The mutation rate ({mutation_rate:g}) must be 0 or more, and smaller than 1.')
     if n_seq_indv < 1:
@@ -141,20 +192,26 @@ def demography_model(name, samples=None, n_seq_indv=10, mutation_rate=7e-8):
             sys.exit(f'Error: Population `{pop}` does not exist in the present, so it cannot be sampled. The populations in the present are: {", ".join(present)}.')
     return PopulationOptions(demography, samples, mutation_rate, name=name, demes_text=text)
 
-# Make simple msprime island model
-# Returns the arguments of the old `msprime.simulate()` function. RADinitio now uses `island_model()`, and
-# this is kept for existing scripts.
-def simple_msp_island_model(n_seq_indv, pop_eff_size, n_pops, mutation_rate=7e-8, pop_immigration_rate=0.001, growth_rate=0.0):
-    # Check the parameters
+def simple_msp_island_model(
+        n_seq_indv : int,
+        pop_eff_size : float,
+        n_pops : int,
+        mutation_rate : float=7e-8,
+        pop_immigration_rate : float=0.001,
+        growth_rate : float=0.0) -> dict:
+    '''
+    Make the arguments of an island model for the old `msprime.simulate()` function. RADinitio
+    now uses `island_model()`, which has the same arguments. This is kept for existing scripts.
+    Returns:
+        msprime_simulate_args : (dict) Arguments of `msprime.simulate()`
+    '''
     check_island_model_parameters(n_seq_indv, pop_eff_size, n_pops, mutation_rate, pop_immigration_rate, growth_rate)
-    # Msprime parameters
-    # Create the population(s).
     pops = [
         msprime.PopulationConfiguration(
             sample_size = 2 * n_seq_indv,
             initial_size = pop_eff_size,
             growth_rate = growth_rate)
-        for i in range(n_pops) ]
+        for _ in range(n_pops) ]
     msprime_simulate_args = {
         'mutation_rate' : mutation_rate,
         'population_configurations' : pops }
@@ -163,18 +220,24 @@ def simple_msp_island_model(n_seq_indv, pop_eff_size, n_pops, mutation_rate=7e-8
         # In msprime, each element `M[j,k]` of the migration matrix defines the fraction
         # of population `j` that consists of migrants from population `k` in each generation.
         # Additionally, there should be zeroes on the diagonal.
-        # `pop_immigration_rate` = Total per-population per-generation immigration rate.
         m = pop_immigration_rate / (n_pops - 1)
-        migration_matrix = [ [
-                0 if k == j else m
-                for k in range(n_pops) ]
-                for j in range(n_pops) ]
-        msprime_simulate_args['migration_matrix'] = migration_matrix
+        msprime_simulate_args['migration_matrix'] = [
+            [ 0 if k == j else m for k in range(n_pops) ]
+            for j in range(n_pops) ]
     return msprime_simulate_args
 
-# Convert the arguments of the old `msprime.simulate()` function into population options
-# Does nothing if they are already a PopulationOptions object
-def get_population_options(population_opts, ploidy=2):
+def get_population_options(population_opts, ploidy : int=2) -> PopulationOptions:
+    '''
+    Convert the arguments of the old `msprime.simulate()` function into population options.
+    Exits if any of the arguments is not supported.
+    Args:
+        population_opts : (PopulationOptions or dict) Arguments of `msprime.simulate()`. If they
+                          are already a PopulationOptions object, return it without changes
+        ploidy :          (int) Number of sequences of each individual. The old function
+                          samples sequences, instead of individuals
+    Returns:
+        population_opts : (PopulationOptions) Options of the populations
+    '''
     if isinstance(population_opts, PopulationOptions):
         return population_opts
     assert type(population_opts) is dict, 'The population options must be a PopulationOptions object, or a dictionary with msprime.simulate() arguments.'
@@ -189,9 +252,9 @@ def get_population_options(population_opts, ploidy=2):
     ancestry_model = args.pop('model', None)
     seed = args.pop('random_seed', None)
     # The others are set by RADinitio (e.g., the length), or do not apply to it
-    args = [ arg for arg, value in args.items() if value is not None ]
-    if args:
-        sys.exit(f'Error: These msprime arguments are not supported by RADinitio: {", ".join(args)}.')
+    not_supported = [ arg for arg, value in args.items() if value is not None ]
+    if not_supported:
+        sys.exit(f'Error: These msprime arguments are not supported by RADinitio: {", ".join(not_supported)}.')
     samples = {}
     for pop, name in zip(pops, get_population_names(len(pops))):
         # Keep the names given by the user
@@ -207,8 +270,15 @@ def get_population_options(population_opts, ploidy=2):
         ignore_sample_size=True)
     return PopulationOptions(demography, samples, mutation_rate, ancestry_model, seed)
 
-# Function to generate the popmap from the population options
-def write_popmap(popmap_file, population_opts):
+def write_popmap(popmap_file : str, population_opts) -> None:
+    '''
+    Write the population map: a tab-separated file with the ID and population of each sample.
+    Args:
+        popmap_file :     (str) Path to the output file
+        population_opts : (PopulationOptions or dict) Options of the populations
+    Returns:
+        None
+    '''
     population_opts = get_population_options(population_opts)
     # Population of each sample, in the same order as in the simulations
     pops = [ pop for pop, n_indv in population_opts.samples.items() for _ in range(n_indv) ]
@@ -217,8 +287,16 @@ def write_popmap(popmap_file, population_opts):
         for i, pop in enumerate(pops):
             popmap.write(f'msp_{i:0{pad}d}\t{pop}\n')
 
-# Save the demographic model in demes format, so that it can be used in other runs
-def save_demography(population_opts, path):
+def save_demography(population_opts, path : str) -> None:
+    '''
+    Save the demographic model in demes format, so that it can be used in other runs. Prints
+    a message instead if the model cannot be described in this format.
+    Args:
+        population_opts : (PopulationOptions or dict) Options of the populations
+        path :            (str) Path to the output file
+    Returns:
+        None
+    '''
     population_opts = get_population_options(population_opts)
     text = population_opts.demes_text
     if text is None:
@@ -231,13 +309,22 @@ def save_demography(population_opts, path):
     with open(path, 'w') as fh:
         fh.write(text)
 
-# Print msprime parameters
-def print_msp_params(population_opts, log_file):
+def print_msp_params(population_opts, log_file) -> None:
+    '''
+    Print the options of the populations.
+    Args:
+        population_opts : (PopulationOptions or dict) Options of the populations
+        log_file :        (file) Open file
+    Returns:
+        None
+    '''
     print(f'\n{get_population_options(population_opts)}', file=log_file, flush=True)
 
-# Remove the sites in which all the samples have the same allele
-# This only happens when there are several mutations at the same site, e.g., A > C > A
-def remove_invariant_sites(tree_seq):
+def remove_invariant_sites(tree_seq : tskit.TreeSequence) -> tskit.TreeSequence:
+    '''
+    Remove the sites in which all the samples have the same allele. This only happens when
+    there are several mutations at the same site, e.g., A > C > A.
+    '''
     n_mutations = np.bincount(tree_seq.mutations_site, minlength=tree_seq.num_sites)
     variant = tskit.Variant(tree_seq)
     invariant = []
@@ -247,8 +334,15 @@ def remove_invariant_sites(tree_seq):
             invariant.append(site)
     return tree_seq.delete_sites(invariant) if invariant else tree_seq
 
-# Mutation rate along a sequence. It is 0 in the positions with Ns
-def get_mutation_rate_map(sequence, mutation_rate):
+def get_mutation_rate_map(sequence : str, mutation_rate : float) -> msprime.RateMap:
+    '''
+    Make the map of the mutation rate along a sequence. It is 0 in the positions with Ns.
+    Args:
+        sequence :      (str) Sequence of the chromosome
+        mutation_rate : (float) Mutation rate of the other positions, per base per generation
+    Returns:
+        rate_map : (msprime.RateMap) Mutation rates
+    '''
     bases = np.frombuffer(sequence.encode('ascii'), dtype=np.int8)
     # Find each stretch of the sequence, with and without known bases
     known = np.isin(bases, np.frombuffer(b'ACGT', dtype=np.int8))
@@ -257,8 +351,24 @@ def get_mutation_rate_map(sequence, mutation_rate):
         position = np.append(starts, len(bases)),
         rate = np.where(known[starts], mutation_rate, 0.0))
 
-# Add substitutions to the genealogies of a chromosome, using the genome as the ancestral sequence
-def sim_substitutions(tree_seq, sequence, mutation_rate, mutation_opts=MutationModel(), seed=None):
+def sim_substitutions(
+        tree_seq : tskit.TreeSequence,
+        sequence : str,
+        mutation_rate : float,
+        mutation_opts : MutationModel=MutationModel(),
+        seed : int=None) -> tskit.TreeSequence:
+    '''
+    Add substitutions to the genealogies of a chromosome, using the genome as the ancestral
+    sequence.
+    Args:
+        tree_seq :      (tskit.TreeSequence) Genealogies, without mutations
+        sequence :      (str) Sequence of the chromosome
+        mutation_rate : (float) Rate of substitutions, per base per generation
+        mutation_opts : (MutationModel) Substitution model
+        seed :          (int or None) Seed for `msprime`. None uses a random seed
+    Returns:
+        tree_seq : (tskit.TreeSequence) Genealogies with substitutions
+    '''
     assert isinstance(mutation_opts, MutationModel)
     bases = np.frombuffer(sequence.encode('ascii'), dtype=np.int8)
     assert len(bases) == tree_seq.sequence_length
@@ -280,9 +390,26 @@ def sim_substitutions(tree_seq, sequence, mutation_rate, mutation_opts=MutationM
         raise RuntimeError('The two msprime runs have mutations at different positions. This msprime version is not supported.')
     return mutated
 
-# Add indels to a tree sequence that already has the substitutions
-# `msprime` simulates which samples have each indel, and `MutationModel` its length and sequence.
-def add_indels(tree_seq, sequence, mutation_rate, mutation_opts=MutationModel(), seed=None):
+def add_indels(
+        tree_seq : tskit.TreeSequence,
+        sequence : str,
+        mutation_rate : float,
+        mutation_opts : MutationModel=MutationModel(),
+        seed : int=None) -> tskit.TreeSequence:
+    '''
+    Add indels to genealogies that already have the substitutions. `msprime` simulates which
+    samples have each indel, and `MutationModel` its length and sequence. If an indel is at
+    the same position as a substitution, only the indel is kept.
+    Args:
+        tree_seq :      (tskit.TreeSequence) Genealogies, with or without substitutions
+        sequence :      (str) Sequence of the chromosome
+        mutation_rate : (float) Rate of indels, per base per generation
+        mutation_opts : (MutationModel) Model for the type, length, and sequence of the indels.
+                        They are chosen with the global random generators
+        seed :          (int or None) Seed for `msprime`. None uses a random seed
+    Returns:
+        tree_seq : (tskit.TreeSequence) Genealogies with substitutions and indels
+    '''
     assert isinstance(mutation_opts, MutationModel)
     assert len(sequence) == tree_seq.sequence_length
     if seed is None:
@@ -314,8 +441,24 @@ def add_indels(tree_seq, sequence, mutation_rate, mutation_opts=MutationModel(),
     tables.compute_mutation_parents()
     return tables.tree_sequence()
 
-# Function to do msprime simulations for one chromosome
-def sim_one_chromosome(population_opts, chromosome, vcf_path, seed=None, mutation_opts=MutationModel()):
+def sim_one_chromosome(
+        population_opts,
+        chromosome : Chromosome,
+        vcf_path : str,
+        seed : int=None,
+        mutation_opts : MutationModel=MutationModel()) -> tskit.TreeSequence:
+    '''
+    Simulate the variants of one chromosome, and write them to a VCF.
+    Args:
+        population_opts : (PopulationOptions or dict) Options of the populations
+        chromosome :      (Chromosome) Chromosome, including its recombination rate
+        vcf_path :        (str) Path to the output VCF (gzipped)
+        seed :            (int or None) Main seed of the run. It is not used if the population
+                          options have their own seed
+        mutation_opts :   (MutationModel) Model for the substitutions and indels
+    Returns:
+        tree_seq : (tskit.TreeSequence) Simulated genealogies and variants
+    '''
     population_opts = get_population_options(population_opts)
     assert isinstance(chromosome, Chromosome)
     assert chromosome.rec is not None and type(chromosome.rec) == float
@@ -348,29 +491,49 @@ def sim_one_chromosome(population_opts, chromosome, vcf_path, seed=None, mutatio
         tree_seq.write_vcf(vcf_file, position_transform=vcf_positions)
     return tree_seq
 
-# Diversity of the simulated populations
-# Keeps the number of differences within and between populations, added up over all the chromosomes
 class PopulationDiversity:
-    def __init__(self, population_opts):
+    '''
+    Diversity of the simulated populations, over all the chromosomes. It includes all the
+    simulated variants, before `merge_vcf()` removes some of them.
+    Args:
+        population_opts : (PopulationOptions) Options of the populations
+    Attributes:
+        pops :    (list) Names of the sampled populations
+        ids :     (list) Numbers of the populations in the demographic model
+        pairs :   (list) Pairs of populations, by their index in `pops`
+        within :  (array) Mean number of differences between two sequences of each population
+        between : (array) Mean number of differences between the sequences of each pair of populations
+        length :  (int) Length of the sequence, in bp
+    '''
+    def __init__(self, population_opts : PopulationOptions):
         self.pops = list(population_opts.samples)
         self.ids = [ population_opts.demography[pop].id for pop in self.pops ]
         self.pairs = [ (i, j) for j in range(len(self.pops)) for i in range(j) ]
         self.within = np.zeros(len(self.pops))
         self.between = np.zeros(len(self.pairs))
         self.length = 0
-    # The length is the number of positions that can have variants, i.e., without Ns
-    def add(self, tree_seq, length=None):
+    def add(self, tree_seq : tskit.TreeSequence, length : int=None) -> None:
+        '''
+        Add one chromosome.
+        Args:
+            tree_seq : (tskit.TreeSequence) Simulated genealogies and variants
+            length :   (int or None) Number of positions that can have variants, i.e., without
+                       Ns. None uses the length of the chromosome
+        '''
         samples = [ tree_seq.samples(population=i) for i in self.ids ]
         self.within += tree_seq.diversity(samples, span_normalise=False)
         if self.pairs:
             self.between += tree_seq.divergence(samples, indexes=self.pairs, span_normalise=False)
         self.length += tree_seq.sequence_length if length is None else length
-    # Nucleotide diversity (pi) of each population
-    def diversity(self):
+    def diversity(self) -> dict:
+        '''Nucleotide diversity (pi): { population : pi }. It is NaN if the length is 0.'''
         length = self.length or float('nan')
         return { pop : float(n / length) for pop, n in zip(self.pops, self.within) }
-    # Fst of each pair of populations: 1 - (differences within / differences between)
-    def fst(self):
+    def fst(self) -> dict:
+        '''
+        Fst of each pair of populations: { (population 1, population 2) : Fst }. This is
+        1 - (differences within / differences between). It is NaN if there are no differences.
+        '''
         fst = {}
         for (i, j), between in zip(self.pairs, self.between):
             within = (self.within[i] + self.within[j]) / 2
@@ -384,6 +547,7 @@ class PopulationDiversity:
         if fst:
             text += '\nFst between the simulated populations:'
             values = [ value for value in fst.values() if not np.isnan(value) ]
+            # Only show a summary if there are too many pairs
             if len(self.pops) <= 10:
                 for (pop_1, pop_2), value in fst.items():
                     text += f'\n    {pop_1} - {pop_2}: {value:.4f}'
@@ -392,14 +556,30 @@ class PopulationDiversity:
         return text
 
 # TODO: Update reporting here
-def sim_all_chromosomes(population_opts, genome_dict, out_dir, seed=None, mutation_opts=MutationModel()):
+def sim_all_chromosomes(
+        population_opts,
+        genome_dict : dict,
+        out_dir : str,
+        seed : int=None,
+        mutation_opts : MutationModel=MutationModel()) -> PopulationDiversity:
+    '''
+    Simulate the variants of all the chromosomes, and print the diversity of the populations.
+    Args:
+        population_opts : (PopulationOptions or dict) Options of the populations
+        genome_dict :     (dict) Genome sequences: { chromosome ID : Chromosome object }
+        out_dir :         (str) Path to an existing directory, for one VCF per chromosome
+        seed :            (int or None) Main seed of the run
+        mutation_opts :   (MutationModel) Model for the substitutions and indels
+    Returns:
+        diversity : (PopulationDiversity) Diversity of the simulated populations
+    '''
     population_opts = get_population_options(population_opts)
     assert os.path.isdir(out_dir)
     diversity = PopulationDiversity(population_opts)
     for chrom_name in sorted(genome_dict):
-        print('    {}...'.format(chrom_name), flush=True)
+        print(f'    {chrom_name}...', flush=True)
         chromosome = genome_dict[chrom_name]
-        vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
+        vcf_path = f'{out_dir.rstrip("/")}/{chrom_name}.vcf.gz'
         tree_seq = sim_one_chromosome(population_opts, chromosome, vcf_path, seed, mutation_opts)
         diversity.add(tree_seq, chromosome.len - chromosome.seq.count('N'))
     print(f'\n{diversity}', flush=True)
