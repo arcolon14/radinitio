@@ -1,10 +1,12 @@
 '''
 Finding RAD loci in the genome.
 '''
+import gzip
+
 import pytest
 
 import radinitio as ri
-from helpers import plant
+from helpers import plant, random_sequence
 
 
 @pytest.mark.parametrize('position, expected', [
@@ -19,3 +21,86 @@ def test_double_digest_insert_range(position, expected):
 def test_double_digest_without_cutsites():
     library_opts = ri.LibraryOptions(library_type='ddRAD', renz_2='MspI')
     assert ri.double_digest('A' * 1000, library_opts.renz_2, library_opts) is None
+
+
+SITE, SITE_2 = 'GAATTC', 'CCGG'
+
+
+def make_sequence(length, *motifs):
+    '''Random sequence with motifs at the given positions, and no other cutsites.'''
+    seq = random_sequence(length, seed=1, avoid=[SITE, SITE_2])
+    for position, motif in motifs:
+        seq = plant(seq, position, motif)
+    return seq
+
+
+def extract(tmp_path, seq, **options):
+    '''Loci, and the status of each side of each cutsite.'''
+    library_opts = ri.LibraryOptions(renz_1='EcoRI', **options)
+    loci = ri.extract_reference_rad_loci({'chr1' : ri.Chromosome('chr1', seq)}, str(tmp_path / 'loci'), library_opts)
+    with gzip.open(tmp_path / 'loci/reference_rad_loci.stats.gz', 'rt') as stats:
+        lines = [ line.split() for line in stats ][1:]
+    return list(loci['chr1'].values()), { (int(cut), strand) : status for _, cut, strand, status in lines }
+
+
+def test_sdrad_loci(tmp_path, capsys):
+    seq = make_sequence(6000, (3000, SITE))
+    loci, status = extract(tmp_path, seq)
+    assert status == {(3000, 'neg') : 'kept', (3000, 'pos') : 'kept'}
+    negative, positive = loci
+    assert (negative.id, negative.dir, negative.sta, negative.end) == ('t0n', 'negative', 2005, 3004)
+    assert (positive.id, positive.dir, positive.sta, positive.end) == ('t1p', 'positive', 3001, 4000)
+    assert positive.seq == seq[3001:4001] and negative.seq == ri.rev_comp(seq[2005:3005])
+    # Both start with the remainder of the cutsite, and share its position
+    for locus in loci:
+        assert locus.seq.startswith('AATTC') and len(locus.seq) == 1000
+        assert (locus.cut, locus.cut_len, locus.type) == (3000, 6, 'sdrad')
+    with gzip.open(tmp_path / 'loci/reference_rad_loci.fa.gz', 'rt') as fasta:
+        assert fasta.read() == f'>t0n ref_pos=chr1:2006-3005\n{negative.seq}\n>t1p ref_pos=chr1:3002-4001\n{positive.seq}\n'
+    log = capsys.readouterr().out
+    assert 'Found a total of 2 EcoRI loci' in log and 'Retained 2 loci (100.0%)' in log
+
+
+def test_loci_near_the_ends(tmp_path):
+    _, status = extract(tmp_path, make_sequence(6000, (900, SITE), (3000, SITE), (5100, SITE)))
+    assert [ strand for strand in status.items() if strand[1] != 'kept' ] == \
+        [((900, 'neg'), 'rm_chrom_end'), ((5100, 'pos'), 'rm_chrom_end')]
+
+
+@pytest.mark.parametrize('distance, expected', [(500, 'rm_too_close'), (990, 'rm_too_close'), (1000, 'kept')])
+@pytest.mark.parametrize('library', ['sdRAD', 'ddRAD'])
+def test_loci_too_close(tmp_path, distance, expected, library):
+    '''Only the two loci that face each other are removed.'''
+    other = 3000 + distance
+    # Second cutsites for the four loci of a ddRAD library
+    cuts = [(2650, SITE_2), (3350, SITE_2), (other-350, SITE_2), (other+350, SITE_2)] if library == 'ddRAD' else []
+    _, status = extract(tmp_path, make_sequence(8000, (3000, SITE), (other, SITE), *cuts), library_type=library)
+    assert status == {(3000, 'neg') : 'kept', (3000, 'pos') : expected, (other, 'neg') : expected, (other, 'pos') : 'kept'}
+
+
+def test_loci_with_many_ns(tmp_path):
+    '''The default maximum is 10%.'''
+    loci, status = extract(tmp_path, make_sequence(6000, (3000, SITE), (3500, 'N' * 101)))
+    assert status == {(3000, 'neg') : 'kept', (3000, 'pos') : 'rm_excess_Ns'}
+    assert [ locus.dir for locus in loci ] == ['negative']
+
+
+def test_ddrad_loci(tmp_path, capsys):
+    '''The locus includes the second cutsite. Loci without one in the range are removed.'''
+    seq = make_sequence(9000, (3000, SITE), (3350, SITE_2), (2700, SITE_2), (6000, SITE), (6500, SITE_2))
+    loci, status = extract(tmp_path, seq, library_type='ddRAD')
+    # The negative side of the second cutsite does not have any second cutsites
+    assert status == {(3000, 'neg') : 'kept', (3000, 'pos') : 'kept', (6000, 'pos') : 'rm_no_dd_cuts'}
+    negative, positive = loci
+    assert (negative.sta, negative.end) == (2700, 3004) and (positive.sta, positive.end) == (3001, 3353)
+    for locus in loci:
+        assert locus.seq.startswith('AATTC') and locus.seq.endswith(SITE_2)
+    log = capsys.readouterr().out
+    assert 'Found a total of 2 EcoRI-MspI loci' in log and 'an additional 1 loci were found outside' in log
+
+
+def test_locus_numbers_continue_in_other_chromosomes(tmp_path):
+    seq = make_sequence(6000, (3000, SITE))
+    genome = { f'chr{i}' : ri.Chromosome(f'chr{i}', seq) for i in range(6) }
+    loci = ri.extract_reference_rad_loci(genome, str(tmp_path / 'loci'), ri.LibraryOptions(renz_1='EcoRI'))
+    assert [ locus for chrom in loci.values() for locus in chrom ] == [ f't{i:02d}{"np"[i % 2]}' for i in range(12) ]

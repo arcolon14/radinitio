@@ -42,7 +42,7 @@ from .population import (
     get_mutation_rate_map, sim_substitutions, add_indels, sim_one_chromosome, PopulationDiversity, sim_all_chromosomes)
 from .mutations import substitution_kappas, substitution_matrices, get_substitution_matrix, default_indel_model, MutationModel
 from .loci import (
-    RADTag, ReferenceRADLocus, double_digest, def_rad_tag, find_loci,
+    RADTag, ReferenceRADLocus, double_digest, def_rad_tag, is_too_close, find_loci,
     report_locus_stats, extract_reference_rad_loci, avg_num_reads)
 from .variants import (
     RADVariant, merge_vcf, create_rad_pos_set_dict, variant_vcf_to_rad,
