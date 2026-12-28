@@ -166,7 +166,7 @@ First set:
 
 - [x] `test_alleles.py`: alleles made from known variants, on both strands, and files of each sample
 - [x] `test_mutations.py`: probabilities of each substitution model, and random mutations
-- [x] `test_pcr.py`: PCR errors match simulated clones, clone probabilities match a direct calculation, all models finish, and duplicate rates are correct with high ratios
+- [x] `test_pcr.py`: PCR errors match simulated clones, clone probabilities match a direct calculation, all models finish, duplicate rates are correct with high ratios, and options that are not valid
 - [x] `test_population.py`: parameters of the island model, conversion of the old `msprime` arguments, simulated sites, and diversity and Fst of the example demographies
 - [x] `test_simulated_variants.py`: alleles from the genome, regions with Ns, substitution models, and indels
 - [x] `test_demography.py`: custom models and samples, models that never finish, and the command-line options
@@ -475,7 +475,7 @@ Every function and class has a docstring with a description, its arguments, and 
 | [x] | `loci.py` |
 | [x] | `variants.py` |
 | [x] | `alleles.py` |
-| [ ] | `pcr.py` |
+| [x] | `pcr.py` |
 | [ ] | `sequencing.py` |
 | [ ] | `pipeline.py`, `__main__.py` |
 | [ ] | `cigar.py`, `dropout.py` (unused for now) |
@@ -594,6 +594,14 @@ To decide:
 
 - [ ] `extract_rad_alleles`: remove the `ploidy` argument? Only 2 is supported.
 - [ ] `load_sample_alleles`: remove the `library_opts` argument? It is not used.
+
+### Future fixes: `pcr.py`
+
+- [ ] **PCR options are ignored without a warning if there is no `--pcr-model`.** With only `--pcr-cycles 12`, there is no PCR, although the log says `PCR cycles: 12`. Stop with an error, or choose a default model.
+- [ ] Options of the other models are also ignored, e.g., the number of cycles with `lognormal`. The log still reports the cycles.
+- [ ] In Python, `PCRDups` without the standard deviation (`lognormal`), the skew (`logskewnormal`), or the mean and standard deviation (`inheff`) fails with an unclear `TypeError`. The command line has default values for them: use the same here.
+- [ ] In Python, integers are not accepted for the ratio, or for the standard deviations
+- [ ] Typo in two error messages: `InEff`, instead of `InhEff`
 
 ### Future fixes: all modules
 

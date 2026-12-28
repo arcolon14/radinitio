@@ -145,3 +145,80 @@ def test_ratio_too_high():
     '''Stop if the clones are larger than the maximum size, instead of reporting a wrong rate.'''
     with pytest.raises(SystemExit, match='too high for this PCR model'):
         ri.PCRDups('lognormal', log_normal_sd=0.2, deco_ratio=1000.0, seed=1)
+
+
+@pytest.mark.parametrize('base', [BASE, 1.5, 3.0])
+def test_size_classes(base):
+    '''Every clone size is in a single class, and the size used for the class is one of them.'''
+    sizes = []
+    for i in range(10):
+        clone_class = ri.get_sizes_in_clone_class(i, base)
+        size = ri.get_clone_class_representative_value(i, base)
+        assert (clone_class is None) == (size is None)
+        if clone_class is not None:
+            sizes += clone_class
+            assert size in clone_class
+    assert sizes == list(range(1, len(sizes) + 1))
+
+
+def test_duplicates_from_clone_sizes():
+    freqs, vals = ri.get_seq_pcr_error_lists([[0.0], [0.4, 0.1], [0.2, 0.05, 0.05]])
+    assert vals == [(0, 0), (1, 0), (1, 1), (2, 0), (2, 1), (2, 2)]
+    # The probabilities are adjusted to add up to 1
+    assert freqs == pytest.approx([0, 0.5, 0.125, 0.25, 0.0625, 0.0625])
+    distrib = ri.get_duplicate_only_distrib(freqs, vals)
+    assert distrib == pytest.approx([0, 0.625, 0.375])
+    # In 1000 clones there are 1375 reads, and 375 of them are duplicates
+    assert ri.calculate_perc_duplicates(distrib) == pytest.approx(375 / 1375)
+
+
+def test_without_pcr(tmp_path):
+    pcr = ri.PCRDups()
+    assert pcr.ampl_model is None and pcr.perc_duplicates == 0
+    assert { pcr.determine_seq_clone_size_error() for _ in range(100) } == {(1, 0)}
+    pcr.print_seq_clone_dist(str(tmp_path))
+    assert (tmp_path / 'sequenced_clone_distrib.tsv').read_text() == 'clone_size\tn_errors\tclone_prob\n0\t0\t0\n1\t0\t1\n'
+
+
+def test_sampled_clones():
+    '''Same clones as with `np.random.choice()`.'''
+    pcr = ri.PCRDups('lognormal', log_normal_sd=0.5, deco_ratio=2.0, pol_error=1e-4, seed=1)
+    np.random.seed(5)
+    clones = [ pcr.determine_seq_clone_size_error() for _ in range(1000) ]
+    np.random.seed(5)
+    n = len(pcr.seq_clone_errors_vals)
+    assert clones == [ pcr.seq_clone_errors_vals[np.random.choice(n, p=pcr.seq_clone_errors_freq)] for _ in range(1000) ]
+    assert len(set(clones)) > 5
+
+
+@pytest.mark.parametrize('options, model', [
+    (dict(), None),
+    (dict(pcr_cycles=12), None),
+    (dict(pcr_main_model='LogNormal', log_normal_sd=0.2, inheff_mean=0.7), 'lognormal:0.2'),
+    (dict(pcr_main_model='logskewnormal', log_normal_sd=0.2, log_normal_skew=-1), 'logskewnormal:0.2:-1'),
+    (dict(pcr_main_model='inheff', pcr_cycles=12, inheff_mean=0.7, inheff_sd=0.1), 'inheff:12:0.7:0.1'),
+])
+def test_model_description(options, model):
+    assert ri.check_input_pcrmodel_parameters(**options) == model
+
+
+@pytest.mark.parametrize('options', [
+    dict(pcr_main_model='other'),
+    dict(pcr_main_model='lognormal', log_normal_sd=0.0),
+    dict(pcr_main_model='logskewnormal', log_normal_skew=1),
+    dict(pcr_main_model='inheff', pcr_cycles=51),
+    dict(pcr_main_model='inheff', pcr_cycles=12, inheff_mean=0.7),
+    dict(pcr_main_model='inheff', pcr_cycles=12, inheff_mean=1.0, inheff_sd=0.1),
+    dict(deco_ratio=0.0),
+    dict(pol_error=1.0),
+])
+def test_invalid_options(options):
+    with pytest.raises(AssertionError):
+        ri.PCRDups(**options)
+
+
+def test_models_that_decoratio_rejects():
+    with pytest.raises(SystemExit, match='inheffbeta:6:0.5:0.9'):
+        ri.PCRDups('inheffbeta', 6, inheff_mean=0.5, inheff_sd=0.9)
+    with pytest.raises(SystemExit, match='PCR cycles must not be None'):
+        ri.PCRDups('inheff', inheff_mean=0.5, inheff_sd=0.1)
