@@ -154,9 +154,9 @@ Later:
 | [x] | `population.py` | `simple_msp_island_model`, `print_msp_params`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
 | [x] | `mutations.py` | `substitution_matrices`, `MutationModel` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
-| [ ] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
-| [ ] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and new code to build CIGARs |
-| [ ] | `alleles.py` | `create_allele`, `extract_rad_alleles`, `load_sample_alleles` |
+| [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
+| [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
+| [x] | `alleles.py` | `create_allele`, `extract_rad_alleles`, `load_sample_alleles` |
 | [ ] | `pcr.py` | `PCRDups` and its clone size and error functions |
 | [ ] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `sequence_sample`, `sequence_library` |
 | [ ] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq` |
