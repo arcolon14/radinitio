@@ -72,3 +72,16 @@ def test_models_with_large_clones(options):
 def test_no_errors_without_polymerase_errors():
     pcr = ri.PCRDups('lognormal', log_normal_sd=0.2, deco_ratio=1.0, pol_error=0.0, seed=1)
     assert all( p == 0 for p, (_, n_errors) in zip(pcr.seq_clone_errors_freq, pcr.seq_clone_errors_vals) if n_errors )
+
+
+@pytest.mark.parametrize('ratio', [10.0, 25.0, 50.0])
+def test_duplicate_rate_with_high_ratio(ratio):
+    '''With a high ratio, nearly all templates are sequenced, so there is one kept read in every `ratio` (bug 10).'''
+    pcr = ri.PCRDups('lognormal', log_normal_sd=0.2, deco_ratio=ratio, seed=1)
+    assert pcr.perc_duplicates == pytest.approx(1 - 1 / ratio, abs=1e-3)
+
+
+def test_ratio_too_high():
+    '''Stop if the clones are larger than the maximum size, instead of reporting a wrong rate.'''
+    with pytest.raises(SystemExit, match='too high for this PCR model'):
+        ri.PCRDups('lognormal', log_normal_sd=0.2, deco_ratio=1000.0, seed=1)

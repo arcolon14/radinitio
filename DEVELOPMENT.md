@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bug 9 is fixed on `dev`. Bugs 10 and 11, also in the PCR models, are open.
+**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 and 10 are fixed on `dev`. Bug 11 is open, and has a proposal to review (section 2).
 
 ## Contents
 
@@ -29,12 +29,12 @@ Done:
 - [x] Release the fixes as 1.2.5 (2026-12-27), and merge it into `dev`
 - [x] Save baseline output from seeded runs of the corrected code
 - [x] Refactor: split `__init__.py` into modules (section 5)
-- [x] Fix the log-normal PCR models (bug 9)
+- [x] Fix the log-normal PCR models (bug 9), and the duplicate rate with high depth/complexity ratios (bug 10)
 - [x] Remove the unused functions that were deprecated or replaced (section 5)
 
 Next, in this order:
 
-- [ ] Fix the other bugs of the PCR models (bugs 10 and 11)
+- [ ] Fix the PCR error model (bug 11), after reviewing the proposal in section 2
 - [ ] **Update the `msprime` code**, then save a new baseline, since the results will change
 - [ ] Add CIGARs
 - [ ] Add multiprocessing
@@ -45,7 +45,7 @@ The bugs come before the baseline so that wrong results are not saved as the ref
 
 ## 2. Known bugs
 
-Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 are in all versions since 1.2.0, including 1.2.5. Bug 9 is fixed on `dev`.
+Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 are in all versions since 1.2.0, including 1.2.5. Bugs 9 and 10 are fixed on `dev`.
 
 | # | Bug | Where | Test |
 |---|---|---|---|
@@ -58,7 +58,7 @@ Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 a
 | 7 | [x] Some deletions that remove part of the cutsite do not drop the allele | `filter_rad_variants`, `variant_vcf_to_rad` | `test_deletion_over_cutsite_edge_drops_allele` |
 | 8 | [x] The `ts` substitution model favors C>G instead of C>T | `substitution_matrices` | `test_substitution_probabilities` |
 | 9 | [x] The `lognormal` and `logskewnormal` PCR models never finish in practice | `mutated_node_freq`, `generate_mut_node_log_distrib` | `test_models_with_large_clones` |
-| 10 | [ ] With a high depth/complexity ratio, the PCR duplicate rate is reported as 0% | `generate_pcr_dups_error_log_distrib` | needs a test |
+| 10 | [x] With a high depth/complexity ratio, the PCR duplicate rate is reported as 0% | `generate_pcr_dups_error_log_distrib` | `test_duplicate_rate_with_high_ratio` |
 | 11 | [ ] PCR errors are underestimated in large clones | `mutated_node_freq`, `adjust_dist_of_ampl_errors` | needs a test |
 
 Notes:
@@ -72,8 +72,53 @@ Notes:
   - The number of mutated molecules is now sampled directly from a beta-binomial distribution. It matches the old code and the exact distribution: in a clone of `n` molecules with one mutation, `m` have it with probability `n / ((n-1) m (m+1))`.
   - The error distributions only store the values observed, instead of one value per molecule. The resulting clone and error probabilities are the same as before, to within rounding.
   - The random numbers changed, so the baseline of the PCR runs was updated. The other runs did not change.
-- **Bug 10** happens because the clone size distribution is cut at the first size with a probability below 1e-6. With a high ratio, that is already the case for clones of size 1, before the peak of the distribution. For `lognormal` with default options, a ratio of 20 gives 95% duplicates (correct), but 25 gives 0%. For `inheff` with 6 cycles, 100 is correct, but 1000 is not. Also, clones are limited to 1,000 reads, so the highest ratios allowed (up to 10,000) would need a higher limit.
-- **Bug 11** happens because each clone can have only one mutation. This works for small clones, but large ones should have many. With the default options at a ratio of 0.1, the fraction of clones with errors goes down from 0.08% with 12 `inheff` cycles to 0.013% with 20, when it should go up. For the log-normal models it is under 0.001%, and about 0.27% of the molecules in a clone of 1 billion should have an error (error rate per copied read pair, multiplied by the ~20 copies between a molecule and its template).
+- **Bug 10** happened because the clone size distribution was cut at the first size with a probability below 1e-6. With a high ratio, that was already the case for clones of size 1, before the peak of the distribution. For `lognormal` with default options, a ratio of 20 gave 95% duplicates (correct), but 25 gave 0%. It is now only cut after the peak, and 25 gives 96%.
+  - Clones are limited to 1,000 reads. Runs now stop with an error if more than 1% of the clones would be larger. For `lognormal` this happens somewhere between a ratio of 500 and 1,000, and for `inheff` with 12 cycles, between 100 and 300.
+  - High ratios are slow to set up: 0.3 s for 25, 2 s for 100, and 26 s for 500 (`lognormal`).
+- **Bug 11** happens because each clone can have only one mutation. This works for small clones, but large ones should have many. See the proposal below.
+
+### Proposal for bug 11: PCR errors
+
+**Status:** waiting for review. No code has been changed.
+
+**Problem.** The model gives each clone either no mutation or exactly one, and then counts how many molecules inherit it. A clone of 1 million molecules should have around 130 mutations with the default options. With only one, nearly all of its molecules are free of errors, so PCR errors become rarer with more cycles.
+
+**Proposed model.** Every time a molecule is copied, the copy can get a new mutation, with probability `mu = 1 - (1 - pol_error) ^ (2 * read_length)`. This is the probability already used, applied to each copy instead of once per clone. A copy of a mutated molecule is also mutated.
+
+**Method.** Follow the number of molecules without errors, `u`, as the clone grows. In a clone of `n` molecules, the next one has no errors with probability `(u / n) * (1 - mu)`.
+
+1. Up to 2,000 molecules, calculate the exact probability of each value of `u`, one molecule at a time.
+2. In larger clones, take the distribution at 2,000 molecules, and reduce the fraction without errors using its exact average, which is close to `n ^ -mu`. New mutations in a clone of this size are inherited by very few molecules, so they only change the average.
+3. Calculate the probabilities of the sequenced clones as it is done now.
+
+This does not use random numbers, so the error distribution would be exact, and `max_iter` would no longer be needed.
+
+**Check.** A prototype was compared with simulations of every copy, in clones of 200 and 20,000 molecules, with error rates up to 230 times the default. The probabilities of having 0, 1, 2, etc. mutated reads in a clone agreed in all cases, within the noise of the simulations.
+
+**Effect.** Proportion of reads with a PCR error, with the default options (2x150 bp reads, ratio of 0.1, `pol_error` of 4.4e-7):
+
+| Model | Mean clone size | Now | Proposed |
+|---|---|---|---|
+| `inheff`, 4 cycles | 9 | 0.025% | 0.025% |
+| `inheff`, 8 cycles | 77 | 0.053% | 0.054% |
+| `inheff`, 12 cycles | 721 | 0.078% | 0.085% |
+| `inheff`, 16 cycles | 7,100 | 0.057% | 0.117% |
+| `inheff`, 20 cycles | 74,000 | 0.013% | 0.151% |
+| `lognormal` | 1.1 million | 0.001% | 0.178% |
+| `logskewnormal` | 0.8 million | 0.002% | 0.175% |
+
+Results would barely change up to 12 cycles. PCR duplicate rates would not change.
+
+**What would stay the same.**
+
+- All the mutated reads of a clone share one mutation. With the default error rate this is a good approximation: two mutated reads in the same clone most often inherited the same one. It would be less accurate with error rates far above the default.
+- Clones grow one molecule at a time, instead of in cycles, as in the current code. This gives somewhat more copies per molecule than real cycles: for `inheff`, error rates are about 15% too high with 4 cycles, and 40% with 20. It could be corrected for the `inheff` models, but the log-normal models do not define a number of cycles.
+
+**To decide.**
+
+- [ ] Use the proposed model?
+- [ ] Correct for the number of cycles in the `inheff` models, now or later? Recommended: later, since it is a smaller effect.
+- [ ] Remove the `max_iter` option of `PCRDups`, or keep it without any effect? Recommended: remove it, since it is not available in the command line.
 
 ## 3. Open questions
 
@@ -113,7 +158,7 @@ First set:
 
 - [x] `test_alleles.py`: alleles made from known variants, on both strands
 - [x] `test_mutations.py`: probabilities of each substitution model
-- [x] `test_pcr.py`: PCR errors match the exact distribution, clone probabilities match a direct calculation, and all models finish
+- [x] `test_pcr.py`: PCR errors match the exact distribution, clone probabilities match a direct calculation, all models finish, and duplicate rates are correct with high ratios
 - [x] `test_pipeline.py`: every allele can be rebuilt from the genome, VCF, and genotypes
 - [x] `test_pipeline.py`: reference alleles match the genome, and the dropped allele log matches the alleles
 

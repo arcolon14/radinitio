@@ -167,6 +167,7 @@ def generate_pcr_dups_error_log_distrib(
         single_adj_error_distrib=None):
     max_s = 1000    # Max size of sequenced clones
     p_lim = 1e-6    # Truncate distribution for values smaller than this
+    max_p_large = 0.01  # Max proportion of clones that can be larger than max_s
     seq_pcr_error_distrib = []
     #   Structure: [ [ p0 ],
     #                [ p0, p1 ], ...,
@@ -203,7 +204,14 @@ def generate_pcr_dups_error_log_distrib(
     err_class, err_prob, err_frac = map(np.concatenate, (err_class, err_prob, err_frac))
     # Empty size classes can be `None`
     p_a = np.array([ 0.0 if p is None else p for p in log_ampl_clone_size_distrib ])
+    # Stop if many of the sequenced clones are larger than the maximum size
+    p_seq = 1 - sum( p * p_s[0] for p, p_s in zip(p_a, p_s_a) if p_s is not None )
+    p_large = 1 - sum( p * sum(p_s) for p, p_s in zip(p_a, p_s_a) if p_s is not None )
+    if p_large / p_seq > max_p_large:
+        sys.exit(f'Error: The depth/complexity ratio ({reads_to_templates_ratio:g}) is too high for this PCR model. '
+                 f'{p_large/p_seq:.1%} of the clones would have {max_s:,} or more reads.')
     p_s0 = None
+    p_total = 0.0
     for s in range(max_s):
         # p(A=a) p(S=s|A=a) for each size class
         p_as = np.array([ 0.0 if p is None else p[s] for p in p_s_a ]) * p_a
@@ -218,8 +226,9 @@ def generate_pcr_dups_error_log_distrib(
             seq_pcr_error_distrib.append([ 0.0 ])
         else:
             seq_pcr_error_distrib.append([ p / (1 - p_s0) for p in p_sr ])
-        if s > 0 and sum(seq_pcr_error_distrib[s]) < p_lim:
-            # break when values are getting too small
+        p_total += sum(seq_pcr_error_distrib[s])
+        if p_total > 0.99 and sum(seq_pcr_error_distrib[s]) < p_lim:
+            # break when values are getting too small, but not before the peak of the distribution
             break
     assert len(seq_pcr_error_distrib) > 1
     # Return double matrix
