@@ -150,10 +150,10 @@ Later:
 | [x] | `rng.py` | `derive_seed`, `seed_task` |
 | [x] | `enzymes.py` | `known_enzymes`, `known_enz_names`, `known_enz_set`, `RestrictionEnzyme` |
 | [x] | `library.py` | `LibraryOptions` |
-| [ ] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
-| [ ] | `population.py` | `simple_msp_island_model`, `print_msp_params`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
-| [ ] | `mutations.py` | `substitution_matrices`, `MutationModel` |
-| [ ] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci` |
+| [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases`, `chrom_set` |
+| [x] | `population.py` | `simple_msp_island_model`, `print_msp_params`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
+| [x] | `mutations.py` | `substitution_matrices`, `MutationModel` |
+| [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [ ] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
 | [ ] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and new code to build CIGARs |
 | [ ] | `alleles.py` | `create_allele`, `extract_rad_alleles`, `load_sample_alleles` |
@@ -161,10 +161,11 @@ Later:
 | [ ] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `sequence_sample`, `sequence_library` |
 | [ ] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq` |
 
-Nothing in the package calls these functions:
+Nothing in the package calls these functions. They are moved with the rest of the code for now, and we will decide later whether to keep or remove them:
 
-- [ ] Remove: `simulate_pcr_inherited_efficiency`, `get_library_clone_size_distribution`, and `log_convert_ampl_clone_dist` (deprecated in 1.2.0), `chrom_set`, and the standalone `determine_seq_clone_size_error`
-- [ ] Decide: `avg_num_reads`, `fix_genome_bases`, and the read dropout group (`ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log`), which could go in `dropout.py`
+- [ ] TODO: confirm removal of `simulate_pcr_inherited_efficiency`, `get_library_clone_size_distribution`, and `log_convert_ampl_clone_dist` (deprecated in 1.2.0), `chrom_set` (now in `genome.py`), and the standalone `determine_seq_clone_size_error`
+- [ ] TODO: keep or remove `avg_num_reads` (now in `loci.py`), `fix_genome_bases` (now in `genome.py`; the error for invalid characters in the genome tells users to run it), and the read dropout group (`ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log`), which could go in `dropout.py`
+  - `fix_genome_bases` needs a genome loaded with `load_genome`, but `load_genome` stops when it finds the characters that `fix_genome_bases` would replace. If we keep it, it needs a way to load those genomes.
 
 ## 6. Multiprocessing
 
