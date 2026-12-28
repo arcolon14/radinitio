@@ -165,7 +165,7 @@ Tests should use the public names, such as `radinitio.create_allele`, so that th
 First set:
 
 - [x] `test_alleles.py`: alleles made from known variants, on both strands
-- [x] `test_mutations.py`: probabilities of each substitution model
+- [x] `test_mutations.py`: probabilities of each substitution model, and random mutations
 - [x] `test_pcr.py`: PCR errors match simulated clones, clone probabilities match a direct calculation, all models finish, and duplicate rates are correct with high ratios
 - [x] `test_population.py`: parameters of the island model, conversion of the old `msprime` arguments, simulated sites, and diversity and Fst of the example demographies
 - [x] `test_simulated_variants.py`: alleles from the genome, regions with Ns, substitution models, and indels
@@ -181,12 +181,13 @@ Before the refactor:
 
 With each module:
 
+- [x] `test_library.py`: insert sizes, sequencing errors, and options that are not valid
 - [x] `test_enzymes.py`: cutsites and remainders of the enzymes, reverse complement, and other functions of `utils.py`
 - [x] `test_genome.py`: chromosome lists, gzipped FASTA, minimum length, invalid characters
 - [x] Loci: limits of the ddRAD insert range
 - [ ] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
 - [ ] Reads: match their allele when the error rate is 0, and read 2 is reverse-complemented
-- [ ] Options: invalid settings are rejected
+- [ ] Options: invalid settings are rejected (done for the library, mutation, and demographic options)
 - [x] Seeds: derived seeds do not change, and differ between tasks
 - [ ] All pipeline stages: sdRAD and ddRAD, FASTA and FASTQ, with and without PCR duplicates
 - [ ] A genome without cutsites ends with a clear message
@@ -216,7 +217,7 @@ Later:
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
 | [x] | `demography.py` | `load_demography`, `check_demography`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
 | [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
-| [x] | `mutations.py` | `substitution_matrices`, `MutationModel` |
+| [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
@@ -243,7 +244,7 @@ Time per step, in a 46-second run (6 Mb genome, EcoRI, 8 samples, 10x coverage):
 | All others | 10% | not needed yet |
 
 - [ ] Time a larger, more realistic genome before starting
-- [ ] Replace the lambdas in `LibraryOptions` (`ins_len`) and `MutationModel` (`indel_model`) with methods, since they cannot be sent to other processes
+- [x] Replace the lambdas in `LibraryOptions` (`ins_len`) and `MutationModel` (`indel_model`) with functions, since they cannot be sent to other processes
 - [ ] Open the log in one place; `tally_rad_loci` opens it again and replaces `sys.stdout`
 - [ ] Split the per-sample part of `extract_rad_alleles` into its own function
 - [ ] Add an option for the number of CPUs
@@ -451,8 +452,8 @@ Every function and class has a docstring with a description, its arguments, and 
 |---|---|
 | [x] | `genome.py` |
 | [x] | `utils.py`, `rng.py`, `enzymes.py` |
-| [ ] | `library.py` |
-| [ ] | `mutations.py` |
+| [x] | `library.py` |
+| [x] | `mutations.py` |
 | [ ] | `demography.py`, `population.py` |
 | [ ] | `loci.py` |
 | [ ] | `variants.py` |
@@ -490,6 +491,26 @@ Unclear errors:
 - [ ] `known_enzymes`: the log shows the wrong cut position for enzymes with a 3' overhang, e.g., `CC/TGCAGG` for SbfI, which cuts `CCTGCA/GG`. The loci and reads are correct.
 - [ ] Add the list of available enzymes to the README. It is only shown in the error for an unknown enzyme.
 - [ ] Decide: `RestrictionEnzyme.olap_len` is not used. Keep or remove?
+
+### Future fixes: `library.py`
+
+- [ ] In sdRAD libraries, the insert size range (mean -/+ 2 standard deviations) is checked but not used. This rejects valid options: a mean of 200 bp with reads of 150 bp stops with `Minimum insert size (126) must be greater than read length`.
+- [ ] A coverage of 0 or less is accepted. The run finishes without errors, and without any reads.
+- [ ] A read length of 1 fails with `ZeroDivisionError`
+- [ ] The error for a long second barcode shows the length of the first one
+- [ ] No message if the standard deviation of the insert size is 0 or less. Typo in the message for the 3' error (`but be higher`).
+- [ ] Sequencing error rates under 1e-6 are rounded down to 0
+- [ ] Decide: should `--min-insert` and `--max-insert` limit the insert sizes in sdRAD? Now, they are only used to calculate the mean and standard deviation, so some inserts are outside this range.
+
+### Future fixes: `mutations.py`
+
+- [ ] Typos: `substution model` in the log, and `Subsitution matrices` in an error
+- [ ] Deletions next to a region with Ns can include some of them, e.g., REF `GTNN` and ALT `G`
+- [ ] The message for a wrong insertion/deletion ratio says that it must be greater than 0, but 0 is valid (only deletions)
+
+### Future fixes: all modules
+
+- [ ] Options that are not valid stop with an `AssertionError` and a traceback. Use the same clear errors as in the demographic options.
 
 ### Future fixes: found while reviewing other modules
 

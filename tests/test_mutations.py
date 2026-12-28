@@ -48,3 +48,25 @@ def test_any_kappa_is_accepted():
 def test_wrong_kappa(kappa):
     with pytest.raises(SystemExit, match='must be larger than 0'):
         ri.MutationModel(kappa=kappa)
+
+
+def test_random_mutation(capsys):
+    np.random.seed(1)
+    model = ri.MutationModel()
+    for ref in 'ACGT':
+        mutations = [ model.random_mutation(ref) for _ in range(3000) ]
+        assert set(mutations) == set('ACGT') - {ref}
+        assert all( mutations.count(alt) == pytest.approx(1000, abs=130) for alt in set(mutations) )
+    assert model.random_mutation('N') == 'N' and capsys.readouterr().err == ''
+    assert model.random_mutation('R') == 'N' and 'Mutating a non' in capsys.readouterr().err
+
+
+def test_mutate():
+    '''Alleles of the variants from other sources.'''
+    np.random.seed(1)
+    model = ri.MutationModel(indel_prob=0.2, ins_del_ratio=3)
+    alleles = [ model.mutate(1, 'ACGTACGT') for _ in range(5000) ]
+    assert sum( len(alt) > 1 for _, alt in alleles ) / 5000 == pytest.approx(0.15, abs=0.025)
+    assert sum( len(ref) > 1 for ref, _ in alleles ) / 5000 == pytest.approx(0.05, abs=0.015)
+    assert { alt for ref, alt in alleles if len(ref) == len(alt) } == set('AGT')
+    assert model.mutate(1, 'ANG') == ('N', 'N')
