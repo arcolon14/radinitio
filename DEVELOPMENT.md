@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 12 are fixed on `dev`. The `msprime` update is in progress (section 8): step 1 is done.
+**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 12 are fixed on `dev`. The `msprime` update is in progress (section 8): steps 1 and 2 are done.
 
 ## Contents
 
@@ -166,6 +166,7 @@ First set:
 - [x] `test_mutations.py`: probabilities of each substitution model
 - [x] `test_pcr.py`: PCR errors match simulated clones, clone probabilities match a direct calculation, all models finish, and duplicate rates are correct with high ratios
 - [x] `test_population.py`: parameters of the island model, conversion of the old `msprime` arguments, simulated sites, and diversity and Fst of the example demographies
+- [x] `test_demography.py`: custom models and samples, models that never finish, and the command-line options
 - [x] `test_pipeline.py`: every allele can be rebuilt from the genome, VCF, and genotypes
 - [x] `test_pipeline.py`: reference alleles match the genome, and the dropped allele log matches the alleles
 
@@ -209,7 +210,8 @@ Later:
 | [x] | `enzymes.py` | `known_enzymes`, `known_enz_names`, `known_enz_set`, `RestrictionEnzyme` |
 | [x] | `library.py` | `LibraryOptions` |
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
-| [x] | `population.py` | `PopulationOptions`, `island_model`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
+| [x] | `demography.py` | `load_demography`, `check_demography`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
+| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
 | [x] | `mutations.py` | `substitution_matrices`, `MutationModel` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
@@ -319,7 +321,7 @@ Diversity was the same (within 1%) in these single runs. This needs more replica
 
 ### Plan
 
-**Status:** approved (Angel, 2026-12-27). The example files and the parameter checks are done, but `radinitio` cannot use the files until step 2.
+**Status:** approved (Angel, 2026-12-27). Steps 1 and 2 are done.
 
 The steps are separate commits, each one tested. All of them change the simulated variants for a given seed, so the baseline is updated in each step.
 
@@ -335,21 +337,25 @@ The steps are separate commits, each one tested. All of them change the simulate
 
 Mutations use alleles 0 and 1 for now, with at most one variant per position, and `merge_vcf` still chooses the nucleotides. Steps 3 and 4 will replace this.
 
-**Step 2. Demographies**
+**Step 2. Demographies** (done)
 
 - [x] Example `demes` files in `radinitio/demographies/`, with comments on how to modify them: `island`, `split`, `bottleneck`, `stepping_stone`, and `founder`. They are installed with the package.
 - [x] Check the parameters of the island model (bug 12)
-- [ ] `--demography`: the name of an example (e.g., `split`) or the path to a `demes` file. The default is `island`, which is the same as the current default model.
-- [ ] `--n-pops`, `--pop-eff-size`, `--pop-mig-rate`, and `--pop-growth-rate` modify the island model, with the same defaults as now. Stop with an error if they are used with another demography.
-- [ ] An option to copy the example files to the current directory, since it is hard to find them in an installed package
-- [ ] `--samples main=10,founder=5`: number of individuals per population, for `demes` files and for the island model. Without it, `--n-seq-indv` applies to every population that exists in the present.
-- [ ] Use the population names of the file in `popmap.tsv`. The island model keeps `pop0`, `pop1`, etc.
-- [ ] Stop with a clear message if a custom demography can never finish, or if a population does not exist
-- [ ] Report the diversity of each population, and Fst, in the log
-- [ ] Save the model in the output directory as a `demes` file, so that the run can be repeated or edited
+- [x] `--demography`: the name of an example (e.g., `split`) or the path to a `demes` file. The default is `island`, which is the same as the current default model.
+- [x] `--n-pops`, `--pop-eff-size`, `--pop-mig-rate`, and `--pop-growth-rate` modify the island model, with the same defaults as now. Stop with an error if they are used with another demography.
+- [x] `--copy-demographies`: copy the example files to a directory, since it is hard to find them in an installed package
+- [x] `--samples main=10,founder=5`: number of individuals per population, for `demes` files and for the island model. Without it, `--n-seq-indv` applies to every population that exists in the present.
+- [x] Use the population names of the file in `popmap.tsv`. The island model keeps `pop0`, `pop1`, etc.
+- [x] Stop with a clear message if a custom demography can never finish, or if a population does not exist
+- [x] Report the diversity of each population, and Fst, in the log
+- [x] Save the model in the output directory as a `demes` file, so that the run can be repeated or edited
 - [x] Accept any `msprime.Demography` in the Python functions, with `PopulationOptions`
-- [ ] Add a README section on demographies
+- [x] Add a README section on demographies
 - [x] Test the diversity and Fst of the example files
+
+The check for models that never finish follows the populations that the ancestors of the samples can reach, through splits, admixture, mass migration, and migration rates. In the oldest period, they must all end in one connected group. Simulated variants, alleles, and reads did not change in this step.
+
+Limitation: `demography.yaml` is not saved for models with growth in their oldest period, such as the island model with `--pop-growth-rate`, since `demes` files cannot describe them.
 
 **Step 3. Alleles from the genome**
 

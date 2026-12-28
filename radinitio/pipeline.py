@@ -32,7 +32,7 @@ from .library import LibraryOptions
 from .loci import extract_reference_rad_loci
 from .mutations import MutationModel
 from .pcr import PCRDups
-from .population import get_population_options, print_msp_params, sim_all_chromosomes, write_popmap
+from .population import get_population_options, print_msp_params, save_demography, sim_all_chromosomes, write_popmap
 from .sequencing import sequence_library
 from .utils import __version__, now, print_dependencies
 from .variants import create_rad_pos_set_dict, filter_rad_variants, merge_vcf
@@ -106,6 +106,8 @@ def simulate(
     print('\nWriting the popmap.tsv...', flush=True)
     popmap_file = '{}/popmap.tsv'.format(out_dir)
     write_popmap(popmap_file, population_opts)
+    # Save the demographic model.
+    save_demography(population_opts, f'{out_dir}/demography.yaml')
     # Merge and process variants.
     print('\nMerging msprime VCFs and generating variants...', flush=True)
     merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts, seed)
@@ -193,6 +195,8 @@ def make_population(
     print('\nWriting the popmap.tsv...', flush=True)
     popmap_file = f'{out_dir}/popmap.tsv'
     write_popmap(popmap_file, population_opts)
+    # Save the demographic model.
+    save_demography(population_opts, f'{out_dir}/demography.yaml')
     # Merge and process variants.
     print('\nMerging msprime VCFs and generating variants...', flush=True)
     merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts, seed)

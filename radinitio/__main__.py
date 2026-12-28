@@ -46,10 +46,19 @@ Input genome options
     -i, --min-seq-len:    Minimum length in bp required to load a sequence from the genome
                           fasta.  (default = 0)
 
-Demographic model (simple island model)
+Demographic model
+    -s, --n-seq-indv:     Number of individuals sampled from each population.  (default = 10)
+    --samples:            Number of individuals sampled from specific populations, e.g.,
+                          'main=10,founder=5'. Replaces --n-seq-indv.  (default = None)
+    --demography:         Demographic model: path to a file in demes format, or one of the
+                          examples ({', '.join(ri.get_example_demographies())}).
+                          (default = island)
+    --copy-demographies:  Copy the example demographic models to this directory, and exit.
+                          The files can be modified and used with --demography.
+
+Island model (only for the default demographic model)
     -p, --n-pops:         Number of populations in the island model.  (default = 2)
     -n, --pop-eff-size:   Effective population size of simulated demes.  (default = 5000)
-    -s, --n-seq-indv:     Number of individuals sampled from each population.  (default = 10)
 
 Library preparation/sequencing:
     -b, --library-type:   Library type (sdRAD or ddRAD).  (default = 'sdRAD')
@@ -100,9 +109,9 @@ Advanced options (can be left default for the majority of cases):
     --genome-mut-rate:    MsprimeOptions: Average per-base per-generation mutation rate
                           for the whole genome.  (default = 7e-8)
     --pop-mig-rate:       MsprimeOptions: Total per-population per-generation immigration
-                          rate.  (default = 0.001)
-    --pop-growth-rate:    MsprimeOptions: Population per-generation growth rate.
-                          (default = 0.0)
+                          rate, in the island model.  (default = 0.001)
+    --pop-growth-rate:    MsprimeOptions: Population per-generation growth rate, in the
+                          island model.  (default = 0.0)
     --lib-bar1-len:       LibraryOptions: Length of the forward-read barcode in bp.
                           (default = 5)
     --lib-bar2-len:       LibraryOptions: Length of the reverse-read barcode in bp.
@@ -130,6 +139,39 @@ def seed_value(value):
         raise argparse.ArgumentTypeError(f"'{value}' is not an integer of 0 or larger")
     return int(value)
 
+# Copy the example demographic models and exit, without checking the other options (like --version)
+class CopyDemographies(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        for path in ri.copy_example_demographies(values):
+            print(path)
+        parser.exit()
+
+# Options of the island model, and their default values
+ISLAND_OPTIONS = { 'n_pops' : 2, 'pop_eff_size' : 5e3, 'pop_mig_rate' : 0.001, 'pop_growth_rate' : 0.0 }
+
+# Define the population options for the simulation
+def get_population_opts(args):
+    samples = None
+    if args.samples is not None:
+        samples = ri.parse_samples(args.samples)
+    if args.demography != 'island':
+        return ri.demography_model(
+            args.demography,
+            samples=samples,
+            n_seq_indv=args.n_seq_indv,
+            mutation_rate=args.genome_mut_rate)
+    population_opts = ri.island_model(
+        n_seq_indv=args.n_seq_indv,
+        pop_eff_size=args.pop_eff_size,
+        n_pops=args.n_pops,
+        mutation_rate=args.genome_mut_rate,
+        pop_immigration_rate=args.pop_mig_rate,
+        growth_rate=args.pop_growth_rate)
+    if samples is not None:
+        population_opts = ri.PopulationOptions(
+            population_opts.demography, samples, args.genome_mut_rate, name='island')
+    return population_opts
+
 def parse_args():
     p = argparse.ArgumentParser(prog=PROG)
     s = p.add_mutually_exclusive_group() # For the different pipeline stages
@@ -141,9 +183,12 @@ def parse_args():
     p.add_argument('-o', '--out-dir',          required=True)
     p.add_argument('-l', '--chromosomes',      default=None)
     p.add_argument('-i', '--min-seq-len',      type=int, default=0)
-    p.add_argument('-p', '--n-pops',           type=int, default=2)
-    p.add_argument('-n', '--pop-eff-size',     type=float, default=5e3)
-    p.add_argument('-s', '--n-seq-indv',       type=int, default=10)
+    p.add_argument('-p', '--n-pops',           type=int, default=None)
+    p.add_argument('-n', '--pop-eff-size',     type=float, default=None)
+    p.add_argument('-s', '--n-seq-indv',       type=int, default=None)
+    p.add_argument(      '--samples',          default=None)
+    p.add_argument(      '--demography',       default='island')
+    p.add_argument(      '--copy-demographies', action=CopyDemographies)
     p.add_argument('-b', '--library-type',     default='sdRAD', choices=['sdRAD', 'ddRAD', 'sdrad', 'ddrad'])
     p.add_argument('-e', '--enz',              default='SbfI')
     p.add_argument('-d', '--enz2',             default='MspI')
@@ -180,8 +225,8 @@ def parse_args():
     p.add_argument(      '--mut-subs-model',   type=str, default='equal', choices=['equal', 'ts', 'tv'])
     p.add_argument(      '--genome-rec-rate',  type=float, default=3e-8)
     p.add_argument(      '--genome-mut-rate',  type=float, default=7e-8)
-    p.add_argument(      '--pop-mig-rate',     type=float, default=0.001)
-    p.add_argument(      '--pop-growth-rate',  type=float, default=0.0)
+    p.add_argument(      '--pop-mig-rate',     type=float, default=None)
+    p.add_argument(      '--pop-growth-rate',  type=float, default=None)
 
     # Overwrite the help/usage behavior.
     p.format_usage = lambda : usage
@@ -190,7 +235,17 @@ def parse_args():
     # Check input arguments
     args = p.parse_args()
     args.out_dir = args.out_dir.rstrip('/')
-    assert args.n_pops >= 1
+    # The options of the island model do not apply to other models
+    for option, default in ISLAND_OPTIONS.items():
+        if getattr(args, option) is None:
+            setattr(args, option, default)
+        elif args.demography != 'island':
+            sys.exit(f"Error: --{option.replace('_', '-')} only applies to the island model. For other models, "
+                      "set the parameters in the demography file.")
+    if args.n_seq_indv is None:
+        args.n_seq_indv = 10
+    elif args.samples is not None:
+        sys.exit('Error: --samples and --n-seq-indv cannot be used together.')
     if not os.path.exists(args.genome):
         sys.exit(f"Error: '{args.genome}' not found")
     if not os.path.exists(args.out_dir):
@@ -276,13 +331,7 @@ def main():
         # If only generating variants
         if args.make_population is True:
             # Define msprime population options
-            population_opts = ri.island_model(
-                n_seq_indv=args.n_seq_indv,
-                pop_eff_size=args.pop_eff_size,
-                n_pops=args.n_pops,
-                mutation_rate=args.genome_mut_rate,
-                pop_immigration_rate=args.pop_mig_rate,
-                growth_rate=args.pop_growth_rate)
+            population_opts = get_population_opts(args)
             # Call radinitio.make_population
             ri.make_population(
                 out_dir = args.out_dir,
@@ -343,13 +392,7 @@ def main():
         # Default to running the whole pipeline - radinitio.simulate()
         else:
             # Define msprime population options
-            population_opts = ri.island_model(
-                n_seq_indv=args.n_seq_indv,
-                pop_eff_size=args.pop_eff_size,
-                n_pops=args.n_pops,
-                mutation_rate=args.genome_mut_rate,
-                pop_immigration_rate=args.pop_mig_rate,
-                growth_rate=args.pop_growth_rate)
+            population_opts = get_population_opts(args)
             # Define pcr_options
             pcr_opts = ri.PCRDups(
                 pcr_main_model = args.pcr_model,

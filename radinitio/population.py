@@ -27,10 +27,12 @@ import gzip
 import os
 import sys
 
+import demes
 import msprime
 import numpy as np
 import tskit
 
+from .demography import check_demography, get_present_populations, load_demography
 from .genome import Chromosome
 from .rng import derive_seed
 
@@ -42,7 +44,9 @@ class PopulationOptions:
                  samples,                   # Number of (diploid) individuals of each population: { name : number }
                  mutation_rate=7e-8,
                  ancestry_model=None,       # Model used by msprime.sim_ancestry(). None is the standard coalescent
-                 seed=None):                # If set, use it for msprime instead of the main seed of the run
+                 seed=None,                 # If set, use it for msprime instead of the main seed of the run
+                 name='custom',             # Name of the model, for the log
+                 demes_text=None):          # Contents of the demes file, if the model comes from one
         assert isinstance(demography, msprime.Demography)
         assert type(samples) is dict
         assert mutation_rate >= 0
@@ -55,12 +59,16 @@ class PopulationOptions:
         self.samples = { name : samples[name] for name in names if samples.get(name, 0) > 0 }
         if not self.samples:
             sys.exit('Error: No individuals are sampled from the demographic model.')
+        check_demography(demography, self.samples)
+        self.name = name
+        self.demes_text = demes_text
         self.demography = demography
         self.mut_rate = mutation_rate
         self.ancestry_model = ancestry_model
         self.seed = seed
     def __str__(self):
         text = f'''msprime demographic model options:
+    Demographic model:       {self.name}
     Mutation rate:           {self.mut_rate:.6g}
     Number of populations:   {self.demography.num_populations}'''
         for pop in self.demography.populations:
@@ -113,7 +121,24 @@ def island_model(n_seq_indv=10, pop_eff_size=5000, n_pops=2, mutation_rate=7e-8,
     names = get_population_names(n_pops)
     for pop, name in zip(demography.populations, names):
         pop.name = name
-    return PopulationOptions(demography, { name : n_seq_indv for name in names }, mutation_rate)
+    return PopulationOptions(demography, { name : n_seq_indv for name in names }, mutation_rate, name='island')
+
+# Make the population options from the name of an example model, or the path to a file in demes format
+# `samples` has the number of individuals of each population. If None, sample `n_seq_indv` from each of the
+# populations that exist in the present.
+def demography_model(name, samples=None, n_seq_indv=10, mutation_rate=7e-8):
+    if not 0 <= mutation_rate < 1:
+        sys.exit(f'Error: The mutation rate ({mutation_rate:g}) must be 0 or more, and smaller than 1.')
+    if n_seq_indv < 1:
+        sys.exit(f'Error: The number of individuals sampled per population ({n_seq_indv}) must be 1 or more.')
+    demography, text = load_demography(name)
+    present = get_present_populations(demography)
+    if samples is None:
+        samples = { pop : n_seq_indv for pop in present }
+    for pop in samples:
+        if pop in demography and pop not in present:
+            sys.exit(f'Error: Population `{pop}` does not exist in the present, so it cannot be sampled. The populations in the present are: {", ".join(present)}.')
+    return PopulationOptions(demography, samples, mutation_rate, name=name, demes_text=text)
 
 # Make simple msprime island model
 # Returns the arguments of the old `msprime.simulate()` function. RADinitio now uses `island_model()`, and
@@ -191,6 +216,20 @@ def write_popmap(popmap_file, population_opts):
         for i, pop in enumerate(pops):
             popmap.write(f'msp_{i:0{pad}d}\t{pop}\n')
 
+# Save the demographic model in demes format, so that it can be used in other runs
+def save_demography(population_opts, path):
+    population_opts = get_population_options(population_opts)
+    text = population_opts.demes_text
+    if text is None:
+        # Some models do not have an equivalent, e.g., if the oldest populations do not have a constant size
+        try:
+            text = demes.dumps(population_opts.demography.to_demes())
+        except ValueError as error:
+            print(f'    The demographic model cannot be saved as a demes file ({error}).', flush=True)
+            return
+    with open(path, 'w') as fh:
+        fh.write(text)
+
 # Print msprime parameters
 def print_msp_params(population_opts, log_file):
     print(f'\n{get_population_options(population_opts)}', file=log_file, flush=True)
@@ -238,13 +277,58 @@ def sim_one_chromosome(population_opts, chromosome, vcf_path, seed=None):
     vcf_positions = lambda positions: np.asarray(positions).astype(int) + 1
     with gzip.open(vcf_path, 'wt') as vcf_file:
         tree_seq.write_vcf(vcf_file, position_transform=vcf_positions)
+    return tree_seq
+
+# Diversity of the simulated populations
+# Keeps the number of differences within and between populations, added up over all the chromosomes
+class PopulationDiversity:
+    def __init__(self, population_opts):
+        self.pops = list(population_opts.samples)
+        self.ids = [ population_opts.demography[pop].id for pop in self.pops ]
+        self.pairs = [ (i, j) for j in range(len(self.pops)) for i in range(j) ]
+        self.within = np.zeros(len(self.pops))
+        self.between = np.zeros(len(self.pairs))
+        self.length = 0
+    def add(self, tree_seq):
+        samples = [ tree_seq.samples(population=i) for i in self.ids ]
+        self.within += tree_seq.diversity(samples, span_normalise=False)
+        if self.pairs:
+            self.between += tree_seq.divergence(samples, indexes=self.pairs, span_normalise=False)
+        self.length += tree_seq.sequence_length
+    # Nucleotide diversity (pi) of each population
+    def diversity(self):
+        return { pop : float(n / self.length) for pop, n in zip(self.pops, self.within) }
+    # Fst of each pair of populations: 1 - (differences within / differences between)
+    def fst(self):
+        fst = {}
+        for (i, j), between in zip(self.pairs, self.between):
+            within = (self.within[i] + self.within[j]) / 2
+            fst[(self.pops[i], self.pops[j])] = float(1 - within / between) if between > 0 else float('nan')
+        return fst
+    def __str__(self):
+        text = 'Nucleotide diversity (pi) of the simulated populations:'
+        for pop, value in self.diversity().items():
+            text += f'\n    {pop}: {value:.5f}'
+        fst = self.fst()
+        if fst:
+            text += '\nFst between the simulated populations:'
+            values = [ value for value in fst.values() if not np.isnan(value) ]
+            if len(self.pops) <= 10:
+                for (pop_1, pop_2), value in fst.items():
+                    text += f'\n    {pop_1} - {pop_2}: {value:.4f}'
+            elif values:
+                text += f'\n    Mean: {np.mean(values):.4f}; range: {min(values):.4f} - {max(values):.4f} ({len(fst):,} pairs)'
+        return text
 
 # TODO: Update reporting here
 def sim_all_chromosomes(population_opts, genome_dict, out_dir, seed=None):
     population_opts = get_population_options(population_opts)
     assert os.path.isdir(out_dir)
+    diversity = PopulationDiversity(population_opts)
     for chrom_name in sorted(genome_dict):
         print('    {}...'.format(chrom_name), flush=True)
         chromosome = genome_dict[chrom_name]
         vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
-        sim_one_chromosome(population_opts, chromosome, vcf_path, seed)
+        diversity.add(sim_one_chromosome(population_opts, chromosome, vcf_path, seed))
+    print(f'\n{diversity}', flush=True)
+    return diversity

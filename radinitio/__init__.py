@@ -32,11 +32,14 @@ from .library import LibraryOptions
 from .genome import (
     Chromosome, load_genome, check_invalid_chars_in_genome, parse_chrom_file,
     check_brackets_in_chr_ids, fix_genome_bases)
+from .demography import (
+    get_example_demographies, copy_example_demographies, load_demography,
+    get_present_populations, parse_samples, check_demography)
 from .population import (
     PopulationOptions, get_population_names, check_island_model_parameters,
-    island_model, simple_msp_island_model, get_population_options, write_popmap,
-    print_msp_params, remove_invariant_sites, sim_one_chromosome,
-    sim_all_chromosomes)
+    island_model, demography_model, simple_msp_island_model, get_population_options,
+    write_popmap, save_demography, print_msp_params, remove_invariant_sites,
+    sim_one_chromosome, PopulationDiversity, sim_all_chromosomes)
 from .mutations import substitution_matrices, MutationModel
 from .loci import (
     RADTag, ReferenceRADLocus, double_digest, def_rad_tag, find_loci,

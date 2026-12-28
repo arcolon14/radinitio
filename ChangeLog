@@ -2,6 +2,7 @@ RADinitio 1.3.0 - Unreleased
 ----------------------------
     Feature: Added the `--seed` option to generate reproducible simulations. The seed of each run is reported in the log.
     Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
+    Feature: Added custom demographic models with `--demography`, which uses files in the `demes` format or one of the five examples provided, and `--samples` to select the number of individuals per population. The diversity and Fst of the simulated populations are reported in the log, and the model is saved in `demography.yaml`.
     Feature: Updated the population simulations to the current `msprime` functions, which replace the deprecated `msprime.simulate()`. Version 1.3.4 or higher is now required. Scripts can define the population with the new `PopulationOptions()` and `island_model()`, and the previous arguments still work.
     Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
     Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.

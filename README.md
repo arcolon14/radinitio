@@ -119,11 +119,17 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 `-i`, `--min-seq-len` : (*int*) Minimum length in bp required to load a sequence from the genome fasta. (default = 0)
 
-#### Demographic model (simple island model)
+#### Demographic model
 
-`-p`, `--n-pops`: (*int*) Number of populations (demes) in the island model. (default = 2)
+`--demography` : (*str*) Demographic model: path to a file in **demes** format, or the name of an example (`bottleneck`, `founder`, `island`, `split`, or `stepping_stone`). (default = `island`)
 
-`-n`, `--pop-eff-size` : (*float*) Effective population size of each simulated deme. (default = 5000)
+`--samples` : (*str*) Number of individuals sampled from specific populations, e.g., `main=10,founder=5`. Replaces `--n-seq-indv`. (default = `None`)
+
+`--copy-demographies` : (*str*) Copy the example demographic models to this directory, and exit.
+
+`-p`, `--n-pops`: (*int*) Number of populations (demes). Island model only. (default = 2)
+
+`-n`, `--pop-eff-size` : (*float*) Effective population size of each simulated deme. Island model only. (default = 5000)
 
 `-s`, `--n-seq-indv` : (*int*) Number of individuals sampled from each population. (default = 10)
 
@@ -183,9 +189,9 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 `--genome-mut-rate` : (*float*) MsprimeOptions: Average per-base per-generation mutation rate for the whole genome. (default = 7e-8)
 
-`--pop-mig-rate` : (*float*) MsprimeOptions: Total per-population per-generation immigration rate. (default = 0.001)
+`--pop-mig-rate` : (*float*) MsprimeOptions: Total per-population per-generation immigration rate. Island model only. (default = 0.001)
 
-`--pop-growth-rate` : (*float*) MsprimeOptions: Population per-generation growth rate. (default = 0.0)
+`--pop-growth-rate` : (*float*) MsprimeOptions: Population per-generation growth rate. Island model only. (default = 0.0)
 
 `--lib-bar1-len` : (*int*) LibraryOptions: Length of the forward-read barcode in bp. (default = 5)
 
@@ -406,12 +412,65 @@ radinitio --simulate-all \                 # Execute the complete pipeline
     --n-pops 4 \                           # Number of populations in the island model
     --pop-eff-size 2500 \                  # Effective size (Ne) of the populations
     --n-seq-indv 25 \                      # Number of individuals to sequence per-population (100 total)
-    --pop-mig-rate 0.025                   # Per generation immigration rate
+    --pop-mig-rate 0.025 \                 # Per generation immigration rate
     --library-type sdRAD \                 # Simulate a single-digest library
     --enz SbfI                             # Use the SbfI enzyme
 ```
 
-The options in the wrapper are useful for more general simulations, e.g., studying the effects of genetic diversity over the final RADseq library. However, they are limited to a relatively simple island model and the parameters are applied equaly to all populations (i.e., all populations will be of the same size and migration rates will be symmetrical). More detailed demographic models are available through the [**msprime** documentation](https://tskit.dev/msprime/docs/latest/intro.html). **RADinitio** users can implement these complex simulations using the **msprime** Python API, after which they can generate *in silico* RADseq libraries from the simulated populations (see section on `--make-library-seq` below).
+The options above apply equally to all populations: they all have the same size, and exchange migrants at the same rate. Other models can be simulated with `--demography`, as described below.
+
+#### Custom demographic models
+
+The `--demography` option simulates any demographic model written in the [**demes** format](https://popsim-consortium.github.io/demes-spec-docs/main/introduction.html), a text file (YAML) that describes the size of the populations over time, splits, bottlenecks, admixture, and migration. **RADinitio** includes some examples:
+
+| Name | Model |
+|---|---|
+| `island` | Two populations with migration between them (default) |
+| `split` | Two populations that separated in the past, without migration |
+| `bottleneck` | One population that became small for some time, and then recovered |
+| `stepping_stone` | Four populations in a line, with migration between neighbors |
+| `founder` | A small population founded from a large one, with one-way migration |
+
+The examples can be used directly by their name:
+
+```sh
+radinitio --simulate-all \
+    --genome ./genome/reference.fa.gz \
+    --out-dir ./sims_founder/ \
+    --demography founder \
+    --samples main=10,founder=5 \
+    --enz SbfI
+```
+
+Here, `--samples` defines the number of individuals sampled from each population. Populations that are not listed are not sampled. Without this option, `--n-seq-indv` individuals are sampled from every population that exists in the present.
+
+To make your own model, copy the examples to a directory, modify one of them, and provide its path. Each file has comments describing what to change. The population sizes, times, and rates in the examples are only illustrative, and do not describe a real species.
+
+```sh
+radinitio --copy-demographies ./
+
+radinitio --simulate-all \
+    --genome ./genome/reference.fa.gz \
+    --out-dir ./sims_my_model/ \
+    --demography ./founder.yaml \
+    --enz SbfI
+```
+
+The island model options (`--n-pops`, `--pop-eff-size`, `--pop-mig-rate`, and `--pop-growth-rate`) cannot be used with other models. **RADinitio** stops if the sampled populations are never connected in the past, by migration or by a shared ancestral population, since these simulations would never finish.
+
+The `radinitio.log` file reports the nucleotide diversity (pi) of each population, and the Fst between them. These values can be compared against those of the species of interest to adjust the model:
+
+```sh
+Nucleotide diversity (pi) of the simulated populations:
+    main: 0.00544
+    founder: 0.00141
+Fst between the simulated populations:
+    main - founder: 0.5232
+```
+
+The model is also saved in the output directory (`demography.yaml`), and can be used in other runs with `--demography`.
+
+In Python, `radinitio.PopulationOptions()` accepts any `msprime.Demography` object. See the [**msprime** documentation](https://tskit.dev/msprime/docs/latest/demography.html).
 
 ### Tallying RAD loci in the genome
 
@@ -574,11 +633,12 @@ radinitio --make-population \            # Simulate the population only
     --n-seq-indv 25                      # Sample 25 individuals per population
 ```
 
-This mode will generate three main outputs (see description of outputs below):
+This mode will generate four main outputs (see description of outputs below):
 
 1. An `msprime_vcfs/` directory with the raw simulated variants for each individual sequence
 2. A genome-wide VCF containing the combined sequences from all simulated chromosomes (`ref_loci_vars/ri_master.vcf.gz`)
 3. A population map file (`popmap.tsv`) containing the ID of each individual and assignment to a given population.
+4. The demographic model (`demography.yaml`), which can be used in other runs with `--demography`.
 
 ### Simulate a library from an existing population and variants
 
@@ -701,7 +761,7 @@ The outputs of a default `radinitio --simulate-all` run are:
 ```sh
 $ ls *
 output_directory:
-popmap.tsv  radinitio.log  sequenced_clone_distrib.tsv
+demography.yaml  popmap.tsv  radinitio.log  sequenced_clone_distrib.tsv
 
 output_directory/msprime_vcfs:
 chr1.vcf.gz   chr7.vcf.gz  chr13.vcf.gz  chr19.vcf.gz
@@ -747,7 +807,7 @@ reference_rad_loci_SbfI.stats.gz
 
 ### Top level directory
 
-The main (or top level) output directory of a `radinitio` simulation run. Contains three text files, in addition to several subdirectories described below.
+The main (or top level) output directory of a `radinitio` simulation run. Contains four text files, in addition to several subdirectories described below.
 
 #### Population Map
 
@@ -762,6 +822,12 @@ msp_04     pop1
 msp_05     pop1
 ...
 ```
+
+With custom demographic models, the population IDs are the names of the populations in the model.
+
+#### Demographic model
+
+The demographic model of the simulation (`demography.yaml`), in **demes** format. It is not saved for models that this format cannot describe, such as an island model with a growth rate.
 
 #### PCR clones distribution
 
@@ -915,6 +981,7 @@ If you have any questions or are encountering any problems when running **RADini
 
 * Feature: Added the `--seed` option to generate reproducible simulations. The seed of each run is reported in the log.
 * Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
+* Feature: Added custom demographic models with `--demography`, which uses files in the `demes` format or one of the five examples provided, and `--samples` to select the number of individuals per population. The diversity and Fst of the simulated populations are reported in the log, and the model is saved in `demography.yaml`.
 * Feature: Updated the population simulations to the current **msprime** functions, which replace the deprecated `msprime.simulate()`. Version 1.3.4 or higher is now required. Scripts can define the population with the new `PopulationOptions()` and `island_model()`, and the previous arguments still work.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
