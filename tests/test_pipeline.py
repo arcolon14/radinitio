@@ -7,15 +7,9 @@ import pytest
 
 import radinitio as ri
 from helpers import (expected_allele, make_variant, plant, random_sequence, read_alleles,
-                     read_master_vcf, write_master_vcf)
+                     read_master_vcf, write_fasta, write_master_vcf)
 
 SITES = {'EcoRI' : 'GAATTC', 'MspI' : 'CCGG'}
-
-
-def write_fasta(path, genome):
-    with gzip.open(path, 'wt') as fh:
-        for chrom, seq in genome.items():
-            fh.write(f'>{chrom}\n{seq}\n')
 
 
 class Run:

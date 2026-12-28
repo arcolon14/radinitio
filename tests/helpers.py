@@ -7,8 +7,11 @@ characters per sample, e.g., '1000' for two samples.
 '''
 import gzip
 import random
+import sys
+from unittest import mock
 
 import radinitio as ri
+import radinitio.__main__
 
 
 def random_sequence(length, seed, avoid=()):
@@ -128,3 +131,42 @@ def alleles_from_variants(seq, variants, library_opts, work_dir):
                 if not dropped:
                     alleles[(sample, direction, allele)] = allele_seq
     return loci, alleles
+
+
+def write_fasta(path, genome):
+    with gzip.open(path, 'wt') as fh:
+        for chrom, seq in genome.items():
+            fh.write(f'>{chrom}\n{seq}\n')
+
+
+def run_command(out_dir, *options):
+    '''Run the `radinitio` command in a new output directory.'''
+    out_dir.mkdir()
+    argv = ['radinitio', '--out-dir', str(out_dir)] + [ str(option) for option in options ]
+    with mock.patch.object(sys, 'argv', argv):
+        radinitio.__main__.main()
+    return out_dir
+
+
+def read_outputs(out_dir):
+    '''
+    Returns { file : contents }, uncompressed. Leaves out what changes between identical
+    runs: the date and version in the VCF header, and the version, times, and paths in the log.
+    '''
+    outputs = {}
+    for path in sorted(out_dir.rglob('*')):
+        if not path.is_file():
+            continue
+        with (gzip.open if path.suffix == '.gz' else open)(path, 'rt') as fh:
+            text = fh.read()
+        if path.name == 'ri_master.vcf.gz':
+            skip = ('##fileDate=', '##source=')
+        elif path.name == 'radinitio.log':
+            skip = ('RADinitio version', 'radinitio.')
+            text = text.replace(str(out_dir), 'OUT_DIR')
+        else:
+            skip = ()
+        if skip:
+            text = ''.join( line for line in text.splitlines(True) if not line.startswith(skip) )
+        outputs[path.relative_to(out_dir).as_posix()] = text
+    return outputs

@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** the known bugs are fixed, and were released in version 1.2.5. The next step is the baseline output.
+**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The baseline output is saved, so the refactor can start. Bug 9 is still open.
 
 ## Contents
 
@@ -27,12 +27,13 @@ Done:
 - [x] Write the first set of tests
 - [x] Fix the known bugs (section 2)
 - [x] Release the fixes as 1.2.5 (2026-12-27), and merge it into `dev`
+- [x] Save baseline output from seeded runs of the corrected code
 
 Next, in this order:
 
-- [ ] **Save baseline output** from seeded runs of the corrected code
 - [ ] **Refactor**: move one module at a time, and compare with the baseline after each move
 - [ ] Remove unused code
+- [ ] Fix the log-normal PCR models (bug 9)
 - [ ] **Update the `msprime` code**, then save a new baseline, since the results will change
 - [ ] Add CIGARs
 - [ ] Add multiprocessing
@@ -43,7 +44,7 @@ The bugs come before the baseline so that wrong results are not saved as the ref
 
 ## 2. Known bugs
 
-All of these are in version 1.2.4, and are fixed in version 1.2.5.
+Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bug 9 is in all versions since 1.2.0.
 
 | # | Bug | Where | Test |
 |---|---|---|---|
@@ -55,6 +56,7 @@ All of these are in version 1.2.4, and are fixed in version 1.2.5.
 | 6 | [x] Indels are applied incorrectly in negative-strand loci (hidden by bug 1) | `variant_vcf_to_rad` | `test_variant_inside_locus` |
 | 7 | [x] Some deletions that remove part of the cutsite do not drop the allele | `filter_rad_variants`, `variant_vcf_to_rad` | `test_deletion_over_cutsite_edge_drops_allele` |
 | 8 | [x] The `ts` substitution model favors C>G instead of C>T | `substitution_matrices` | `test_substitution_probabilities` |
+| 9 | [ ] The `lognormal` and `logskewnormal` PCR models never finish in practice | `mutated_node_freq`, `generate_mut_node_log_distrib` | needs a test |
 
 Notes:
 
@@ -63,6 +65,10 @@ Notes:
 - **Bug 5** affected 0.7% of sequences with the default population options (42 of 6,000). This is about 16% of runs with 24 sequences, and nearly all runs with 1,000. The error comes from the VCF output of recent `tskit` versions. Positions are now written starting from 1, which is what `merge_vcf` already assumed.
 - **Bug 6** was fixed using the position logic from `old/extract_rad_loci.py`: an indel is moved to the base after it before reversing it.
 - **Bug 8** is in the C row of the matrix, `[1/4, 0, 1/2, 1/4]`, and is now `[1/4, 0, 1/4, 1/2]`. It only affected runs with `--mut-subs-model ts`.
+- **Bug 9** affects these models with the default options. Their clones have up to 1 billion molecules, and `mutated_node_freq` simulates each molecule one at a time, 100 times per clone size. This would take around 39 days. The `inheff` model is also slow with many cycles: 25 s for 12 cycles.
+  - Proposed fix: the number of mutated molecules follows a beta-binomial distribution, so it can be sampled directly, without a loop: `p = Beta(1, u)`, then `1 + Binomial(n - u - 1, p)`, for `n` molecules of which `u` are not mutated when the mutation appears.
+  - The error distributions are also stored as lists with one value per molecule, which would need too much memory for these sizes.
+  - This changes the random numbers used, so it needs a new baseline.
 
 ## 3. Open questions
 
@@ -76,11 +82,24 @@ Notes:
 
 ## 4. Tests
 
-To install the test tools and run the tests:
+Create an environment with the minimum Python version. `conda` or `mamba` can be used instead of `micromamba`:
 
 ```sh
+micromamba create -n radinitio-dev -c conda-forge python=3.11 pip
+micromamba activate radinitio-dev
 python3 -m pip install -e ".[dev]"
+```
+
+Run the tests from the repository:
+
+```sh
 pytest
+```
+
+`test_baseline.py` compares the output of 12 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped during the refactor.** When results are expected to change, save a new baseline and commit it with the change:
+
+```sh
+pytest tests/test_baseline.py --update-baseline
 ```
 
 Tests should use the public names, such as `radinitio.create_allele`, so that they keep working when the code moves to other modules.
@@ -94,17 +113,18 @@ First set:
 
 Before the refactor:
 
-- [ ] Same seed, same output
-- [ ] A full run matches `--make-population` followed by `--make-library-seq`
-- [ ] Checksums of the baseline output, with fixed `numpy` and `msprime` versions
+- [x] `test_seed.py`: same seed, same output, including with the seed from the log
+- [x] `test_seed.py`: a full run matches `--make-population` followed by `--make-library-seq`
+- [x] `test_baseline.py`: checksums of the baseline output, with fixed package versions
 
 With each module:
 
 - [ ] Genome: chromosome lists, gzipped FASTA, minimum length, invalid characters
+- [x] Loci: limits of the ddRAD insert range
 - [ ] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
 - [ ] Reads: match their allele when the error rate is 0, and read 2 is reverse-complemented
 - [ ] Options: invalid settings are rejected
-- [ ] Seeds: derived seeds do not change, and differ between tasks
+- [x] Seeds: derived seeds do not change, and differ between tasks
 - [ ] All pipeline stages: sdRAD and ddRAD, FASTA and FASTQ, with and without PCR duplicates
 - [ ] A genome without cutsites ends with a clear message
 - [ ] Read counts match the requested coverage
