@@ -101,7 +101,7 @@ def simulate(
 
     # Run msprime
     print('\nSimulating chromosomes with msprime...', flush=True)
-    sim_all_chromosomes(population_opts, genome_dict, msprime_vcf_dir, seed)
+    sim_all_chromosomes(population_opts, genome_dict, msprime_vcf_dir, seed, mutation_opts)
     # Write the population map.
     print('\nWriting the popmap.tsv...', flush=True)
     popmap_file = '{}/popmap.tsv'.format(out_dir)
@@ -190,7 +190,7 @@ def make_population(
 
     # Run msprime
     print('\nSimulating chromosomes with msprime...', flush=True)
-    sim_all_chromosomes(population_opts, genome_dict, msprime_vcf_dir, seed)
+    sim_all_chromosomes(population_opts, genome_dict, msprime_vcf_dir, seed, mutation_opts)
     # Write the population map.
     print('\nWriting the popmap.tsv...', flush=True)
     popmap_file = f'{out_dir}/popmap.tsv'

@@ -173,6 +173,8 @@ def test_samples_in_island_model(genome, tmp_path):
     (['--demography', 'split', '--n-pops', 2], '--n-pops only applies to the island model'),
     (['--demography', 'split', '--pop-mig-rate', 0.001], '--pop-mig-rate only applies'),
     (['--samples', 'pop0=2', '--n-seq-indv', 2], 'cannot be used together'),
+    (['--mut-kappa', 4, '--mut-subs-model', 'equal'], 'cannot be used together'),
+    (['--mut-kappa', 0], 'must be larger than 0'),
 ])
 def test_incompatible_options(genome, tmp_path, options, message):
     with pytest.raises(SystemExit, match=message):

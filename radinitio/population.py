@@ -34,6 +34,7 @@ import tskit
 
 from .demography import check_demography, get_present_populations, load_demography
 from .genome import Chromosome
+from .mutations import MutationModel
 from .rng import derive_seed
 
 # Population options class
@@ -235,7 +236,7 @@ def print_msp_params(population_opts, log_file):
     print(f'\n{get_population_options(population_opts)}', file=log_file, flush=True)
 
 # Remove the sites in which all the samples have the same allele
-# This only happens when there are several mutations at the same site, e.g., 0 > 1 > 0
+# This only happens when there are several mutations at the same site, e.g., A > C > A
 def remove_invariant_sites(tree_seq):
     n_mutations = np.bincount(tree_seq.mutations_site, minlength=tree_seq.num_sites)
     variant = tskit.Variant(tree_seq)
@@ -246,8 +247,37 @@ def remove_invariant_sites(tree_seq):
             invariant.append(site)
     return tree_seq.delete_sites(invariant) if invariant else tree_seq
 
+# Add substitutions to the genealogies of a chromosome, using the genome as the ancestral sequence
+# There are no mutations in the positions with Ns
+def sim_substitutions(tree_seq, sequence, mutation_rate, mutation_opts=MutationModel(), seed=None):
+    assert isinstance(mutation_opts, MutationModel)
+    bases = np.frombuffer(sequence.encode('ascii'), dtype=np.int8)
+    assert len(bases) == tree_seq.sequence_length
+    # Mutation rate of each stretch of the sequence, with and without known bases
+    known = np.isin(bases, np.frombuffer(b'ACGT', dtype=np.int8))
+    starts = np.concatenate([[0], np.flatnonzero(np.diff(known)) + 1])
+    rate_map = msprime.RateMap(
+        position = np.append(starts, len(bases)),
+        rate = np.where(known[starts], mutation_rate, 0.0))
+    if seed is None:
+        seed = np.random.randint(1, 2**32, dtype=np.uint32)
+    mutate = lambda ts: msprime.sim_mutations(ts, rate=rate_map, model=mutation_opts.substitution_model(), random_seed=int(seed))
+    # By default, msprime chooses the ancestral bases at random, but it keeps those of existing sites.
+    # Thus, run it once to find the mutated positions, and again after adding the genome bases to them.
+    # Both runs have the same mutated positions, since they use the same seed.
+    positions = mutate(tree_seq).sites_position
+    tables = tree_seq.dump_tables()
+    tables.sites.set_columns(
+        position = positions,
+        ancestral_state = bases[positions.astype(int)],
+        ancestral_state_offset = np.arange(len(positions) + 1, dtype=np.uint32))
+    mutated = mutate(tables.tree_sequence())
+    if not np.array_equal(mutated.sites_position, positions):
+        raise RuntimeError('The two msprime runs have mutations at different positions. This msprime version is not supported.')
+    return mutated
+
 # Function to do msprime simulations for one chromosome
-def sim_one_chromosome(population_opts, chromosome, vcf_path, seed=None):
+def sim_one_chromosome(population_opts, chromosome, vcf_path, seed=None, mutation_opts=MutationModel()):
     population_opts = get_population_options(population_opts)
     assert isinstance(chromosome, Chromosome)
     assert chromosome.rec is not None and type(chromosome.rec) == float
@@ -266,12 +296,8 @@ def sim_one_chromosome(population_opts, chromosome, vcf_path, seed=None):
         recombination_rate = chromosome.rec,
         model = population_opts.ancestry_model,
         random_seed = ancestry_seed)
-    # Add the mutations. The alleles are 0 and 1, and `merge_vcf` replaces them with nucleotides.
-    tree_seq = msprime.sim_mutations(
-        tree_seq,
-        rate = population_opts.mut_rate,
-        model = msprime.BinaryMutationModel(),
-        random_seed = mutation_seed)
+    # Add the mutations. Indels are added later, by `merge_vcf`.
+    tree_seq = sim_substitutions(tree_seq, chromosome.seq, population_opts.mut_rate, mutation_opts, mutation_seed)
     tree_seq = remove_invariant_sites(tree_seq)
     # Convert into the 1-based positions of the VCF
     vcf_positions = lambda positions: np.asarray(positions).astype(int) + 1
@@ -289,15 +315,17 @@ class PopulationDiversity:
         self.within = np.zeros(len(self.pops))
         self.between = np.zeros(len(self.pairs))
         self.length = 0
-    def add(self, tree_seq):
+    # The length is the number of positions that can have variants, i.e., without Ns
+    def add(self, tree_seq, length=None):
         samples = [ tree_seq.samples(population=i) for i in self.ids ]
         self.within += tree_seq.diversity(samples, span_normalise=False)
         if self.pairs:
             self.between += tree_seq.divergence(samples, indexes=self.pairs, span_normalise=False)
-        self.length += tree_seq.sequence_length
+        self.length += tree_seq.sequence_length if length is None else length
     # Nucleotide diversity (pi) of each population
     def diversity(self):
-        return { pop : float(n / self.length) for pop, n in zip(self.pops, self.within) }
+        length = self.length or float('nan')
+        return { pop : float(n / length) for pop, n in zip(self.pops, self.within) }
     # Fst of each pair of populations: 1 - (differences within / differences between)
     def fst(self):
         fst = {}
@@ -321,7 +349,7 @@ class PopulationDiversity:
         return text
 
 # TODO: Update reporting here
-def sim_all_chromosomes(population_opts, genome_dict, out_dir, seed=None):
+def sim_all_chromosomes(population_opts, genome_dict, out_dir, seed=None, mutation_opts=MutationModel()):
     population_opts = get_population_options(population_opts)
     assert os.path.isdir(out_dir)
     diversity = PopulationDiversity(population_opts)
@@ -329,6 +357,7 @@ def sim_all_chromosomes(population_opts, genome_dict, out_dir, seed=None):
         print('    {}...'.format(chrom_name), flush=True)
         chromosome = genome_dict[chrom_name]
         vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
-        diversity.add(sim_one_chromosome(population_opts, chromosome, vcf_path, seed))
+        tree_seq = sim_one_chromosome(population_opts, chromosome, vcf_path, seed, mutation_opts)
+        diversity.add(tree_seq, chromosome.len - chromosome.seq.count('N'))
     print(f'\n{diversity}', flush=True)
     return diversity

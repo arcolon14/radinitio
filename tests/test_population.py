@@ -192,8 +192,9 @@ def test_simulated_sites(tmp_path):
     assert len(positions) > 500
     assert positions == sorted(set(positions))
     assert min(positions) >= 1 and max(positions) <= 2000
-    assert set(np.unique(alleles)) == {0, 1}
-    assert np.all((alleles.sum(axis=1) > 0) & (alleles.sum(axis=1) < alleles.shape[1]))
+    assert set(np.unique(alleles)) <= {0, 1, 2, 3}
+    # All the sites have variation in the samples
+    assert all( len(set(site)) > 1 for site in alleles )
 
 
 def test_simulations_match_theory(tmp_path):
@@ -202,7 +203,7 @@ def test_simulations_match_theory(tmp_path):
     diversity = []
     for seed in range(200):
         _, alleles = simulate_sites(model, tmp_path, length=20_000, seed=seed)
-        freq = alleles[:, :12].mean(axis=1)
+        freq = (alleles[:, :12] > 0).mean(axis=1)
         diversity.append(np.sum(2 * freq * (1 - freq)) * 12 / 11 / 20_000)
     error = np.std(diversity) / np.sqrt(len(diversity))
     assert abs(np.mean(diversity) - 4 * 10_000 * MUTATION_RATE) < 4 * error

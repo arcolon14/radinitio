@@ -17,6 +17,7 @@
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
+import math
 import os, sys, argparse, secrets
 import radinitio as ri
 
@@ -130,6 +131,9 @@ Advanced options (can be left default for the majority of cases):
     --mut-ins-del-ratio:  MutationModel: Ratio of insertions to deletions.  (default = 1.0)
     --mut-subs-model:     MutationModel: Substitution Model, equal probability (equal),
                           transitions (ts), or transversions (tv).  (default = equal)
+    --mut-kappa:          MutationModel: How much more likely a transition is than each
+                          transversion. Replaces --mut-subs-model, in which kappa is 1 (equal),
+                          2 (ts), or 0.5 (tv).  (default = None)
     --pcr-pol-error:      PCRDups: Probability of PCR errors.  (default = 4.4e-7)
 '''
 
@@ -222,7 +226,8 @@ def parse_args():
     p.add_argument(      '--lib-max-prop-n',   type=float, default=0.10)
     p.add_argument(      '--mut-indel-prob',   type=float, default=0.01)
     p.add_argument(      '--mut-ins-del-ratio',type=float, default=1.0)
-    p.add_argument(      '--mut-subs-model',   type=str, default='equal', choices=['equal', 'ts', 'tv'])
+    p.add_argument(      '--mut-subs-model',   type=str, default=None, choices=['equal', 'ts', 'tv'])
+    p.add_argument(      '--mut-kappa',        type=float, default=None)
     p.add_argument(      '--genome-rec-rate',  type=float, default=3e-8)
     p.add_argument(      '--genome-mut-rate',  type=float, default=7e-8)
     p.add_argument(      '--pop-mig-rate',     type=float, default=None)
@@ -246,6 +251,12 @@ def parse_args():
         args.n_seq_indv = 10
     elif args.samples is not None:
         sys.exit('Error: --samples and --n-seq-indv cannot be used together.')
+    if args.mut_subs_model is None:
+        args.mut_subs_model = 'equal'
+    elif args.mut_kappa is not None:
+        sys.exit('Error: --mut-kappa and --mut-subs-model cannot be used together.')
+    if args.mut_kappa is not None and not (math.isfinite(args.mut_kappa) and args.mut_kappa > 0):
+        sys.exit(f'Error: --mut-kappa ({args.mut_kappa}) must be larger than 0.')
     if not os.path.exists(args.genome):
         sys.exit(f"Error: '{args.genome}' not found")
     if not os.path.exists(args.out_dir):
@@ -304,7 +315,8 @@ def main():
         muts_opts = ri.MutationModel(
             substitution_matrix=args.mut_subs_model,
             indel_prob=args.mut_indel_prob,
-            ins_del_ratio=args.mut_ins_del_ratio)
+            ins_del_ratio=args.mut_ins_del_ratio,
+            kappa=args.mut_kappa)
         # Library configuration
         library_opts = ri.LibraryOptions(
             library_type = args.library_type,

@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 12 are fixed on `dev`. The `msprime` update is in progress (section 8): steps 1 and 2 are done.
+**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 12 are fixed on `dev`. The `msprime` update is in progress (section 8): steps 1 to 3 are done.
 
 ## Contents
 
@@ -166,6 +166,7 @@ First set:
 - [x] `test_mutations.py`: probabilities of each substitution model
 - [x] `test_pcr.py`: PCR errors match simulated clones, clone probabilities match a direct calculation, all models finish, and duplicate rates are correct with high ratios
 - [x] `test_population.py`: parameters of the island model, conversion of the old `msprime` arguments, simulated sites, and diversity and Fst of the example demographies
+- [x] `test_simulated_variants.py`: alleles from the genome, regions with Ns, substitution models, and indels
 - [x] `test_demography.py`: custom models and samples, models that never finish, and the command-line options
 - [x] `test_pipeline.py`: every allele can be rebuilt from the genome, VCF, and genotypes
 - [x] `test_pipeline.py`: reference alleles match the genome, and the dropped allele log matches the alleles
@@ -211,7 +212,7 @@ Later:
 | [x] | `library.py` | `LibraryOptions` |
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
 | [x] | `demography.py` | `load_demography`, `check_demography`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
-| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
+| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `sim_substitutions`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
 | [x] | `mutations.py` | `substitution_matrices`, `MutationModel` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
@@ -321,7 +322,7 @@ Diversity was the same (within 1%) in these single runs. This needs more replica
 
 ### Plan
 
-**Status:** approved (Angel, 2026-12-27). Steps 1 and 2 are done.
+**Status:** approved (Angel, 2026-12-27). Steps 1 to 3 are done.
 
 The steps are separate commits, each one tested. All of them change the simulated variants for a given seed, so the baseline is updated in each step.
 
@@ -357,14 +358,23 @@ The check for models that never finish follows the populations that the ancestor
 
 Limitation: `demography.yaml` is not saved for models with growth in their oldest period, such as the island model with `--pop-growth-rate`, since `demes` files cannot describe them.
 
-**Step 3. Alleles from the genome**
+**Step 3. Alleles from the genome** (done)
 
-- [ ] Take REF from the genome, and use the `msprime` substitution models. Keep the names `equal`, `ts`, and `tv`.
-- [ ] Set the mutation rate to 0 in regions with Ns
-- [ ] Simplify `merge_vcf`, which will no longer choose the alleles of substitutions
+- [x] Take REF from the genome, and use the `msprime` substitution models. Keep the names `equal`, `ts`, and `tv`.
+- [x] Set the mutation rate to 0 in regions with Ns, and leave them out of the reported diversity
+- [x] Simplify `merge_vcf`, which no longer chooses the alleles of substitutions
+- [x] Test the REF bases, regions with Ns, substitution probabilities, and indels
+- [x] `--mut-kappa`: any transition bias, with the `HKY` model. `equal`, `ts`, and `tv` are now kappas of 1, 2, and 0.5.
+
+`sim_substitutions` (`population.py`) runs `sim_mutations()` twice, as described above, and stops if the positions are different. The substitution model is the same as `HKY` with equal base frequencies, or `JC69` when kappa is 1. It uses its own matrix, since `msprime.HKY()` fails with some values of kappa due to rounding errors. For 20 Mb, adding the mutations takes 0.65 s, instead of 0.26 s.
+
+`merge_vcf` still chooses the alleles if they do not match the genome, for VCFs made by users with other programs.
+
+**Temporary:** `merge_vcf` removes the sites with three or more alleles, and reports their number (12 to 23 of about 4,650 in three test runs). Step 4 must be done before the release.
 
 **Step 4. Sites with three or more alleles**
 
+- [ ] Leave out alleles that no sample has. After A > C > G, the VCF can list C even if no sample has it.
 - [ ] `merge_vcf`: write all the alternative alleles in the `ALT` column
 - [ ] `filter_rad_variants`: read genotypes with any allele number, not only `0` and `1`
 - [ ] `RADVariant`: store a list of alternative alleles. `get_genotype` only accepts `0` and `1`.
@@ -382,6 +392,7 @@ Steps 3 and 4 must be released together, since the new substitution models gener
 **Later**
 
 - [ ] Option to use the `SMCK` approximation for large chromosomes, after more tests
+- [ ] Base frequencies, and other substitution models (`GTR`)
 - [ ] Recombination maps, and recombination rates for each chromosome
 
 ### Decisions on the `msprime` update
@@ -392,6 +403,7 @@ Angel, 2026-12-27:
 - The island model and its options are still the default. The default model is one of the example files.
 - Parameters that would never finish stop the run with an error.
 - `SMCK` will be an option, not the default.
+- `--mut-kappa` sets the transition bias. The `--mut-subs-model` options stay, and `equal` is still the default.
 
 ## 9. Other TODOs
 

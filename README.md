@@ -70,7 +70,7 @@ A complete version of the **RADinitio** manual including instructions for instal
 
 ### Variant generation and processing
 
-Variants are generated with **msprime** from a user-defined demographic model. Independent simulations are run for different chromosomes/scaffolds present in a user-provided reference genome. The simulated variants are then projected against the reference genome to obtain the reference alleles, which are then converted into alternative alleles using a user-defined model. By default, **RADinitio** simulates using **msprime**'s island models; however, users can simulate more complex models using the Python API.
+Variants are generated with **msprime** from a user-defined demographic model. Independent simulations are run for different chromosomes/scaffolds present in a user-provided reference genome. The reference alleles are taken from the reference genome, and mutated into alternative alleles using a user-defined model. By default, **RADinitio** simulates using **msprime**'s island models; however, users can simulate more complex models using the Python API.
 
 ### Extraction of RAD alleles
 
@@ -212,6 +212,8 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 `--mut-ins-del-ratio` : (*float*) MutationModel: Ratio of insertions to deletions. (default = 1.0)
 
 `--mut-subs-model` : (*str*) MutationModel: Substitution Model, equal probability among all substitutions (`equal`), transitions are 2x more likely (`ts`), or transversions are 2x more likely (`tv`). (default = `equal`)
+
+`--mut-kappa` : (*float*) MutationModel: Kappa of the substitution model, i.e., how much more likely a transition (A<>G, C<>T) is than each transversion. A value of 4 generates two transitions for each transversion. Replaces `--mut-subs-model`, in which kappa is 1 (`equal`), 2 (`ts`), or 0.5 (`tv`). (default = `None`)
 
 `--pcr-pol-error` : (*float*) PCRDups: Probability of PCR errors, based on the error rate of the Phusion HF polymerase. (default = 4.4e-7)
 
@@ -873,7 +875,7 @@ The `ref_loci_vars` contains the reference information for the simulated RAD loc
 
 #### Genomic VCF
 
-A genome-wide VCF containing the combined sequences from all simulated chromosomes (`ri_master.vcf.gz`). Here, the variants simulated by **msprime**, which may encode unspecified alleles, are projected against the sequence of the reference genome to determine the identify of the reference alleles. To determine alterative alleles, **RADinitio** implements a `MutationModel()`, which can mutate the reference alleles based on a substitution model (specified with `--mut-subs-model`) and introduce indels at a specified rate (`--mut-indel-prob`).
+A genome-wide VCF containing the combined sequences from all simulated chromosomes (`ri_master.vcf.gz`). The variants simulated by **msprime** use the base of the reference genome as the reference allele, and there are no variants in regions with Ns. The alternative alleles follow a substitution model (specified with `--mut-subs-model` or `--mut-kappa`). When merging the VCFs, **RADinitio** converts some of these variants into indels, at a specified rate (`--mut-indel-prob`). Both are defined in Python with `MutationModel()`.
 
 #### Reference RAD loci
 
@@ -982,12 +984,15 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: Added the `--seed` option to generate reproducible simulations. The seed of each run is reported in the log.
 * Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
 * Feature: Added custom demographic models with `--demography`, which uses files in the `demes` format or one of the five examples provided, and `--samples` to select the number of individuals per population. The diversity and Fst of the simulated populations are reported in the log, and the model is saved in `demography.yaml`.
+* Feature: The alleles of the simulated variants now come from **msprime**, using the bases of the reference genome and the selected substitution model. The files in `msprime_vcfs/` now have these alleles, instead of `0` and `1`. Variants with three or more alleles are removed for now.
+* Feature: Added the `--mut-kappa` option to set the kappa (transition/transversion bias) of the substitution model. The `equal`, `ts`, and `tv` models are the same as a kappa of 1, 2, and 0.5.
 * Feature: Updated the population simulations to the current **msprime** functions, which replace the deprecated `msprime.simulate()`. Version 1.3.4 or higher is now required. Scripts can define the population with the new `PopulationOptions()` and `island_model()`, and the previous arguments still work.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.
 * Bug Fix: Demographic parameters are now checked. Previously, runs without migration between populations, or with a negative growth rate, could continue forever without any message.
 * Bug Fix: Simulations no longer have several variants at the same position.
+* Bug Fix: Variants are no longer simulated in regions with Ns, and the reported diversity does not include these regions.
 * Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
 * Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
 * Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.

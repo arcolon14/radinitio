@@ -22,30 +22,32 @@ Mutation model for variants, PCR errors, and sequencing errors.
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
+import math
 import random
 import sys
 
+import msprime
 import numpy as np
 
-# Substitution matrices
-substitution_matrices = {
-               # A    C    G    T
-    # Equal probability across all states
-    'equal' : [[0.0, 1/3, 1/3, 1/3],  # A
-               [1/3, 0.0, 1/3, 1/3],  # C
-               [1/3, 1/3, 0.0, 1/3],  # G
-               [1/3, 1/3, 1/3, 0.0]], # T
-    # Transitions are 2x more likely
-    'ts'    : [[0.0, 1/4, 1/2, 1/4],  # A
-               [1/4, 0.0, 1/4, 1/2],  # C
-               [1/2, 1/4, 0.0, 1/4],  # G
-               [1/4, 1/2, 1/4, 0.0]], # T
-    # Transversions are 2x more likely
-    'tv'    : [[0.0, 2/5, 1/5, 2/5],  # A
-               [2/5, 0.0, 2/5, 1/5],  # C
-               [1/5, 2/5, 0.0, 2/5],  # G
-               [2/5, 1/5, 2/5, 0.0]]  # T
+# Kappa of each substitution model: how much more likely a transition (A<>G, C<>T) is than each transversion
+substitution_kappas = {
+    'equal' : 1.0,  # Equal probability across all states
+    'ts'    : 2.0,  # Transitions are 2x more likely
+    'tv'    : 0.5   # Transversions are 2x more likely
 }
+
+# Probability of each substitution (from row to column, as ACGT) for a given kappa
+def get_substitution_matrix(kappa):
+    ts = kappa / (kappa + 2)
+    tv = 1 / (kappa + 2)
+           # A    C    G    T
+    return [[0.0, tv,  ts,  tv],   # A
+            [tv,  0.0, tv,  ts],   # C
+            [ts,  tv,  0.0, tv],   # G
+            [tv,  ts,  tv,  0.0]]  # T
+
+# Substitution matrices
+substitution_matrices = { name : get_substitution_matrix(kappa) for name, kappa in substitution_kappas.items() }
 
 # Class defining substitution probabilities
 class MutationModel:
@@ -54,7 +56,8 @@ class MutationModel:
             substitution_matrix = 'equal',                 # Equal probability across all
             indel_prob = 0.01,                             # 1% indels
             ins_del_ratio = 1.0,                           # 1:1 insertions and deletions
-            indel_model = lambda: np.random.poisson(lam=1) ):
+            indel_model = lambda: np.random.poisson(lam=1),
+            kappa = None ):                                # Replaces the substitution matrix, if set
         assert substitution_matrix in substitution_matrices.keys(), f"Subsitution matrices must be in ['equal', 'ts', 'tv']"
         assert 0.0 <= indel_prob <= 0.25, f"Probability of indels ({indel_prob}) must be between 0.0 and 0.25"
         assert 0.0 <= ins_del_ratio, f"Insertion/deletion ratio ({ins_del_ratio}) must be greater than 0."
@@ -63,8 +66,14 @@ class MutationModel:
         sub_p = 1 - self.indel_p                           # prob of a substitution
         del_p = self.indel_p / (1 + self.ins_del_ratio)    # prob of a deletion
         ins_p = self.indel_p - del_p                       # prob of an insertion
-        self.sub_mat = substitution_matrices[substitution_matrix]
         self.subs = substitution_matrix
+        self.kappa = substitution_kappas[substitution_matrix]
+        if kappa is not None:
+            if not (math.isfinite(kappa) and kappa > 0):
+                sys.exit(f'Error: Kappa ({kappa}) must be larger than 0.')
+            self.subs = 'custom'
+            self.kappa = float(kappa)
+        self.sub_mat = get_substitution_matrix(self.kappa)
         m = self.sub_mat
         a, c, g, t = m[0], m[1], m[2], m[3]                # per nucleotide probs
         self.mutation_matrix = [
@@ -92,6 +101,7 @@ class MutationModel:
             print('Mutating a non \'ACGT\', non-N nucleotide!', file=sys.stderr)  # FIXME: @Angel 20190510: Should this be the right way of handing this?
             return 'N'
     # Function to mutate reference allele for simulated variants
+    # Only for variants from other sources, without the alleles of the genome
     def mutate(self, variant_position, chrom_sequence):
         nucleotides = ['A', 'C', 'G', 'T']
         ref = chrom_sequence[variant_position]
@@ -117,43 +127,37 @@ class MutationModel:
         if alt in nucleotides:
             assert ref != None or alt != None
             return ref, alt
-        # Check for indels in alternative alleles
-        elif alt in ['I', 'D']:
-            # If Insertion
-            if alt == 'I':
-                size = 0
-                # Determine size of insertion
-                while size == 0:
-                    size = self.indel_s()
-                insert = [ref]
-                for i in range(size):
-                    insert.append(random.choice('ACGT'))
-                # Return return ref and insertion
-                assert ''.join(insert) != None or len(''.join(insert)) >= 1
-                return ref, ''.join(insert)
-            # If Deletion
-            elif alt == 'D':
-                deletion = None
-                # Determine size of deletion
-                size = 0
-                while size == 0:
-                    size = self.indel_s()
-                # Determine position where deletion ends in sequence
-                del_end = variant_position + size + 1
-                # What if the mutation is on the last bp? Change to random substitution. This is unlikely, but its an important fix to have.
-                if variant_position == len(chrom_sequence) - 1:
-                    deletion = ref
-                    ref = self.random_mutation(deletion)
-                # For all other "normal" cases...
-                if del_end <= len(chrom_sequence):
-                    deletion = chrom_sequence[variant_position:del_end]
-                else:
-                    deletion = chrom_sequence[variant_position:len(chrom_sequence)]
-                # Return deletion and ref
-                return deletion, ref
+        return self.indel(variant_position, chrom_sequence, alt)
+    # Substitution model for msprime. All the bases have the same frequency.
+    # This is the same as msprime.HKY(), which fails with some values of kappa due to rounding errors.
+    def substitution_model(self):
+        return msprime.MatrixMutationModel(
+            alleles = ['A', 'C', 'G', 'T'],
+            root_distribution = [1/4] * 4,
+            transition_matrix = self.sub_mat)
+    # Function to decide if a simulated variant is an indel. Returns 'I', 'D', or None
+    def choose_indel(self):
+        if np.random.random() >= self.indel_p:
+            return None
+        return 'D' if np.random.random() < 1 / (1 + self.ins_del_ratio) else 'I'
+    # Function to make an insertion ('I') or deletion ('D') after a position. Returns the reference and alternative alleles
+    def indel(self, variant_position, chrom_sequence, indel_type):
+        ref = chrom_sequence[variant_position]
+        # There is nothing to delete after the last bp. Change to random substitution. This is unlikely, but its an important fix to have.
+        if indel_type == 'D' and variant_position == len(chrom_sequence) - 1:
+            return ref, self.random_mutation(ref)
+        # Determine size of the indel
+        size = 0
+        while size == 0:
+            size = self.indel_s()
+        if indel_type == 'I':
+            return ref, ref + ''.join( random.choice('ACGT') for _ in range(size) )
+        # The deletion can reach the end of the sequence
+        return chrom_sequence[variant_position:variant_position + size + 1], ref
     # Function to print output to log
     def __str__(self):
         return f'''Mutation options:
     substution model:        {self.subs}
+    ts/tv kappa:             {self.kappa:.6g}
     indel probability:       {self.indel_p:.6g}
     insert/deletion ratio:   {self.ins_del_ratio:.6g}'''
