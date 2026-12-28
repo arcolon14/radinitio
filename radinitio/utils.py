@@ -22,6 +22,7 @@ Small functions used by all the other modules.
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
+import collections
 import datetime
 import importlib.metadata
 
@@ -30,41 +31,50 @@ import msprime
 import numpy as np
 import scipy as sc
 
+# The version is only set in `pyproject.toml`. It is unknown if RADinitio is not installed.
 try:
     __version__ = importlib.metadata.version('radinitio')
 except Exception:
     __version__ = 'unknown'
 
-def now():
-    '''
-    Print current date and time
-    '''
-    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+# Complement of each base, for `str.translate()`. The complement of any other character is N.
+complement_table = collections.defaultdict(lambda: 'N', str.maketrans('ACGT', 'TGCA'))
 
-def date():
-    '''Print today's date'''
-    return f'{datetime.datetime.now().strftime("%Y%m%d")}'
+def now() -> str:
+    '''
+    Current date and time, for the log.
+    Returns:
+        now : (str) Date and time, as YYYY-MM-DD HH:MM:SS
+    '''
+    return datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
-def print_dependencies():
-    text = f'''Dependency versions:
+def date() -> str:
+    '''
+    Current date, for the header of the VCF files.
+    Returns:
+        date : (str) Date, as YYYYMMDD
+    '''
+    return datetime.datetime.now().strftime('%Y%m%d')
+
+def print_dependencies() -> None:
+    '''
+    Print the versions of the main dependencies to the log.
+    Returns:
+        None
+    '''
+    print(f'''Dependency versions:
     msprime:                 {msprime.__version__}
     decoratio:               {decoratio.__version__}
     numpy:                   {np.__version__}
-    scipy:                   {sc.__version__}\n'''
-    print(text, flush=True)
+    scipy:                   {sc.__version__}\n''', flush=True)
 
-# function to reverse complete sequence. It finds complement and inverts the order
-def rev_comp(sequence):
-    rev = []
-    for nt in sequence.upper():
-        if nt == 'A':
-            rev.append('T')
-        elif nt == 'C':
-            rev.append('G')
-        elif nt == 'G':
-            rev.append('C')
-        elif nt == 'T':
-            rev.append('A')
-        elif nt not in ['A', 'C', 'G', 'T']:
-            rev.append('N')
-    return ''.join(rev[::-1])
+def rev_comp(sequence : str) -> str:
+    '''
+    Reverse complement of a sequence, in uppercase. Any character other than A, C, G,
+    and T is converted to N, including the ambiguous nucleotides (e.g., R and Y).
+    Args:
+        sequence : (str) DNA sequence
+    Returns:
+        rev_comp : (str) Reverse complement
+    '''
+    return sequence.upper().translate(complement_table)[::-1]

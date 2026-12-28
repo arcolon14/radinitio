@@ -181,6 +181,7 @@ Before the refactor:
 
 With each module:
 
+- [x] `test_enzymes.py`: cutsites and remainders of the enzymes, reverse complement, and other functions of `utils.py`
 - [x] `test_genome.py`: chromosome lists, gzipped FASTA, minimum length, invalid characters
 - [x] Loci: limits of the ddRAD insert range
 - [ ] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
@@ -449,7 +450,7 @@ Every function and class has a docstring with a description, its arguments, and 
 | Done | Module |
 |---|---|
 | [x] | `genome.py` |
-| [ ] | `utils.py`, `rng.py`, `enzymes.py` |
+| [x] | `utils.py`, `rng.py`, `enzymes.py` |
 | [ ] | `library.py` |
 | [ ] | `mutations.py` |
 | [ ] | `demography.py`, `population.py` |
@@ -480,3 +481,19 @@ Unclear errors:
 - [ ] `load_genome`: a header without an ID fails with `IndexError`
 - [ ] `check_invalid_chars_in_genome`: report the characters found and their sequences. A space at the end of a line is also an error, and the message does not make this clear.
 - [ ] `check_invalid_chars_in_genome`: the message suggests `fix_genome_bases`, which cannot load these genomes (section 5)
+
+### Future fixes: `utils.py`, `rng.py`, `enzymes.py`
+
+- [ ] `print_dependencies`: add the versions of `tskit` and `demes`, and of Python
+- [ ] `derive_seed`: accept `numpy` integers as seeds. Now, `np.int64(3)` fails with `Seed (3) must be an integer >= 0`.
+- [ ] `known_enzymes`: the correct name is `HindIII`, not `HinDIII`. It only changes the name in the log, since the names are not case sensitive.
+- [ ] `known_enzymes`: the log shows the wrong cut position for enzymes with a 3' overhang, e.g., `CC/TGCAGG` for SbfI, which cuts `CCTGCA/GG`. The loci and reads are correct.
+- [ ] Add the list of available enzymes to the README. It is only shown in the error for an unknown enzyme.
+- [ ] Decide: `RestrictionEnzyme.olap_len` is not used. Keep or remove?
+
+### Future fixes: found while reviewing other modules
+
+To check when reviewing each module:
+
+- [ ] `loci.py`: cutsites that overlap each other are not found, e.g., the second `GCGC` in `GCGCGC`. HinP1I is the only available enzyme with this problem.
+- [ ] `__main__.py`: the last line of the log says `completed completed`

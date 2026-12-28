@@ -45,13 +45,13 @@ def derive_seed(seed : int, stage : str, task : str = '', n_bits : int = 128) ->
     # msprime seeds must be larger than 0
     return max(1, int.from_bytes(digest, 'big') >> (256 - n_bits))
 
-def seed_task(seed, stage : str, task : str = '') -> None:
+def seed_task(seed : int, stage : str, task : str = '') -> None:
     '''
     Seed the `random` and `numpy.random` global generators for one task. The global
     generators are used since `decoratio` samples from them. Does nothing if the
     seed is `None`.
     Args:
-        seed :  (int) Main seed of the run, or None
+        seed :  (int or None) Main seed of the run
         stage : (str) Name of the pipeline stage
         task :  (str) Name of the task, e.g., chromosome or sample ID
     Returns:

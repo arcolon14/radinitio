@@ -24,7 +24,11 @@ Restriction enzymes.
 
 import sys
 
-# Compatible enzymes
+# Compatible enzymes: { name in lowercase : (name, cutsite) }
+# The `/` shows the start of the remainder, i.e., the part of the cutsite that stays in the reads. This
+# is the position of the cut in the 5' to 3' strand, except in enzymes with a 3' overhang (EcoT22I, KpnI,
+# NlaIII, NsiI, PstI, SacI, SbfI, and SphI). In those, it is the cut in the other strand. For example,
+# SbfI cuts CCTGCA/GG, and its reads start with TGCAGG.
 known_enzymes = { e[0].lower() : e for e in [
     # 4 cutters
     ('AluI',    'AG/CT'),
@@ -69,23 +73,33 @@ known_enzymes = { e[0].lower() : e for e in [
     ('NotI',    'GC/GGCCGC'),
     ('SbfI',    'CC/TGCAGG')
     ]}
+# Names of the enzymes, in alphabetical order
 known_enz_names = [ known_enzymes[e][0] for e in sorted(known_enzymes) ]
-known_enz_set = set([ e.lower() for e in known_enz_names ])
+# Names in lowercase, to find an enzyme regardless of the case
+known_enz_set = set(known_enzymes)
 
-# set the restriction enzyme class and related variables
 # TODO: How to add new enzymes?
 class RestrictionEnzyme:
-    def __init__(self, enzyme_name):
-        # Check if in available enzymes
+    '''
+    Restriction enzyme, from the ones in `known_enzymes`. Exits if it is not available.
+    Args:
+        enzyme_name : (str) Name of the enzyme. It is not case sensitive
+    Attributes:
+        name :        (str) Name of the enzyme
+        cut_pattern : (str) Cutsite with the position of the cut, e.g., G/AATTC
+        cutsite :     (str) Sequence of the cutsite, e.g., GAATTC
+        remainder :   (str) Part of the cutsite at the start of the RAD loci and reads,
+                      e.g., AATTC. This is the longest side of the cut
+    '''
+    def __init__(self, enzyme_name : str):
         if enzyme_name.lower() not in known_enz_set:
-            sys.exit('ERROR: \'{}\' is not an available enzyme. Enzymes include: {}'.format(enzyme_name, ' '.join(known_enz_names)))
-        e = known_enzymes[enzyme_name.lower()]
-        self.name = e[0]
-        self.cut_pattern = e[1]
-        self.cutsite = e[1].replace('/', '')
-        remainder_length = max([ len(part) for part in e[1].split('/') ])
-        self.remainder = self.cutsite[len(self.cutsite)-remainder_length:]
-    def olap_len(self):
+            sys.exit(f"ERROR: '{enzyme_name}' is not an available enzyme. Enzymes include: {' '.join(known_enz_names)}")
+        self.name, self.cut_pattern = known_enzymes[enzyme_name.lower()]
+        self.cutsite = self.cut_pattern.replace('/', '')
+        remainder_length = max( len(part) for part in self.cut_pattern.split('/') )
+        self.remainder = self.cutsite[-remainder_length:]
+    def olap_len(self) -> int:
+        '''Length of the overhang, in bp. It is 0 for blunt ends. Nothing in the package uses it.'''
         return 2 * len(self.remainder) - len(self.cutsite)
     def __str__(self):
-        return '{} ({})'.format(self.name, self.cut_pattern)
+        return f'{self.name} ({self.cut_pattern})'
