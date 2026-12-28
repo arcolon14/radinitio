@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bug 9 is still open.
+**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bug 9 is fixed on `dev`. Bugs 10 and 11, also in the PCR models, are open.
 
 ## Contents
 
@@ -29,11 +29,12 @@ Done:
 - [x] Release the fixes as 1.2.5 (2026-12-27), and merge it into `dev`
 - [x] Save baseline output from seeded runs of the corrected code
 - [x] Refactor: split `__init__.py` into modules (section 5)
+- [x] Fix the log-normal PCR models (bug 9)
 - [x] Remove the unused functions that were deprecated or replaced (section 5)
 
 Next, in this order:
 
-- [ ] Fix the log-normal PCR models (bug 9)
+- [ ] Fix the other bugs of the PCR models (bugs 10 and 11)
 - [ ] **Update the `msprime` code**, then save a new baseline, since the results will change
 - [ ] Add CIGARs
 - [ ] Add multiprocessing
@@ -44,7 +45,7 @@ The bugs come before the baseline so that wrong results are not saved as the ref
 
 ## 2. Known bugs
 
-Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bug 9 is in all versions since 1.2.0.
+Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 are in all versions since 1.2.0, including 1.2.5. Bug 9 is fixed on `dev`.
 
 | # | Bug | Where | Test |
 |---|---|---|---|
@@ -56,7 +57,9 @@ Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bug 9 is in al
 | 6 | [x] Indels are applied incorrectly in negative-strand loci (hidden by bug 1) | `variant_vcf_to_rad` | `test_variant_inside_locus` |
 | 7 | [x] Some deletions that remove part of the cutsite do not drop the allele | `filter_rad_variants`, `variant_vcf_to_rad` | `test_deletion_over_cutsite_edge_drops_allele` |
 | 8 | [x] The `ts` substitution model favors C>G instead of C>T | `substitution_matrices` | `test_substitution_probabilities` |
-| 9 | [ ] The `lognormal` and `logskewnormal` PCR models never finish in practice | `mutated_node_freq`, `generate_mut_node_log_distrib` | needs a test |
+| 9 | [x] The `lognormal` and `logskewnormal` PCR models never finish in practice | `mutated_node_freq`, `generate_mut_node_log_distrib` | `test_models_with_large_clones` |
+| 10 | [ ] With a high depth/complexity ratio, the PCR duplicate rate is reported as 0% | `generate_pcr_dups_error_log_distrib` | needs a test |
+| 11 | [ ] PCR errors are underestimated in large clones | `mutated_node_freq`, `adjust_dist_of_ampl_errors` | needs a test |
 
 Notes:
 
@@ -65,10 +68,12 @@ Notes:
 - **Bug 5** affected 0.7% of sequences with the default population options (42 of 6,000). This is about 16% of runs with 24 sequences, and nearly all runs with 1,000. The error comes from the VCF output of recent `tskit` versions. Positions are now written starting from 1, which is what `merge_vcf` already assumed.
 - **Bug 6** was fixed using the position logic from `old/extract_rad_loci.py`: an indel is moved to the base after it before reversing it.
 - **Bug 8** is in the C row of the matrix, `[1/4, 0, 1/2, 1/4]`, and is now `[1/4, 0, 1/4, 1/2]`. It only affected runs with `--mut-subs-model ts`.
-- **Bug 9** affects these models with the default options. Their clones have up to 1 billion molecules, and `mutated_node_freq` simulates each molecule one at a time, 100 times per clone size. This would take around 39 days. The `inheff` model is also slow with many cycles: 25 s for 12 cycles.
-  - Proposed fix: the number of mutated molecules follows a beta-binomial distribution, so it can be sampled directly, without a loop: `p = Beta(1, u)`, then `1 + Binomial(n - u - 1, p)`, for `n` molecules of which `u` are not mutated when the mutation appears.
-  - The error distributions are also stored as lists with one value per molecule, which would need too much memory for these sizes.
-  - This changes the random numbers used, so it needs a new baseline.
+- **Bug 9** affected these models with the default options. Their clones have up to 1 billion molecules, and each molecule was simulated one at a time, 100 times per clone size (estimated at 39 days). They now take 0.1 s, and `inheff` with 12 cycles went from 25 s to 1.4 s.
+  - The number of mutated molecules is now sampled directly from a beta-binomial distribution. It matches the old code and the exact distribution: in a clone of `n` molecules with one mutation, `m` have it with probability `n / ((n-1) m (m+1))`.
+  - The error distributions only store the values observed, instead of one value per molecule. The resulting clone and error probabilities are the same as before, to within rounding.
+  - The random numbers changed, so the baseline of the PCR runs was updated. The other runs did not change.
+- **Bug 10** happens because the clone size distribution is cut at the first size with a probability below 1e-6. With a high ratio, that is already the case for clones of size 1, before the peak of the distribution. For `lognormal` with default options, a ratio of 20 gives 95% duplicates (correct), but 25 gives 0%. For `inheff` with 6 cycles, 100 is correct, but 1000 is not. Also, clones are limited to 1,000 reads, so the highest ratios allowed (up to 10,000) would need a higher limit.
+- **Bug 11** happens because each clone can have only one mutation. This works for small clones, but large ones should have many. With the default options at a ratio of 0.1, the fraction of clones with errors goes down from 0.08% with 12 `inheff` cycles to 0.013% with 20, when it should go up. For the log-normal models it is under 0.001%, and about 0.27% of the molecules in a clone of 1 billion should have an error (error rate per copied read pair, multiplied by the ~20 copies between a molecule and its template).
 
 ## 3. Open questions
 
@@ -96,7 +101,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 12 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped during the refactor.** When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped during the refactor.** When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -108,6 +113,7 @@ First set:
 
 - [x] `test_alleles.py`: alleles made from known variants, on both strands
 - [x] `test_mutations.py`: probabilities of each substitution model
+- [x] `test_pcr.py`: PCR errors match the exact distribution, clone probabilities match a direct calculation, and all models finish
 - [x] `test_pipeline.py`: every allele can be rebuilt from the genome, VCF, and genotypes
 - [x] `test_pipeline.py`: reference alleles match the genome, and the dropped allele log matches the alleles
 

@@ -915,6 +915,7 @@ If you have any questions or are encountering any problems when running **RADini
 
 * Feature: Added the `--seed` option to generate reproducible simulations. The seed of each run is reported in the log.
 * Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
+* Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
 * Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
 * Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.

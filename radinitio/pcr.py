@@ -64,27 +64,18 @@ def get_clone_class_representative_value(log_a, base):
 
 #
 # Calculate number of mutated nodes in PCR clone tree
-def mutated_node_freq(n_nodes):
+# Returns an array with the results of `n_iter` independent trees
+#
+# The mutation appears in a random amplification reaction, when the clone has `n_ref` molecules without
+# it. After that, each new molecule is copied from a random one in the clone, so the final number of
+# mutated molecules follows a beta-binomial distribution (Polya urn). It is sampled directly, since the
+# clones can have billions of molecules.
+def mutated_node_freq(n_nodes, n_iter=1):
     # 0 and 1 can never have mutations
     assert n_nodes >= 2
-    # edges are the number of sucessful amplification reactions
-    n_edges = n_nodes - 1
-    # Mutations appear on a random edge
-    edge_with_mut = np.random.randint(n_edges)
-    # List storing the nodes count
-    #   [no_mutations, mutations]
-    nodes_cnt = [1 + edge_with_mut, 1]
-    # Determine if later reactions stem from mutated node
-    while (nodes_cnt[1] + nodes_cnt[0]) < n_nodes:
-        # Prob of new mutated node
-        p = nodes_cnt[1] / (nodes_cnt[1] + nodes_cnt[0])
-        # Prob of new non-mutated node
-        q = 1 - p
-        # Select if new node is mutated (1) or not (0)
-        i = np.random.choice([1, 0], p=[p, q])
-        nodes_cnt[i] += 1
-    # Return number of mutated nodes in the tree
-    return nodes_cnt[1]
+    n_ref = np.random.randint(1, n_nodes, size=n_iter)
+    p_mut = np.random.beta(1, n_ref)
+    return 1 + np.random.binomial(n_nodes - n_ref - 1, p_mut)
 
 #
 # Calculate the probability of obtaining no mutations in a given clone size
@@ -111,12 +102,8 @@ def per_clone_no_error_prob_log_dist(read_len, log_ampl_clone_size_distrib, base
 
 #
 # Per clone size, generate a distribution of the frequency of nodes with mutation
-#   Structure: [ [ p0, p1, p2 ]
-#                [ p0, p1, p2, p3 ],
-#                ...,
-#                [ p0, p1, p2, ..., pn ] ]
 # First dimension of the list is the clone size classes, starting at class size 2 (0 & 1 have no error)
-# Second dimension is distribution of errors in that clone
+# Each class has two arrays: the numbers of mutated molecules observed, and their frequencies
 def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
     # Empty list to hold the error distributions for all clone size classes
     mut_node_dist = [ None for log_a in range(len(log_ampl_clone_size_distrib)) ]
@@ -127,25 +114,16 @@ def generate_mut_node_log_distrib(log_ampl_clone_size_distrib, base, max_iter):
             continue
         if a < 2:
             continue
-        # Iterate and keep tally of the mutated nodes generated
-        clone_error_dist = [ 0 for n_mut in range(a + 1) ]
-        for _ in range(max_iter):
-            n_mut = mutated_node_freq(a)
-            clone_error_dist[n_mut] += 1
-        # Convert tally to frequency list
-        mut_freq = [ clone_error_dist[n_mut]/max_iter for n_mut in range(a + 1) ]
-        # Store in mut_node_dist list
-        mut_node_dist[log_a] = mut_freq
+        # Keep tally of the mutated nodes generated
+        n_mut, tally = np.unique(mutated_node_freq(a, max_iter), return_counts=True)
+        mut_node_dist[log_a] = (n_mut, tally / max_iter)
     return mut_node_dist
 
 #
 # New distribution containing the adjusted mutated molecule distribution
 # Merges `per_clone_no_error_prob_dist` and `generate_mut_node_distrib`
-#   Structure: [ [ p0 ],
-#                [ p0, p1 ], ...,
-#                [ p0, p1, p2, ..., pn ] ]
-# First dimension of the list is the clone size classes,
-# Second dimension is distribution of errors in that clone
+# First dimension of the list is the clone size classes
+# Each class has two arrays: the numbers of mutated molecules (starting with 0), and their probabilities
 def adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, read_len,
         base, max_iter=100, pol_error=4.4e-7):
     # Generate two base distributions
@@ -158,12 +136,14 @@ def adjust_dist_of_ampl_errors(log_ampl_clone_size_distrib, read_len,
             continue
         if log_a == 0:
             # a==1; no mutations.
-            adj_error_dist[0] = [1.0, 0.0]
+            adj_error_dist[0] = (np.array([0]), np.array([1.0]))
             continue
-        assert mut_node_dist[log_a][0] == 0.0
-        assert 1.0-1e-9 < sum(mut_node_dist[log_a]) < 1.0+1e-9
-        adj_error_dist[log_a] = [ p_n_mut * (1 - prob_no_mut) for p_n_mut in mut_node_dist[log_a] ]
-        adj_error_dist[log_a][0] = prob_no_mut
+        n_mut, mut_freq = mut_node_dist[log_a]
+        assert n_mut[0] > 0
+        assert 1.0-1e-9 < sum(mut_freq) < 1.0+1e-9
+        adj_error_dist[log_a] = (
+            np.append(0, n_mut),
+            np.append(prob_no_mut, mut_freq * (1 - prob_no_mut)))
     return adj_error_dist
 
 def get_amplification_factor(ampl_clone_size_distrib, base):
@@ -207,40 +187,37 @@ def generate_pcr_dups_error_log_distrib(
         if a is None:
             continue
         p_s_a[log_a] = poisson.pmf(range(max_s), (reads_to_ampl_mols_ratio * a))
+    # For each size class and number of mutated molecules, define the size class, p(EA=e|A=a), and e/a
+    err_class, err_prob, err_frac = [], [], []
+    for log_a in a_classes:
+        a = get_clone_class_representative_value(log_a, base)
+        if a is None:
+            continue
+        if single_adj_error_distrib is None:
+            n_mut, probs = np.array([0]), np.array([1.0])
+        else:
+            n_mut, probs = single_adj_error_distrib[log_a]
+        err_class.append(np.full(len(n_mut), log_a))
+        err_prob.append(probs)
+        err_frac.append(n_mut / a)
+    err_class, err_prob, err_frac = map(np.concatenate, (err_class, err_prob, err_frac))
+    # Empty size classes can be `None`
+    p_a = np.array([ 0.0 if p is None else p for p in log_ampl_clone_size_distrib ])
     p_s0 = None
     for s in range(max_s):
-        seq_pcr_error_distrib.append([ None for r in range(s+1) ])
-        # precompute the p(ES=r|S=s^A=a^EA=e)
-        if single_adj_error_distrib is not None:
-            p_r_sae = []
-            for log_a in a_classes:
-                p_r_sae.append(None)
-                a = get_clone_class_representative_value(log_a, base)
-                if a is None:
-                    continue
-                p_r_sae[-1] = [ binom.pmf(range(s+1), s, e/a) for e in range(a+1) ]
-        for r in range(s+1):
-            p_sr = 0.0
-            for log_a in a_classes:
-                a = get_clone_class_representative_value(log_a, base)
-                if a is None:
-                    continue
-                if single_adj_error_distrib is None:
-                    sum_e = 1.0 if r == 0 else 0.0
-                else:
-                    sum_e = 0.0
-                    for e in range(a):
-                        # sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e)
-                        p_e_a = single_adj_error_distrib[log_a][e]
-                        sum_e += p_e_a * p_r_sae[log_a][e][r]
-                # sum_a{ p(A=a) p(S=s|A=a) sum_e{ p(EA=e|A=a) p(ES=r|S=s^A=a^EA=e) }} for a given `a`
-                p_sr += log_ampl_clone_size_distrib[log_a] * p_s_a[log_a][s] * sum_e
-            if s == 0 :
-                assert r == 0
-                p_s0 = p_sr
-                seq_pcr_error_distrib[0][0] = 0.0
-            else:
-                seq_pcr_error_distrib[s][r] = p_sr / (1 - p_s0)
+        # p(A=a) p(S=s|A=a) for each size class
+        p_as = np.array([ 0.0 if p is None else p[s] for p in p_s_a ]) * p_a
+        # Multiplied by p(EA=e|A=a). Skip the combinations with a negligible contribution.
+        weights = p_as[err_class] * err_prob
+        keep = weights > weights.max() * 1e-16
+        # Add up over all `a` and `e`, multiplied by p(ES=r|S=s^A=a^EA=e)
+        weights, fracs = weights[keep], err_frac[keep]
+        p_sr = [ float(np.sum(weights * binom.pmf(r, s, fracs))) for r in range(s+1) ]
+        if s == 0:
+            p_s0 = p_sr[0]
+            seq_pcr_error_distrib.append([ 0.0 ])
+        else:
+            seq_pcr_error_distrib.append([ p / (1 - p_s0) for p in p_sr ])
         if s > 0 and sum(seq_pcr_error_distrib[s]) < p_lim:
             # break when values are getting too small
             break

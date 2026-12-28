@@ -25,13 +25,14 @@ PACKAGES = ['decoratio', 'msprime', 'numpy', 'scipy', 'tskit']
 COMMON = ['--enz', 'EcoRI', '--n-seq-indv', 2, '--coverage', 3, '--seed', 1]
 # Many variants, including indels
 VARIANTS = ['--genome-mut-rate', 3e-7, '--mut-indel-prob', 0.2]
-# TODO: add the lognormal models when they are fast enough (see DEVELOPMENT.md)
 RUNS = {
     'sdrad' : [*VARIANTS],
     'sdrad_defaults_one_pop' : ['--n-pops', 1],
     'sdrad_fastq' : ['--read-out-fmt', 'fastq', '--lib-bar1-len', 7, '--lib-bar2-len', 6, *VARIANTS],
     'sdrad_inheff' : ['--pcr-model', 'inheff', '--pcr-cycles', 8, '--pcr-deco-ratio', 1.0, '--pcr-pol-error', 1e-4],
     'sdrad_inheffbeta' : ['--pcr-model', 'inheffbeta', '--pcr-cycles', 8, '--pcr-deco-ratio', 1.0, '--pcr-pol-error', 1e-4],
+    'sdrad_lognormal' : ['--pcr-model', 'lognormal', '--pcr-deco-ratio', 1.0],
+    'sdrad_logskewnormal' : ['--pcr-model', 'logskewnormal', '--pcr-deco-ratio', 1.0],
     'sdrad_ts' : ['--mut-subs-model', 'ts', *VARIANTS],
     'sdrad_tv' : ['--mut-subs-model', 'tv', *VARIANTS],
     'ddrad' : ['--library-type', 'ddRAD', *VARIANTS],
