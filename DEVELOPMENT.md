@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The refactor is in progress (section 5). Bug 9 is still open.
+**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bug 9 is still open.
 
 ## Contents
 
@@ -28,10 +28,10 @@ Done:
 - [x] Fix the known bugs (section 2)
 - [x] Release the fixes as 1.2.5 (2026-12-27), and merge it into `dev`
 - [x] Save baseline output from seeded runs of the corrected code
+- [x] Refactor: split `__init__.py` into modules (section 5)
 
 Next, in this order:
 
-- [ ] **Refactor**: move one module at a time, and compare with the baseline after each move
 - [ ] Remove unused code
 - [ ] Fix the log-normal PCR models (bug 9)
 - [ ] **Update the `msprime` code**, then save a new baseline, since the results will change
@@ -142,7 +142,7 @@ Later:
 
 ## 5. Refactor map
 
-`__init__.py` will only re-export the public names, so `radinitio.simulate()` and existing scripts keep working. `__main__.py` stays as the command line. Each module only imports from those above it.
+`__init__.py` only re-exports the public names, so `radinitio.simulate()` and existing scripts keep working. `__main__.py` stays as the command line. Each module only imports from those above it.
 
 | Done | Module | Contents |
 |---|---|---|
@@ -157,14 +157,15 @@ Later:
 | [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_rad_alleles`, `load_sample_alleles` |
-| [ ] | `pcr.py` | `PCRDups` and its clone size and error functions |
-| [ ] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `sequence_sample`, `sequence_library` |
-| [ ] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq` |
+| [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
+| [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `sequence_sample`, `sequence_library` |
+| [x] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq` |
+| [x] | `dropout.py` | `ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log` (unused, see below) |
 
 Nothing in the package calls these functions. They are moved with the rest of the code for now, and we will decide later whether to keep or remove them:
 
 - [ ] TODO: confirm removal of `simulate_pcr_inherited_efficiency`, `get_library_clone_size_distribution`, and `log_convert_ampl_clone_dist` (deprecated in 1.2.0), `chrom_set` (now in `genome.py`), and the standalone `determine_seq_clone_size_error`
-- [ ] TODO: keep or remove `avg_num_reads` (now in `loci.py`), `fix_genome_bases` (now in `genome.py`; the error for invalid characters in the genome tells users to run it), and the read dropout group (`ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log`), which could go in `dropout.py`
+- [ ] TODO: keep or remove `avg_num_reads` (now in `loci.py`), `fix_genome_bases` (now in `genome.py`; the error for invalid characters in the genome tells users to run it), and the read dropout group (`ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log`, now in `dropout.py`)
   - `fix_genome_bases` needs a genome loaded with `load_genome`, but `load_genome` stops when it finds the characters that `fix_genome_bases` would replace. If we keep it, it needs a way to load those genomes.
 
 ## 6. Multiprocessing
