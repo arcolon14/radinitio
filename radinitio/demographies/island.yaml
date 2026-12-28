@@ -1,0 +1,22 @@
+# Island model: the default model of RADinitio.
+#
+# Two populations of the same size, which exchange migrants at the same rate in both directions.
+#
+# To modify it:
+#   - Change `start_size` to use a different effective population size (Ne) in each population.
+#   - To add a population, copy one of the entries in `demes`, and add its name to the `demes`
+#     list in `migrations`.
+#   - `rate` is the proportion of each population that arrives from each one of the others, per
+#     generation. With more populations, the total is `rate` x (number of populations - 1).
+description: Island model with two populations
+time_units: generations
+demes:
+  - name: pop0
+    epochs:
+      - start_size: 5000
+  - name: pop1
+    epochs:
+      - start_size: 5000
+migrations:
+  - demes: [pop0, pop1]
+    rate: 0.001

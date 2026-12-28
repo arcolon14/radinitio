@@ -1,0 +1,21 @@
+# Split: two populations that separated in the past, without migration after that.
+#
+# To modify it:
+#   - Change the `end_time` of the ancestral population to split them earlier or later. Fst is higher
+#     with older splits and smaller populations.
+#   - Times are counted back from the present, in generations.
+description: Two populations that split 2,000 generations ago
+time_units: generations
+demes:
+  - name: ancestral
+    epochs:
+      - start_size: 10000
+        end_time: 2000
+  - name: pop0
+    ancestors: [ancestral]
+    epochs:
+      - start_size: 5000
+  - name: pop1
+    ancestors: [ancestral]
+    epochs:
+      - start_size: 5000

@@ -1,0 +1,30 @@
+# Founder event: a small population founded from a large one, with one-way migration.
+#
+# This example combines several events, and uses years instead of generations.
+#
+# To modify it:
+#   - With `time_units: years`, all the times are in years, and `generation_time` is the number of years
+#     per generation. Migration rates are always per generation.
+#   - The new population is founded by a small number of individuals (`start_size` of the first period), and grows
+#     in the second period.
+#   - `source` and `dest` are the origin and destination of the migrants. To have migration in both
+#     directions, add a second entry with the opposite direction.
+description: Population founded from a larger one 24,000 years ago, with one-way migration
+time_units: years
+generation_time: 2
+demes:
+  - name: main
+    epochs:
+      - start_size: 20000
+  - name: founder
+    ancestors: [main]
+    start_time: 24000
+    epochs:
+      - start_size: 500
+        end_time: 20000
+      - start_size: 500
+        end_size: 5000
+migrations:
+  - source: main
+    dest: founder
+    rate: 1.0e-5

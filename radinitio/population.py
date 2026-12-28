@@ -24,6 +24,7 @@ Population simulations with msprime.
 
 import gzip
 import os
+import sys
 
 import msprime
 import numpy as np
@@ -51,9 +52,31 @@ def write_popmap(popmap_file, population_configurations, ploidy = 2):
         pop = 'pop'  + str(format(s[1], pad_p))
         popmap.write('{}\t{}\n'.format(sam, pop))
 
+# Check the parameters of the island model
+# Some of them would keep msprime running forever, since the samples may never share an ancestor
+def check_island_model_parameters(n_seq_indv, pop_eff_size, n_pops, mutation_rate, pop_immigration_rate, growth_rate):
+    if n_pops < 1:
+        sys.exit(f'Error: The number of populations ({n_pops}) must be 1 or more.')
+    if n_seq_indv < 1:
+        sys.exit(f'Error: The number of individuals sampled per population ({n_seq_indv}) must be 1 or more.')
+    if not 0 < pop_eff_size < float('inf'):
+        sys.exit(f'Error: The effective population size ({pop_eff_size:g}) must be greater than 0.')
+    if not 0 <= mutation_rate < 1:
+        sys.exit(f'Error: The mutation rate ({mutation_rate:g}) must be 0 or more, and smaller than 1.')
+    if not 0 <= pop_immigration_rate <= 1:
+        sys.exit(f'Error: The migration rate ({pop_immigration_rate:g}) must be between 0 and 1.')
+    if n_pops > 1 and pop_immigration_rate == 0:
+        sys.exit('Error: The migration rate must be greater than 0 when there is more than one population. '
+                 'Without migration, the populations of an island model never share an ancestor.')
+    if not 0 <= growth_rate < float('inf'):
+        sys.exit(f'Error: The growth rate ({growth_rate:g}) must be 0 or more. With a negative growth rate, the '
+                 'populations are larger the further back in time, and may never share an ancestor.')
+
 # Make simple msprime island model
 # TODO: Upgrade to MSPRIME v1
 def simple_msp_island_model(n_seq_indv, pop_eff_size, n_pops, mutation_rate=7e-8, pop_immigration_rate=0.001, growth_rate=0.0):
+    # Check the parameters
+    check_island_model_parameters(n_seq_indv, pop_eff_size, n_pops, mutation_rate, pop_immigration_rate, growth_rate)
     # Msprime parameters
     # Create the population(s).
     pops = [

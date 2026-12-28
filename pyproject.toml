@@ -40,5 +40,8 @@ radinitio = "radinitio.__main__:main"
 [tool.setuptools.packages.find]
 include = ["radinitio*"]
 
+[tool.setuptools.package-data]
+radinitio = ["demographies/*.yaml"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

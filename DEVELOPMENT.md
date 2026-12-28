@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 11 are fixed on `dev`.
+**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 12 are fixed on `dev`. Next is the `msprime` update (plan in section 8).
 
 ## Contents
 
@@ -31,11 +31,12 @@ Done:
 - [x] Refactor: split `__init__.py` into modules (section 5)
 - [x] Fix the log-normal PCR models (bug 9), and the duplicate rate with high depth/complexity ratios (bug 10)
 - [x] New model for PCR errors (bug 11)
+- [x] Check the parameters of the island model (bug 12), and add example demographies
 - [x] Remove the unused functions that were deprecated or replaced (section 5)
 
 Next, in this order:
 
-- [ ] **Update the `msprime` code**, then save a new baseline, since the results will change
+- [ ] **Update the `msprime` code** (plan in section 8), then save a new baseline, since the results will change
 - [ ] Add CIGARs
 - [ ] Add multiprocessing
 - [ ] Run the tests automatically with GitHub Actions
@@ -60,6 +61,7 @@ Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 a
 | 9 | [x] The `lognormal` and `logskewnormal` PCR models never finish in practice | `mutated_node_freq`, `generate_mut_node_log_distrib` | `test_models_with_large_clones` |
 | 10 | [x] With a high depth/complexity ratio, the PCR duplicate rate is reported as 0% | `generate_pcr_dups_error_log_distrib` | `test_duplicate_rate_with_high_ratio` |
 | 11 | [x] PCR errors are underestimated in large clones | `mutated_node_freq`, `adjust_dist_of_ampl_errors` | `test_errors_increase_with_cycles` |
+| 12 | [x] Runs never finish with no migration between populations, or with a negative growth rate | `simple_msp_island_model` | `test_wrong_island_model_parameters` |
 
 Notes:
 
@@ -77,6 +79,7 @@ Notes:
   - Clones are limited to 1,000 reads. Runs now stop with an error if more than 1% of the clones would be larger. For `lognormal` this happens somewhere between a ratio of 500 and 1,000, and for `inheff` with 12 cycles, between 100 and 300.
   - High ratios are slow to set up: about 5 s for 100 and 50 s for 500 (`lognormal`), with the new model for PCR errors.
 - **Bug 11** happened because each clone could have only one mutation. This worked for small clones, but large ones should have many. See the new model below.
+- **Bug 12** happened with `--pop-mig-rate 0` and more than one population, or with a negative `--pop-growth-rate`, also in 1.2.5. The samples may never reach a common ancestor, and `msprime` kept running without any message (stopped after 25 s for 100 kb, which normally takes less than 1 s). The new `msprime` functions do not detect it either. These parameters now stop the run with an error, as do other values that are not valid, such as a population size of 0. Very low migration rates (down to 1e-6) work. Custom demographies will need their own check (section 8, step 2).
 
 ### Model for PCR errors (bug 11)
 
@@ -162,6 +165,7 @@ First set:
 - [x] `test_alleles.py`: alleles made from known variants, on both strands
 - [x] `test_mutations.py`: probabilities of each substitution model
 - [x] `test_pcr.py`: PCR errors match simulated clones, clone probabilities match a direct calculation, all models finish, and duplicate rates are correct with high ratios
+- [x] `test_population.py`: parameters of the island model, and diversity and Fst of the example demographies
 - [x] `test_pipeline.py`: every allele can be rebuilt from the genome, VCF, and genotypes
 - [x] `test_pipeline.py`: reference alleles match the genome, and the dropped allele log matches the alleles
 
@@ -288,29 +292,98 @@ All sites then had the genome base as REF, for both `JC69` and `HKY`. This relie
 
 **Indels.** `msprime` does not simulate their length or sequence, so RADinitio must still do that and handle overlaps. Proposal: simulate them in a second `sim_mutations()` run over the same genealogy, with rate = mutation rate x indel probability. In a 3 Mb test, this gave 377 indels (1.1%, 1% requested), and only one shared a position with a substitution.
 
-### Tasks
+### Findings on demographies
 
-- [ ] Replace `simulate()` with `sim_ancestry()` and `sim_mutations()`
-- [ ] Replace the island model with `Demography.island_model()`
-- [ ] Keep accepting the old `msprime_simulate_args` in the Python functions. `Demography.from_old_style()` converts the populations, but the sample sizes must be passed separately.
-- [ ] Accept any `Demography` object in the Python functions, e.g., for population splits
-- [ ] Take REF from the genome, and use the `msprime` substitution models
-- [ ] Set the mutation rate to 0 in regions with Ns
-- [ ] Simulate indels in a separate run
-- [ ] Support sites with three or more alleles:
-  - [ ] `merge_vcf`: write all the alternative alleles in the `ALT` column
-  - [ ] `filter_rad_variants`: read genotypes with any allele number, not only `0` and `1`
-  - [ ] `RADVariant`: store a list of alternative alleles. `get_genotype` only accepts `0` and `1`.
-  - [ ] `variant_vcf_to_rad`: convert all the alleles in negative loci, and find those that alter the cutsite
-  - [ ] `create_allele`: use the alternative allele given by the genotype
-  - [ ] Test alleles with two different variants at the same position
-- [ ] Remove sites without variation in the samples
+Tested with `msprime` 1.4.4. Currently, all populations have the same size, growth rate, and number of samples, and exchange migrants at the same rate. Anything else needs a Python script.
+
+| Topic | Result |
+|---|---|
+| Custom models | `demes` files work. They are a standard text format to describe demographies: population sizes, splits, bottlenecks, admixture, and migration. `demes` is already installed with `msprime`. |
+| Example | The `founder` example: a small population founded from a large one, with a bottleneck and one-way migration. Simulated diversity (0.0055 and 0.0012) and Fst (0.52) were close to the theory (0.0056, 0.0011, and 0.53). |
+| Current options | `Demography.island_model()` gives exactly the same model |
+| Time units | Models in years are converted to generations |
+| Ancestral populations | Can be sampled by mistake: the samples are then from the past. Only populations that exist in the present should be sampled by default. |
+| Models that never finish | Not detected by `msprime` (bug 12). A check of the oldest part of the model identified them, and accepted all the valid models tested. |
+| Expected diversity | `msprime` can calculate it before the run, but it took 25 s for the example. The diversity and Fst of the simulated genealogies take about 1 s for 20 Mb. |
+
+**Large chromosomes.** The time increases faster than the length, and with the population size. `msprime` has an approximation (`SMCK`) that ignores some rare recombination events. Simulation time of the genealogies, for 20 individuals:
+
+| Model | Length | Current method | `SMCK` |
+|---|---|---|---|
+| Default options | 5 Mb | 0.8 s | - |
+| Default options | 20 Mb | 10 s | 2.4 s |
+| Default options | 60 Mb | not tested | 9.5 s |
+| `founder` example | 20 Mb | 33 s | 2.3 s |
+
+Diversity was the same (within 1%) in these single runs. This needs more replicates, and a check of the correlation between nearby variants, before recommending it.
+
+### Plan
+
+**Status:** approved (Angel, 2026-12-27). The example files and the parameter checks are done, but `radinitio` cannot use the files until step 2.
+
+The steps are separate commits, each one tested. All of them change the simulated variants for a given seed, so the baseline is updated in each step.
+
+**Step 1. New functions, same model**
+
+- [ ] Add a class for the population options, similar to `LibraryOptions`: demography, samples per population, and mutation rate
+- [ ] Replace `simulate()` with `sim_ancestry()` and `sim_mutations()`, and the island model with `Demography.island_model()`
+- [ ] Keep accepting the old `msprime_simulate_args` in the Python functions, by converting them with `Demography.from_old_style()`
 - [ ] Use separate seeds for the genealogy, substitutions, and indels
 - [ ] Set the minimum `msprime` version in `pyproject.toml`
-- [ ] Simplify `merge_vcf`, which will no longer choose the alleles of substitutions
-- [ ] Test that diversity and Fst match the old results
+- [ ] Test that diversity and Fst match the old function
 
-Possible later additions: recombination maps, and demographic models from `demes` files.
+**Step 2. Demographies**
+
+- [x] Example `demes` files in `radinitio/demographies/`, with comments on how to modify them: `island`, `split`, `bottleneck`, `stepping_stone`, and `founder`. They are installed with the package.
+- [x] Check the parameters of the island model (bug 12)
+- [ ] `--demography`: the name of an example (e.g., `split`) or the path to a `demes` file. The default is `island`, which is the same as the current default model.
+- [ ] `--n-pops`, `--pop-eff-size`, `--pop-mig-rate`, and `--pop-growth-rate` modify the island model, with the same defaults as now. Stop with an error if they are used with another demography.
+- [ ] An option to copy the example files to the current directory, since it is hard to find them in an installed package
+- [ ] `--samples main=10,founder=5`: number of individuals per population, for `demes` files and for the island model. Without it, `--n-seq-indv` applies to every population that exists in the present.
+- [ ] Use the population names of the file in `popmap.tsv`. The island model keeps `pop0`, `pop1`, etc.
+- [ ] Stop with a clear message if a custom demography can never finish, or if a population does not exist
+- [ ] Report the diversity of each population, and Fst, in the log
+- [ ] Save the model in the output directory as a `demes` file, so that the run can be repeated or edited
+- [ ] Accept any `msprime.Demography` in the Python functions
+- [ ] Add a README section on demographies
+- [x] Test the diversity and Fst of the example files
+
+**Step 3. Alleles from the genome**
+
+- [ ] Take REF from the genome, and use the `msprime` substitution models. Keep the names `equal`, `ts`, and `tv`.
+- [ ] Set the mutation rate to 0 in regions with Ns
+- [ ] Remove sites without variation in the samples
+- [ ] Simplify `merge_vcf`, which will no longer choose the alleles of substitutions
+
+**Step 4. Sites with three or more alleles**
+
+- [ ] `merge_vcf`: write all the alternative alleles in the `ALT` column
+- [ ] `filter_rad_variants`: read genotypes with any allele number, not only `0` and `1`
+- [ ] `RADVariant`: store a list of alternative alleles. `get_genotype` only accepts `0` and `1`.
+- [ ] `variant_vcf_to_rad`: convert all the alleles in negative loci, and find those that alter the cutsite
+- [ ] `create_allele`: use the alternative allele given by the genotype
+- [ ] Test alleles with two different variants at the same position
+
+Steps 3 and 4 must be released together, since the new substitution models generate these sites.
+
+**Step 5. Indels**
+
+- [ ] Simulate indels in a separate run over the same genealogy
+- [ ] Decide what to do when an indel overlaps other variants
+
+**Later**
+
+- [ ] Option to use the `SMCK` approximation for large chromosomes, after more tests
+- [ ] Recombination maps, and recombination rates for each chromosome
+
+### Decisions on the `msprime` update
+
+Angel, 2026-12-27:
+
+- Custom demographies use `demes` files, and several examples are provided for users to modify.
+- The island model and its options are still the default. The default model is one of the example files.
+- Parameters that would never finish stop the run with an error.
+- `SMCK` will be an option, not the default.
 
 ## 9. Other TODOs
 

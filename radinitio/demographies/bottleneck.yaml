@@ -1,0 +1,19 @@
+# Bottleneck: one population that became small for some time, and then recovered.
+#
+# To modify it:
+#   - Each entry in `epochs` is a period of time, from the oldest to the most recent. It ends at
+#     `end_time`, in generations before the present. The last one ends in the present.
+#   - Change the `start_size` of the second period for a stronger or weaker bottleneck.
+#   - In the last period, the population grows from `start_size` to `end_size`. Remove `end_size` for a
+#     constant size. For a population in decline, use an `end_size` smaller than `start_size`.
+description: One population with a bottleneck between 1,000 and 800 generations ago
+time_units: generations
+demes:
+  - name: pop0
+    epochs:
+      - start_size: 10000
+        end_time: 1000
+      - start_size: 200
+        end_time: 800
+      - start_size: 200
+        end_size: 10000

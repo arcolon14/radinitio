@@ -33,8 +33,8 @@ from .genome import (
     Chromosome, load_genome, check_invalid_chars_in_genome, parse_chrom_file,
     check_brackets_in_chr_ids, fix_genome_bases)
 from .population import (
-    simple_msp_island_model, print_msp_params, sim_one_chromosome,
-    sim_all_chromosomes, write_popmap)
+    check_island_model_parameters, simple_msp_island_model, print_msp_params,
+    sim_one_chromosome, sim_all_chromosomes, write_popmap)
 from .mutations import substitution_matrices, MutationModel
 from .loci import (
     RADTag, ReferenceRADLocus, double_digest, def_rad_tag, find_loci,
