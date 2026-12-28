@@ -31,7 +31,7 @@ from .enzymes import known_enzymes, known_enz_names, known_enz_set, RestrictionE
 from .library import LibraryOptions
 from .genome import (
     Chromosome, load_genome, check_invalid_chars_in_genome, parse_chrom_file,
-    chrom_set, check_brackets_in_chr_ids, fix_genome_bases)
+    check_brackets_in_chr_ids, fix_genome_bases)
 from .population import (
     simple_msp_island_model, print_msp_params, sim_one_chromosome,
     sim_all_chromosomes, write_popmap)
@@ -45,14 +45,12 @@ from .variants import (
 from .cigar import split_cigar_str, extract_read_cigar
 from .alleles import create_allele, extract_rad_alleles, load_sample_alleles
 from .pcr import (
-    simulate_pcr_inherited_efficiency, get_library_clone_size_distribution,
-    log_convert_ampl_clone_dist, get_sizes_in_clone_class,
-    get_clone_class_representative_value, mutated_node_freq, prob_pcr_no_error,
-    per_clone_no_error_prob_log_dist, generate_mut_node_log_distrib,
-    adjust_dist_of_ampl_errors, get_amplification_factor,
-    generate_pcr_dups_error_log_distrib, get_seq_pcr_error_lists,
-    get_duplicate_only_distrib, calculate_perc_duplicates,
-    determine_seq_clone_size_error, check_input_pcrmodel_parameters, PCRDups)
+    get_sizes_in_clone_class, get_clone_class_representative_value,
+    mutated_node_freq, prob_pcr_no_error, per_clone_no_error_prob_log_dist,
+    generate_mut_node_log_distrib, adjust_dist_of_ampl_errors,
+    get_amplification_factor, generate_pcr_dups_error_log_distrib,
+    get_seq_pcr_error_lists, get_duplicate_only_distrib, calculate_perc_duplicates,
+    check_input_pcrmodel_parameters, PCRDups)
 from .sequencing import (
     target_reads, sample_a_template, build_base_template_name,
     introduce_pcr_mutation, seq_error, sequence_read_pair, sequence_sample,

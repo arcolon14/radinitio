@@ -29,10 +29,10 @@ Done:
 - [x] Release the fixes as 1.2.5 (2026-12-27), and merge it into `dev`
 - [x] Save baseline output from seeded runs of the corrected code
 - [x] Refactor: split `__init__.py` into modules (section 5)
+- [x] Remove the unused functions that were deprecated or replaced (section 5)
 
 Next, in this order:
 
-- [ ] Remove unused code
 - [ ] Fix the log-normal PCR models (bug 9)
 - [ ] **Update the `msprime` code**, then save a new baseline, since the results will change
 - [ ] Add CIGARs
@@ -150,7 +150,7 @@ Later:
 | [x] | `rng.py` | `derive_seed`, `seed_task` |
 | [x] | `enzymes.py` | `known_enzymes`, `known_enz_names`, `known_enz_set`, `RestrictionEnzyme` |
 | [x] | `library.py` | `LibraryOptions` |
-| [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases`, `chrom_set` |
+| [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
 | [x] | `population.py` | `simple_msp_island_model`, `print_msp_params`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
 | [x] | `mutations.py` | `substitution_matrices`, `MutationModel` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
@@ -162,9 +162,9 @@ Later:
 | [x] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq` |
 | [x] | `dropout.py` | `ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log` (unused, see below) |
 
-Nothing in the package calls these functions. They are moved with the rest of the code for now, and we will decide later whether to keep or remove them:
+Unused functions, which nothing in the package calls:
 
-- [ ] TODO: confirm removal of `simulate_pcr_inherited_efficiency`, `get_library_clone_size_distribution`, and `log_convert_ampl_clone_dist` (deprecated in 1.2.0), `chrom_set` (now in `genome.py`), and the standalone `determine_seq_clone_size_error`
+- [x] Removed `simulate_pcr_inherited_efficiency`, `get_library_clone_size_distribution`, and `log_convert_ampl_clone_dist` (deprecated in 1.2.0), `chrom_set` (replaced by `parse_chrom_file`), and the standalone `determine_seq_clone_size_error` (`PCRDups` has its own)
 - [ ] TODO: keep or remove `avg_num_reads` (now in `loci.py`), `fix_genome_bases` (now in `genome.py`; the error for invalid characters in the genome tells users to run it), and the read dropout group (`ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log`, now in `dropout.py`)
   - `fix_genome_bases` needs a genome loaded with `load_genome`, but `load_genome` stops when it finds the characters that `fix_genome_bases` would replace. If we keep it, it needs a way to load those genomes.
 

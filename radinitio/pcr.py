@@ -36,51 +36,6 @@ from .rng import seed_task
 # PCR Model
 #
 
-# Determine number of per-clone PCR duplicates (size of clone)
-# DEPRECATED IN RADINITIO v 1.2.0
-def simulate_pcr_inherited_efficiency(mu, sigma, n_cycles):
-    duplicates = 1
-    # Probability of duplicating a read
-    p = 0.0
-    while not 0.0 < p <= 1.0:
-        p = np.random.normal(mu, sigma)
-    for i in range(n_cycles):
-        duplicates += np.random.binomial(duplicates, p)
-    return duplicates
-
-# Overall distribution of PCR duplicates
-#  This will determine clone size and frequency (probability)
-#  Structure: Cpn, where p is the frequency of a clone of size n
-#     [ Cp0, Cp1, Cp2, Cp3, Cp4, ... ]
-# DEPRECATED IN RADINITIO v 1.2.0
-def get_library_clone_size_distribution(pcr_model, n_sims=1e5):
-    clone_histogram = {}
-    for i in range(int(n_sims)):
-        clone_size = pcr_model()
-        clone_histogram.setdefault(clone_size, 0)
-        clone_histogram[clone_size] += 1
-    max_size = max(clone_histogram.keys())
-    for i in range(max_size+1):
-        clone_histogram.setdefault(i, 0)
-    clone_histogram = [ clone_histogram[i] / n_sims for i in range(max_size+1) ]
-    return clone_histogram
-
-#
-# Function to log convert the size clases of the amplified clone size distribution
-# Converting the distribution will collapse size classes, decreasing the size of the distribution and improving efficiency
-# DEPRECATED IN RADINITIO v 1.2.0
-def log_convert_ampl_clone_dist(ampl_clone_size_distrib, base):
-    # generate empy distribution of size x, where x is the log of the biggest clone in the original distribution
-    a_max = len(ampl_clone_size_distrib) - 1
-    log_ampl_clone_size_distrib = [ 0.0 for log_a in range(math.floor(math.log(a_max, base)) + 1) ]
-    for a, prob in enumerate(ampl_clone_size_distrib):
-        if a == 0:
-            continue
-        log_a = math.floor(math.log(a, base))
-        log_ampl_clone_size_distrib[log_a] += prob
-    assert 1.0-1e-9 < sum(log_ampl_clone_size_distrib) < 1.0+1e-9
-    return log_ampl_clone_size_distrib
-
 #
 # Function to determine the clone sizes within a clone class
 # log_a = is the log-transform of a clone size
@@ -338,18 +293,6 @@ def calculate_perc_duplicates(dup_distrib):
         sum_reads += (clone_size * prob)
     # Return 1 - kept_reads
     return 1 - (1 / sum_reads)
-
-#
-# Sample from the merged sequencing clone size/error distribution and
-# determine the properties of the sequenced clone
-def determine_seq_clone_size_error(seq_clone_errors_freq, seq_clone_errors_vals):
-    value_index = list(range(len(seq_clone_errors_vals)))
-    seq_clone_index = np.random.choice(value_index, p=seq_clone_errors_freq)
-    # First value is size of the clone
-    clone_size = seq_clone_errors_vals[seq_clone_index][0]
-    # Second value is number of mutated molecules in clone
-    clone_error = seq_clone_errors_vals[seq_clone_index][1]
-    return clone_size, clone_error
 
 #
 # Check the input parameters for the Decoratio PCR model

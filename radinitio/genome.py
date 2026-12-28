@@ -60,18 +60,6 @@ def parse_chrom_file(chrom_f : str) -> list:
     check_brackets_in_chr_ids(chromosomes)
     return chromosomes
 
-# function to load chromosome list into a set
-# structure:      set('chrom1', 'chrom2', ... )
-def chrom_set(chrom_list_path):
-    chrom_s = set()
-    found_bracket = False
-    for line in open(chrom_list_path, 'r'):
-        line = line.strip('\n')
-        if line.startswith('>'):
-            found_bracket = True
-        chrom_s.add(line)
-    return chrom_s
-
 # Print a warning if the brackets from the
 # fasta headers (>) are present in the IDs
 def check_brackets_in_chr_ids(chromosomes: list) -> None:
