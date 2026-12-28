@@ -35,7 +35,7 @@ import tskit
 from .demography import check_demography, get_present_populations, load_demography
 from .genome import Chromosome
 from .mutations import MutationModel
-from .rng import derive_seed
+from .rng import derive_seed, seed_task
 
 # Population options class
 # Defines the demographic model, the samples, and the mutation rate
@@ -247,18 +247,22 @@ def remove_invariant_sites(tree_seq):
             invariant.append(site)
     return tree_seq.delete_sites(invariant) if invariant else tree_seq
 
+# Mutation rate along a sequence. It is 0 in the positions with Ns
+def get_mutation_rate_map(sequence, mutation_rate):
+    bases = np.frombuffer(sequence.encode('ascii'), dtype=np.int8)
+    # Find each stretch of the sequence, with and without known bases
+    known = np.isin(bases, np.frombuffer(b'ACGT', dtype=np.int8))
+    starts = np.concatenate([[0], np.flatnonzero(np.diff(known)) + 1])
+    return msprime.RateMap(
+        position = np.append(starts, len(bases)),
+        rate = np.where(known[starts], mutation_rate, 0.0))
+
 # Add substitutions to the genealogies of a chromosome, using the genome as the ancestral sequence
-# There are no mutations in the positions with Ns
 def sim_substitutions(tree_seq, sequence, mutation_rate, mutation_opts=MutationModel(), seed=None):
     assert isinstance(mutation_opts, MutationModel)
     bases = np.frombuffer(sequence.encode('ascii'), dtype=np.int8)
     assert len(bases) == tree_seq.sequence_length
-    # Mutation rate of each stretch of the sequence, with and without known bases
-    known = np.isin(bases, np.frombuffer(b'ACGT', dtype=np.int8))
-    starts = np.concatenate([[0], np.flatnonzero(np.diff(known)) + 1])
-    rate_map = msprime.RateMap(
-        position = np.append(starts, len(bases)),
-        rate = np.where(known[starts], mutation_rate, 0.0))
+    rate_map = get_mutation_rate_map(sequence, mutation_rate)
     if seed is None:
         seed = np.random.randint(1, 2**32, dtype=np.uint32)
     mutate = lambda ts: msprime.sim_mutations(ts, rate=rate_map, model=mutation_opts.substitution_model(), random_seed=int(seed))
@@ -276,6 +280,40 @@ def sim_substitutions(tree_seq, sequence, mutation_rate, mutation_opts=MutationM
         raise RuntimeError('The two msprime runs have mutations at different positions. This msprime version is not supported.')
     return mutated
 
+# Add indels to a tree sequence that already has the substitutions
+# `msprime` simulates which samples have each indel, and `MutationModel` its length and sequence.
+def add_indels(tree_seq, sequence, mutation_rate, mutation_opts=MutationModel(), seed=None):
+    assert isinstance(mutation_opts, MutationModel)
+    assert len(sequence) == tree_seq.sequence_length
+    if seed is None:
+        seed = np.random.randint(1, 2**32, dtype=np.uint32)
+    # The alleles are 0 (genome) and 1 (indel)
+    indels = msprime.sim_mutations(
+        tree_seq,
+        rate = get_mutation_rate_map(sequence, mutation_rate),
+        model = msprime.BinaryMutationModel(),
+        keep = False,
+        random_seed = int(seed))
+    # Each position has a single variant. Keep the indels, since they are less common
+    shared = np.flatnonzero(np.isin(tree_seq.sites_position, indels.sites_position))
+    tables = tree_seq.delete_sites(shared).dump_tables()
+    for site in indels.sites():
+        position = int(site.position)
+        ref, alt = mutation_opts.indel(position, sequence, mutation_opts.choose_indel_type())
+        site_id = tables.sites.add_row(position=position, ancestral_state=ref)
+        for mutation in site.mutations:
+            tables.mutations.add_row(
+                site = site_id,
+                node = mutation.node,
+                time = mutation.time,
+                derived_state = alt if mutation.derived_state == '1' else ref)
+    # Sort the sites by position, and find again which mutations are on top of others
+    tables.mutations.parent = np.full(tables.mutations.num_rows, tskit.NULL, dtype=np.int32)
+    tables.sort()
+    tables.build_index()
+    tables.compute_mutation_parents()
+    return tables.tree_sequence()
+
 # Function to do msprime simulations for one chromosome
 def sim_one_chromosome(population_opts, chromosome, vcf_path, seed=None, mutation_opts=MutationModel()):
     population_opts = get_population_options(population_opts)
@@ -284,10 +322,11 @@ def sim_one_chromosome(population_opts, chromosome, vcf_path, seed=None, mutatio
     # The population options can have their own seed
     if population_opts.seed is not None:
         seed = population_opts.seed
-    ancestry_seed, mutation_seed = None, None
+    ancestry_seed, mutation_seed, indel_seed = None, None, None
     if seed is not None:
         ancestry_seed = derive_seed(seed, 'msprime', chromosome.id, n_bits=32)
         mutation_seed = derive_seed(seed, 'msprime_mutations', chromosome.id, n_bits=32)
+        indel_seed = derive_seed(seed, 'msprime_indels', chromosome.id, n_bits=32)
     # Simulate the genealogies
     tree_seq = msprime.sim_ancestry(
         population_opts.samples,
@@ -296,8 +335,12 @@ def sim_one_chromosome(population_opts, chromosome, vcf_path, seed=None, mutatio
         recombination_rate = chromosome.rec,
         model = population_opts.ancestry_model,
         random_seed = ancestry_seed)
-    # Add the mutations. Indels are added later, by `merge_vcf`.
-    tree_seq = sim_substitutions(tree_seq, chromosome.seq, population_opts.mut_rate, mutation_opts, mutation_seed)
+    # Add the mutations. The mutation rate includes both substitutions and indels
+    indel_rate = population_opts.mut_rate * mutation_opts.indel_p
+    tree_seq = sim_substitutions(tree_seq, chromosome.seq, population_opts.mut_rate - indel_rate, mutation_opts, mutation_seed)
+    if indel_rate > 0:
+        seed_task(seed, 'indel_alleles', chromosome.id)
+        tree_seq = add_indels(tree_seq, chromosome.seq, indel_rate, mutation_opts, indel_seed)
     tree_seq = remove_invariant_sites(tree_seq)
     # Convert into the 1-based positions of the VCF
     vcf_positions = lambda positions: np.asarray(positions).astype(int) + 1

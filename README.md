@@ -207,7 +207,7 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 `--lib-max-prop-n` : (*float*) LibraryOptions: Maximum proportion of Ns that can be present in the reference locus sequence. (default = 0.1)
 
-`--mut-indel-prob` : (*float*) MutationModel: Probability of indels. (default = 0.01)
+`--mut-indel-prob` : (*float*) MutationModel: Probability of indels, i.e., the proportion of the mutations that are indels. (default = 0.01)
 
 `--mut-ins-del-ratio` : (*float*) MutationModel: Ratio of insertions to deletions. (default = 1.0)
 
@@ -875,7 +875,7 @@ The `ref_loci_vars` contains the reference information for the simulated RAD loc
 
 #### Genomic VCF
 
-A genome-wide VCF containing the combined sequences from all simulated chromosomes (`ri_master.vcf.gz`). The variants simulated by **msprime** use the base of the reference genome as the reference allele, and there are no variants in regions with Ns. The alternative alleles follow a substitution model (specified with `--mut-subs-model` or `--mut-kappa`). When merging the VCFs, **RADinitio** converts some of these variants into indels, at a specified rate (`--mut-indel-prob`). Both are defined in Python with `MutationModel()`.
+A genome-wide VCF containing the combined sequences from all simulated chromosomes (`ri_master.vcf.gz`). The variants simulated by **msprime** use the base of the reference genome as the reference allele, and there are no variants in regions with Ns. The alternative alleles follow a substitution model (specified with `--mut-subs-model` or `--mut-kappa`). A proportion of the variants (`--mut-indel-prob`) are indels. They are simulated separately over the same genealogies. When merging the VCFs, **RADinitio** removes the variants that are inside a deletion, or in the base after an indel. Both are defined in Python with `MutationModel()`.
 
 #### Reference RAD loci
 
@@ -985,6 +985,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
 * Feature: Added custom demographic models with `--demography`, which uses files in the `demes` format or one of the five examples provided, and `--samples` to select the number of individuals per population. The diversity and Fst of the simulated populations are reported in the log, and the model is saved in `demography.yaml`.
 * Feature: The alleles of the simulated variants now come from **msprime**, using the bases of the reference genome and the selected substitution model. The files in `msprime_vcfs/` now have these alleles, instead of `0` and `1`. Variants with three or more alleles are removed for now.
+* Feature: Indels are now simulated separately from substitutions, over the same genealogies. The files in `msprime_vcfs/` now include them. The log reports the number of indels, and of variants removed because they overlap with one.
 * Feature: Added the `--mut-kappa` option to set the kappa (transition/transversion bias) of the substitution model. The `equal`, `ts`, and `tv` models are the same as a kappa of 1, 2, and 0.5.
 * Feature: Updated the population simulations to the current **msprime** functions, which replace the deprecated `msprime.simulate()`. Version 1.3.4 or higher is now required. Scripts can define the population with the new `PopulationOptions()` and `island_model()`, and the previous arguments still work.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.

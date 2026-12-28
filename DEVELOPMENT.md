@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 12 are fixed on `dev`. The `msprime` update is in progress (section 8): steps 1 to 3 are done.
+**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 12 are fixed on `dev`. The `msprime` update is in progress (section 8): steps 1 to 3 and 5 are done, and step 4 is postponed.
 
 ## Contents
 
@@ -212,7 +212,7 @@ Later:
 | [x] | `library.py` | `LibraryOptions` |
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
 | [x] | `demography.py` | `load_demography`, `check_demography`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
-| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `sim_substitutions`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
+| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
 | [x] | `mutations.py` | `substitution_matrices`, `MutationModel` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
@@ -322,7 +322,7 @@ Diversity was the same (within 1%) in these single runs. This needs more replica
 
 ### Plan
 
-**Status:** approved (Angel, 2026-12-27). Steps 1 to 3 are done.
+**Status:** approved (Angel, 2026-12-27). Steps 1 to 3 and 5 are done. Step 4 is postponed.
 
 The steps are separate commits, each one tested. All of them change the simulated variants for a given seed, so the baseline is updated in each step.
 
@@ -370,9 +370,9 @@ Limitation: `demography.yaml` is not saved for models with growth in their oldes
 
 `merge_vcf` still chooses the alleles if they do not match the genome, for VCFs made by users with other programs.
 
-**Temporary:** `merge_vcf` removes the sites with three or more alleles, and reports their number (12 to 23 of about 4,650 in three test runs). Step 4 must be done before the release.
+**Temporary:** `merge_vcf` removes the sites with three or more alleles, and reports their number (12 to 23 of about 4,650 in three test runs). Step 4 will keep them.
 
-**Step 4. Sites with three or more alleles**
+**Step 4. Sites with three or more alleles** (postponed until other parts of the code are updated)
 
 - [ ] Leave out alleles that no sample has. After A > C > G, the VCF can list C even if no sample has it.
 - [ ] `merge_vcf`: write all the alternative alleles in the `ALT` column
@@ -382,12 +382,17 @@ Limitation: `demography.yaml` is not saved for models with growth in their oldes
 - [ ] `create_allele`: use the alternative allele given by the genotype
 - [ ] Test alleles with two different variants at the same position
 
-Steps 3 and 4 must be released together, since the new substitution models generate these sites.
+Until then, these sites are removed (see step 3). If 1.3.0 is released before this step, keep the note about it in the changelog.
 
-**Step 5. Indels**
+**Step 5. Indels** (done)
 
-- [ ] Simulate indels in a separate run over the same genealogy
-- [ ] Decide what to do when an indel overlaps other variants
+- [x] Simulate indels in a separate run over the same genealogy, with their own seed
+- [x] Decide what to do when an indel overlaps other variants: keep the current rule. `merge_vcf` removes the variants inside a deletion, or in the base after an indel, and reports their number.
+- [x] Test the proportion of indels, their genotypes, and the overlaps
+
+`add_indels` (`population.py`) simulates which samples have each indel, and `MutationModel.indel` chooses the length and sequence. `--genome-mut-rate` is still the total rate: indels use `--mut-indel-prob` of it, and substitutions the rest. If both are at the same position, the indel is kept, since they are less common: 23 of 242,164 variants in 20 Mb. This took 0.4 s.
+
+VCFs made with other programs can now include their own indels, if the alleles match the genome. For variants that do not match it, `merge_vcf` still chooses new alleles, including indels.
 
 **Later**
 
@@ -404,6 +409,8 @@ Angel, 2026-12-27:
 - Parameters that would never finish stop the run with an error.
 - `SMCK` will be an option, not the default.
 - `--mut-kappa` sets the transition bias. The `--mut-subs-model` options stay, and `equal` is still the default.
+- Variants that overlap with indels are still removed.
+- Sites with three or more alleles will be kept, but step 4 is postponed until other parts of the code are updated.
 
 ## 9. Other TODOs
 

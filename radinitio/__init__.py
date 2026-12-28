@@ -39,7 +39,7 @@ from .population import (
     PopulationOptions, get_population_names, check_island_model_parameters,
     island_model, demography_model, simple_msp_island_model, get_population_options,
     write_popmap, save_demography, print_msp_params, remove_invariant_sites,
-    sim_substitutions, sim_one_chromosome, PopulationDiversity, sim_all_chromosomes)
+    get_mutation_rate_map, sim_substitutions, add_indels, sim_one_chromosome, PopulationDiversity, sim_all_chromosomes)
 from .mutations import substitution_kappas, substitution_matrices, get_substitution_matrix, MutationModel
 from .loci import (
     RADTag, ReferenceRADLocus, double_digest, def_rad_tag, find_loci,

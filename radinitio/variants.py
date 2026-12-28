@@ -41,7 +41,7 @@ def merge_vcf(genome_dict : dict,
               mutation_opts : MutationModel=MutationModel(),
               seed : int=None ) -> None:
     '''
-    Merge simulated VCFs, and convert some of the variants into indels.
+    Merge simulated VCFs, and remove the variants that overlap with indels.
 
     The simulated variants already have the alleles of the genome. In VCFs from
     other sources, the alleles are replaced if they do not match the genome.
@@ -78,6 +78,8 @@ def merge_vcf(genome_dict : dict,
     n_sim_vcfs = 0
     n_multiallelic = 0
     n_replaced = 0
+    n_overlaps = 0
+    n_indels = 0
     # Loop throught chromosomes
     for chr_i, chrom in enumerate(sorted(genome_dict)):
         assert isinstance(genome_dict[chrom], Chromosome)
@@ -116,23 +118,20 @@ def merge_vcf(genome_dict : dict,
             fields[0] = chrom # chromosome ID
             # Remove variants if they are overlapping with indel sizes
             if pos <= prev_pos:
+                n_overlaps += 1
                 continue
             # TODO: Keep the sites with three or more alleles. The rest of the code only supports two.
             if ',' in fields[4]:
                 n_multiallelic += 1
                 continue
-            if fields[3] == seq[pos] and fields[4] in ('A', 'C', 'G', 'T'):
-                # Convert some of the substitutions into indels
-                indel = mutation_opts.choose_indel()
-                if indel is not None:
-                    fields[3], fields[4] = mutation_opts.indel(pos, seq, indel)
-            else:
-                # The alleles are not from this genome. Determine new ones
+            # If the alleles are not from this genome, determine new ones
+            if not (seq.startswith(fields[3], pos) and set(fields[4]) <= set('ACGT')):
                 fields[3], fields[4] = mutation_opts.mutate(pos, seq)
                 n_replaced += 1
             # If we are dealing with an indel, increase the prev_pos value.
             if len(fields[3]) > 1 or len(fields[4]) > 1:
                 prev_pos = pos + len(fields[3])
+                n_indels += 1
             # Remove Ns
             if fields[3] == 'N':
                 continue
@@ -142,7 +141,9 @@ def merge_vcf(genome_dict : dict,
     out_f.close()
     # Report to logs
     print(f'    Read {sites_seen:,} total variants across {n_sim_vcfs:,} simulated VCFs.', flush=True)
-    print(f'    Kept {sites_kept:,} total variants in the merged VCF.', flush=True)
+    print(f'    Kept {sites_kept:,} total variants in the merged VCF, including {n_indels:,} indels.', flush=True)
+    if n_overlaps > 0:
+        print(f'    Removed {n_overlaps:,} variants that overlapped with indels.', flush=True)
     if n_multiallelic > 0:
         print(f'    Removed {n_multiallelic:,} variants with three or more alleles.', flush=True)
     if n_replaced > 0:

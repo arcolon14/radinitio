@@ -135,10 +135,8 @@ class MutationModel:
             alleles = ['A', 'C', 'G', 'T'],
             root_distribution = [1/4] * 4,
             transition_matrix = self.sub_mat)
-    # Function to decide if a simulated variant is an indel. Returns 'I', 'D', or None
-    def choose_indel(self):
-        if np.random.random() >= self.indel_p:
-            return None
+    # Function to choose the type of an indel. Returns 'I' or 'D'
+    def choose_indel_type(self):
         return 'D' if np.random.random() < 1 / (1 + self.ins_del_ratio) else 'I'
     # Function to make an insertion ('I') or deletion ('D') after a position. Returns the reference and alternative alleles
     def indel(self, variant_position, chrom_sequence, indel_type):

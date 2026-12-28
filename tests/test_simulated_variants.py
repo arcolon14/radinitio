@@ -106,17 +106,99 @@ def test_merge_removes_multiallelic_sites(tmp_path, capsys):
     assert 'Removed 1 variants with three or more alleles' in capsys.readouterr().out
 
 
-def test_indel_proportions(tmp_path):
-    seq = random_sequence(200_000, seed=4)
-    # Separated, so that deletions do not overlap other variants
-    records = [ (i, seq[i-1], 'A' if seq[i-1] != 'A' else 'C') for i in range(1, len(seq), 20) ]
-    merged = merge(tmp_path, seq, records, indel_prob=0.2, ins_del_ratio=3)
-    assert len(merged) == len(records)
-    assert all( seq[pos-1:].startswith(ref) for pos, ref, _ in merged )
-    insertions = sum( len(alt) > 1 for _, _, alt in merged )
-    deletions = sum( len(ref) > 1 for _, ref, _ in merged )
-    assert insertions / len(merged) == pytest.approx(0.15, abs=0.02)
-    assert deletions / len(merged) == pytest.approx(0.05, abs=0.012)
+def test_merge_removes_overlaps_with_indels(tmp_path, capsys):
+    '''Inside a deletion, or in the base after an indel.'''
+    #        12345678901234
+    seq = 'ACGTACGTACGTAC'
+    kept = [(1, 'A', 'G'), (2, 'CGT', 'C'), (6, 'C', 'CTT'), (8, 'T', 'A')]
+    removed = [(3, 'G', 'A'), (5, 'A', 'C'), (7, 'G', 'T')]
+    assert merge(tmp_path, seq, sorted(kept + removed)) == kept
+    log = capsys.readouterr().out
+    assert 'Kept 4 total variants in the merged VCF, including 2 indels' in log
+    assert 'Removed 3 variants that overlapped with indels' in log
+
+
+def simulate_variants(tmp_path, seq, rate, seed=1, **options):
+    chromosome = ri.Chromosome('chr1', seq)
+    chromosome.rec = 3e-8
+    ts = ri.sim_one_chromosome(ri.island_model(n_seq_indv=5, mutation_rate=rate), chromosome,
+                               tmp_path / 'chr1.vcf.gz', seed, ri.MutationModel(**options))
+    return ts, read_vcf(tmp_path / 'chr1.vcf.gz')
+
+
+def test_simulated_indels(tmp_path):
+    '''
+    Proportion of insertions and deletions, alleles, and genotypes. With higher mutation rates,
+    there are more indels than expected, since they replace substitutions at the same position.
+    '''
+    seq = random_sequence(150_000, seed=4) + 'N' * 10_000 + random_sequence(150_000, seed=5)
+    ts, records = simulate_variants(tmp_path, seq, 1e-7, indel_prob=0.2, ins_del_ratio=3)
+    positions = [ int(r[1]) for r in records ]
+    assert positions == sorted(set(positions))
+    assert all( seq[int(r[1])-1] != 'N' and seq.startswith(r[3], int(r[1])-1) for r in records )
+    insertions = [ r for r in records if ',' not in r[4] and len(r[4]) > 1 ]
+    deletions = [ r for r in records if len(r[3]) > 1 ]
+    n = len(records)
+    assert n > 3000
+    # Five standard deviations
+    assert insertions and len(insertions) / n == pytest.approx(0.15, abs=5 * (0.15 * 0.85 / n) ** 0.5)
+    assert deletions and len(deletions) / n == pytest.approx(0.05, abs=5 * (0.05 * 0.95 / n) ** 0.5)
+    for r in insertions + deletions:
+        assert min(len(r[3]), len(r[4])) == 1 and r[3][0] == r[4][0]
+        genotypes = ''.join(r[9:]).replace('|', '')
+        assert set(genotypes) == {'0', '1'}
+
+
+def test_indels_follow_the_genealogy():
+    '''Without recombination, the samples with an indel are the descendants of a branch.'''
+    options = ri.island_model(n_seq_indv=5)
+    seq = random_sequence(5000, seed=6)
+    trees = msprime.sim_ancestry(options.samples, demography=options.demography, sequence_length=5000, random_seed=1)
+    ts = ri.add_indels(ri.sim_substitutions(trees, seq, 1e-6, seed=1), seq, 1e-6, seed=2)
+    tree = ts.first()
+    clades = { frozenset(tree.samples(node)) for node in tree.nodes() }
+    indels = [ site for site in ts.sites() if len(site.mutations) == 1
+               and (len(site.ancestral_state) > 1 or len(site.mutations[0].derived_state) > 1) ]
+    assert len(indels) > 50
+    for site in indels:
+        genotypes = ts.genotype_matrix()[site.id]
+        assert frozenset(np.flatnonzero(genotypes)) in clades
+
+
+def test_several_mutations_in_the_same_indel():
+    '''With this mutation rate, some indels revert to the genome allele. Genotypes still match msprime.'''
+    seq = random_sequence(300, seed=7)
+    trees = genealogy(300)
+    ts = ri.add_indels(trees, seq, 5e-5, seed=3)
+    expected = msprime.sim_mutations(trees, rate=ri.get_mutation_rate_map(seq, 5e-5), model=msprime.BinaryMutationModel(), random_seed=3)
+    assert max( len(site.mutations) for site in ts.sites() ) > 1
+    for variant, other in zip(ts.variants(), expected.variants(), strict=True):
+        assert [ variant.alleles[g] == variant.site.ancestral_state for g in variant.genotypes ] \
+            == [ other.alleles[g] == '0' for g in other.genotypes ]
+
+
+def test_indel_and_substitution_at_the_same_position():
+    '''Only the indel is kept.'''
+    seq = random_sequence(300, seed=8)
+    substitutions = ri.sim_substitutions(genealogy(300), seq, 5e-5, seed=1)
+    both = ri.add_indels(substitutions, seq, 5e-5, seed=2)
+    only_indels = ri.add_indels(genealogy(300), seq, 5e-5, seed=2)
+    shared = set(substitutions.sites_position) & set(only_indels.sites_position)
+    assert shared
+    assert set(both.sites_position) == set(substitutions.sites_position) | set(only_indels.sites_position)
+    lengths = { site.position : len(site.ancestral_state) + max( len(m.derived_state) for m in site.mutations ) for site in both.sites() }
+    # In the last base, a deletion becomes a substitution
+    assert all( lengths[position] > 2 for position in shared if position < 299 )
+
+
+def test_no_indels(tmp_path):
+    ts, records = simulate_variants(tmp_path, random_sequence(20_000, seed=9), 1e-6, indel_prob=0)
+    assert records and all( len(r[3]) == 1 and len(r[4].replace(',', '')) <= 3 for r in records )
+
+
+def test_indels_are_repeatable(tmp_path):
+    first, second, other = ( simulate_variants(tmp_path, random_sequence(20_000, seed=9), 1e-6, seed, indel_prob=0.2)[1] for seed in (1, 1, 2) )
+    assert first == second != other
 
 
 def test_indels_at_the_end_of_the_sequence():
