@@ -46,8 +46,7 @@ from .cigar import split_cigar_str, extract_read_cigar
 from .alleles import create_allele, extract_rad_alleles, load_sample_alleles
 from .pcr import (
     get_sizes_in_clone_class, get_clone_class_representative_value,
-    mutated_node_freq, prob_pcr_no_error, per_clone_no_error_prob_log_dist,
-    generate_mut_node_log_distrib, adjust_dist_of_ampl_errors,
+    get_error_free_distribs, group_mutated_molecules, get_ampl_error_distrib,
     get_amplification_factor, generate_pcr_dups_error_log_distrib,
     get_seq_pcr_error_lists, get_duplicate_only_distrib, calculate_perc_duplicates,
     check_input_pcrmodel_parameters, PCRDups)

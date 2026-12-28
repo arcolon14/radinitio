@@ -10,19 +10,80 @@ import radinitio as ri
 BASE = 2 ** 0.1
 
 
-@pytest.mark.parametrize('n', [2, 3, 10, 1000, 10**9])
-def test_mutated_molecules_match_exact_distribution(n):
-    '''With one mutation in a clone of n molecules, m have it with probability n / ((n-1) m (m+1)).'''
-    np.random.seed(1)
-    n_iter = 100_000
-    n_mut = ri.mutated_node_freq(n, n_iter)
-    assert len(n_mut) == n_iter
-    assert n_mut.min() >= 1 and n_mut.max() < n
-    for m in {1, 2, 5, 50, n // 2}:
-        if 1 <= m < n:
-            expected = n / (n-1) * (1 - 1 / (m+1))      # P(M <= m)
-            error = np.sqrt(expected * (1 - expected) / n_iter)
-            assert abs(np.mean(n_mut <= m) - expected) <= 5 * error + 1e-12
+def clone_class(size):
+    '''Class of amplified clones with the size closest to this one, and its size.'''
+    sizes = { i : ri.get_clone_class_representative_value(i, BASE) for i in range(300) }
+    return min(( (i, a) for i, a in sizes.items() if a is not None ), key=lambda x: abs(x[1] - size))
+
+
+def sequenced_errors(distrib, clone_size, n_reads):
+    '''Probabilities of 0, 1, 2, etc. reads with an error, among `n_reads` of an amplified clone.'''
+    n_mut, probs = distrib
+    return np.array([ np.sum(probs * binom.pmf(r, n_reads, n_mut / clone_size)) for r in range(n_reads + 1) ])
+
+
+def test_error_free_molecules_in_small_clones():
+    '''Compare with the probabilities calculated by hand.'''
+    m = 0.1
+    distribs = ri.get_error_free_distribs({1, 2, 3}, m)
+    assert distribs[1] == pytest.approx([0, 1])
+    # The copy has an error, or not
+    assert distribs[2] == pytest.approx([0, m, 1-m])
+    # The third is a copy of the one with an error or of the one without, or both have no errors
+    assert distribs[3] == pytest.approx([0, m*(1 - (1-m)/2), m*(1-m)/2 + (1-m)*m, (1-m)**2])
+
+
+@pytest.mark.parametrize('size, pol_error', [(100, 3e-5), (100, 1e-4), (6000, 1e-5), (6000, 1e-4)])
+def test_errors_match_simulated_clones(size, pol_error):
+    '''Compare with clones simulated one copy at a time. Those over 2,000 use an approximation.'''
+    class_i, size = clone_class(size)
+    n_clones = 10_000
+    rng = np.random.default_rng(1)
+    mut_prob = 1 - (1 - pol_error) ** 300
+    n_ok = np.ones(n_clones)
+    for n in range(1, size):
+        n_ok += rng.random(n_clones) < n_ok / n * (1 - mut_prob)
+    distrib = ri.get_ampl_error_distrib([1.0] * (class_i + 1), 150, BASE, pol_error)[class_i]
+    result = sequenced_errors(distrib, size, 4)
+    for r in range(5):
+        simulated = binom.pmf(r, 4, 1 - n_ok / size)
+        error = simulated.std() / np.sqrt(n_clones)
+        assert abs(result[r] - simulated.mean()) < 5 * error + 1e-6
+
+
+@pytest.mark.parametrize('pol_error, max_difference', [(4.4e-7, 1e-5), (1e-5, 2e-4), (1e-3, 2e-3)])
+def test_groups_match_ungrouped_errors(pol_error, max_difference):
+    '''Compare the full distribution with and without groups.'''
+    distrib_size = 201
+    grouped, full = ( ri.get_ampl_error_distrib([1.0] * distrib_size, 150, BASE, pol_error, n_groups)
+                      for n_groups in (100, None) )
+    for size in (20, 200, 2000, 20_000, 1_000_000):
+        class_i, size = clone_class(size)
+        assert len(grouped[class_i][0]) <= 101
+        for (n_mut, probs) in (grouped[class_i], full[class_i]):
+            assert probs.sum() == pytest.approx(1)
+            # There is always one molecule without errors
+            assert n_mut.min() >= 0 and n_mut[probs > 0].max() < size
+        means = [ np.sum(n_mut * probs) for n_mut, probs in (grouped[class_i], full[class_i]) ]
+        assert means[0] == pytest.approx(means[1])
+        for n_reads in (1, 5, 30):
+            a, b = ( sequenced_errors(d[class_i], size, n_reads) for d in (grouped, full) )
+            assert np.abs(a - b).sum() / 2 < max_difference
+            if pol_error == 4.4e-7:
+                # Including rare results
+                assert a == pytest.approx(b, rel=0.01, abs=1e-9)
+
+
+def test_errors_increase_with_cycles():
+    '''Clones could only have one mutation, so the errors became rarer in large clones (bug 11).'''
+    rates = []
+    for cycles in (4, 12, 20):
+        pcr = ri.PCRDups('inheff', cycles, inheff_mean=0.7, inheff_sd=0.1, seed=1)
+        n_reads, n_errors = np.array(pcr.seq_clone_errors_vals).T
+        rates.append(np.sum(n_errors * pcr.seq_clone_errors_freq) / np.sum(n_reads * pcr.seq_clone_errors_freq))
+    assert rates == sorted(rates)
+    assert rates[0] == pytest.approx(0.00025, rel=0.05)
+    assert rates[-1] == pytest.approx(0.0015, rel=0.05)
 
 
 def test_clone_and_error_probabilities():
@@ -31,8 +92,7 @@ def test_clone_and_error_probabilities():
     p_a = [ None if a is None else 1.0 for a in sizes ]
     total = sum( p for p in p_a if p is not None )
     p_a = [ None if p is None else p / total for p in p_a ]
-    np.random.seed(1)
-    errors = ri.adjust_dist_of_ampl_errors(p_a, 150, BASE, 50, 1e-3)
+    errors = ri.get_ampl_error_distrib(p_a, 150, BASE, 1e-3)
     ratio = 0.5
     result = ri.generate_pcr_dups_error_log_distrib(p_a, ratio, BASE, errors)
     mean = sum( a * p for a, p in zip(sizes, p_a) if a is not None )

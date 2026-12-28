@@ -83,19 +83,19 @@
    "rad_alleles/msp_1.alleles.fa.gz": "389f9941857e7409",
    "rad_alleles/msp_2.alleles.fa.gz": "9384b9d5154395b6",
    "rad_alleles/msp_3.alleles.fa.gz": "498ebbcf42e458ee",
-   "rad_reads/msp_0.1.fa.gz": "53f1f9b5d7308fab",
-   "rad_reads/msp_0.2.fa.gz": "81f8b3a9814ffc4e",
-   "rad_reads/msp_1.1.fa.gz": "9d5e0add2bb09757",
-   "rad_reads/msp_1.2.fa.gz": "30010a46d231afbc",
-   "rad_reads/msp_2.1.fa.gz": "63a967a632a227aa",
-   "rad_reads/msp_2.2.fa.gz": "9602b29d8d616a86",
-   "rad_reads/msp_3.1.fa.gz": "6d1c1d7a53336692",
-   "rad_reads/msp_3.2.fa.gz": "087cd6c5b63c5589",
+   "rad_reads/msp_0.1.fa.gz": "9eb55fdb8ce51d62",
+   "rad_reads/msp_0.2.fa.gz": "f415eca58fe4364a",
+   "rad_reads/msp_1.1.fa.gz": "a155a9efa87be603",
+   "rad_reads/msp_1.2.fa.gz": "719fac3474037d6d",
+   "rad_reads/msp_2.1.fa.gz": "7006b123686b5479",
+   "rad_reads/msp_2.2.fa.gz": "81dcae1037141e4e",
+   "rad_reads/msp_3.1.fa.gz": "23adce5f992aabf0",
+   "rad_reads/msp_3.2.fa.gz": "03e347528f946e2d",
    "radinitio.log": "10c0846738bd5588",
    "ref_loci_vars/reference_rad_loci.fa.gz": "e017cb1e43855ee7",
    "ref_loci_vars/reference_rad_loci.stats.gz": "c05fe5f98fa2a568",
    "ref_loci_vars/ri_master.vcf.gz": "61335dd7c1178905",
-   "sequenced_clone_distrib.tsv": "33a3844bf0eaed2e"
+   "sequenced_clone_distrib.tsv": "9c3bb108ac140a92"
   },
   "sdrad_inheffbeta": {
    "msprime_vcfs/chr1.vcf.gz": "f19fd95180106de0",
@@ -107,19 +107,19 @@
    "rad_alleles/msp_1.alleles.fa.gz": "389f9941857e7409",
    "rad_alleles/msp_2.alleles.fa.gz": "9384b9d5154395b6",
    "rad_alleles/msp_3.alleles.fa.gz": "498ebbcf42e458ee",
-   "rad_reads/msp_0.1.fa.gz": "53f1f9b5d7308fab",
-   "rad_reads/msp_0.2.fa.gz": "81f8b3a9814ffc4e",
-   "rad_reads/msp_1.1.fa.gz": "464ccc3f5fdf8936",
-   "rad_reads/msp_1.2.fa.gz": "076a36e16a9eb40f",
-   "rad_reads/msp_2.1.fa.gz": "63a967a632a227aa",
-   "rad_reads/msp_2.2.fa.gz": "9602b29d8d616a86",
-   "rad_reads/msp_3.1.fa.gz": "6d1c1d7a53336692",
-   "rad_reads/msp_3.2.fa.gz": "087cd6c5b63c5589",
+   "rad_reads/msp_0.1.fa.gz": "cea87a22135ca9fb",
+   "rad_reads/msp_0.2.fa.gz": "b74d2833473bd266",
+   "rad_reads/msp_1.1.fa.gz": "a155a9efa87be603",
+   "rad_reads/msp_1.2.fa.gz": "719fac3474037d6d",
+   "rad_reads/msp_2.1.fa.gz": "7006b123686b5479",
+   "rad_reads/msp_2.2.fa.gz": "81dcae1037141e4e",
+   "rad_reads/msp_3.1.fa.gz": "23adce5f992aabf0",
+   "rad_reads/msp_3.2.fa.gz": "03e347528f946e2d",
    "radinitio.log": "7d0fcc3d28833711",
    "ref_loci_vars/reference_rad_loci.fa.gz": "e017cb1e43855ee7",
    "ref_loci_vars/reference_rad_loci.stats.gz": "c05fe5f98fa2a568",
    "ref_loci_vars/ri_master.vcf.gz": "61335dd7c1178905",
-   "sequenced_clone_distrib.tsv": "1e6aca234f566d25"
+   "sequenced_clone_distrib.tsv": "c02329d33a434a36"
   },
   "sdrad_lognormal": {
    "msprime_vcfs/chr1.vcf.gz": "f19fd95180106de0",
@@ -143,7 +143,7 @@
    "ref_loci_vars/reference_rad_loci.fa.gz": "e017cb1e43855ee7",
    "ref_loci_vars/reference_rad_loci.stats.gz": "c05fe5f98fa2a568",
    "ref_loci_vars/ri_master.vcf.gz": "61335dd7c1178905",
-   "sequenced_clone_distrib.tsv": "ce9a78f5e6fe0159"
+   "sequenced_clone_distrib.tsv": "8fabceed22b7805b"
   },
   "sdrad_logskewnormal": {
    "msprime_vcfs/chr1.vcf.gz": "f19fd95180106de0",
@@ -167,7 +167,7 @@
    "ref_loci_vars/reference_rad_loci.fa.gz": "e017cb1e43855ee7",
    "ref_loci_vars/reference_rad_loci.stats.gz": "c05fe5f98fa2a568",
    "ref_loci_vars/ri_master.vcf.gz": "61335dd7c1178905",
-   "sequenced_clone_distrib.tsv": "ef503867267d7b0a"
+   "sequenced_clone_distrib.tsv": "3da7f404e8687ab6"
   },
   "sdrad_ts": {
    "msprime_vcfs/chr1.vcf.gz": "1d5819593f4f55cd",
