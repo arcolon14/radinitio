@@ -22,75 +22,84 @@ CIGAR strings of alleles and reads.
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
-# Split CIGAR string into CIGAR list
-def split_cigar_str(cigar):
+# These functions are not used for now. They are kept to add the CIGARs of the alleles and reads.
+
+def split_cigar_str(cigar : str) -> list:
+    '''
+    Split a CIGAR into its operations.
+    Args:
+        cigar : (str) CIGAR, e.g., `100M2D50M`. Only M, I, and D are supported
+    Returns:
+        splitcig : (list) Operations, e.g., [`100M`, `2D`, `50M`]
+    '''
     splitcig = []
     prev = 0
     for i, c in enumerate(cigar):
         if c in ('M', 'I', 'D'):
             splitcig.append(cigar[prev:i+1])
-            prev=i+1
+            prev = i + 1
     return splitcig
 
-# Extracts a read CIGAR from its locus CIGAR.
-def extract_read_cigar(cigar, start, read_len, allele_seq):
-    # Convert CIGAR from CIGAR string to CIGAR list
-    cig_l = split_cigar_str(cigar)
-    cig_n = []
-    ref_consumed = 0
+def extract_read_cigar(cigar : str, start : int, read_len : int, allele_seq : str) -> list:
+    '''
+    Extract the CIGAR of a read from the CIGAR of its allele. The bases of the reference locus
+    before and after the read are added as `H`. This is not standard: in SAM files, `H` is for the
+    bases of the read that are not aligned.
+    Args:
+        cigar :      (str) CIGAR of the allele, aligned to the reference locus
+        start :      (int) First position of the read in the allele (0-based)
+        read_len :   (int) Length of the read
+        allele_seq : (str) Sequence of the reference locus. Only its length is used, for the last `H`.
+                     It is not the sequence of the allele, which has another length if there are indels
+    Returns:
+        read_cigar : (list) Operations of the read, e.g., [`20H`, `100M`, `2D`, `50M`, `828H`]
+    '''
+    read_cigar = []
     ref_len = len(allele_seq)
+    ref_consumed = 0
     read_consumed = 0
-    # Check CIGAR operations
-    for op in cig_l:
-        type = op[-1]
-        if not type in ('M','D','I'):
-            raise Exception('MDI')
+    for op in split_cigar_str(cigar):
+        op_type = op[-1]
         size = int(op[:-1])
-        # Fast forward to the read region.
-        if len(cig_n) == 0:
-            # For Matches
-            if type == 'M':
+        # Fast forward to the start of the read. `start` is converted to a position in the reference.
+        if len(read_cigar) == 0:
+            if op_type == 'M':
                 if ref_consumed + size <= start:
                     ref_consumed += size
                     continue
                 elif ref_consumed < start:
-                    consume = start - ref_consumed
-                    ref_consumed += consume
-                    size -= consume
-            # For Deletions
-            if type == 'D':
+                    # The read starts inside this match
+                    size -= start - ref_consumed
+                    ref_consumed = start
+            elif op_type == 'D':
                 start += size
                 ref_consumed += size
                 continue
-            # For Insertions
-            elif type == 'I':
+            elif op_type == 'I':
                 start -= size
                 if ref_consumed <= start:
                     continue
-                else:
-                    size = ref_consumed - start
-            # For Clipped regions at the end
+                # The read starts inside this insertion
+                size = ref_consumed - start
             if ref_consumed > 0:
-                cig_n.append('{}H'.format(ref_consumed))
-        # Write the cigar operations within the reads.
-        if type == 'M': # For Match
+                read_cigar.append(f'{ref_consumed}H')
+        # Add the operations of the read
+        if op_type == 'M':
             consume = min(size, read_len - read_consumed)
-            cig_n.append('{}M'.format(consume))
+            read_cigar.append(f'{consume}M')
             read_consumed += consume
             ref_consumed += consume
-        elif type == 'D': # For Dels
-            cig_n.append(op)
+        elif op_type == 'D':
+            read_cigar.append(op)
             ref_consumed += size
-        elif type == 'I': # For Ins
+        elif op_type == 'I':
             consume = min(size, read_len - read_consumed)
-            cig_n.append('{}I'.format(consume))
+            read_cigar.append(f'{consume}I')
             read_consumed += consume
-        # Break after the read.
+        # Stop at the end of the read
         if read_consumed == read_len:
             if ref_consumed < ref_len:
-                cig_n.append('{}H'.format(ref_len - ref_consumed))
+                read_cigar.append(f'{ref_len - ref_consumed}H')
             break
-        else:
-            assert read_consumed < read_len
-    # Return new CIGAR string for the read
-    return cig_n
+        assert read_consumed < read_len
+    return read_cigar

@@ -38,7 +38,8 @@ Done:
 Next, in this order:
 
 - [ ] **Update the `msprime` code** (plan in section 8), then save a new baseline, since the results will change
-- [ ] Review the code, one module at a time (section 11)
+- [x] Review the code, one module at a time (section 11)
+- [ ] Fix the problems found in the review, in the order of section 11
 - [ ] Add CIGARs
 - [ ] Add multiprocessing
 - [ ] Run the tests automatically with GitHub Actions
@@ -48,7 +49,7 @@ The bugs come before the baseline so that wrong results are not saved as the ref
 
 ## 2. Known bugs
 
-Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 are in all versions since 1.2.0, including 1.2.5. They are fixed on `dev`.
+Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 are in all versions since 1.2.0, including 1.2.5. They are fixed on `dev`. Bug 13 is also in 1.2.5, and is not fixed yet (section 11).
 
 | # | Bug | Where | Test |
 |---|---|---|---|
@@ -64,6 +65,7 @@ Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 a
 | 10 | [x] With a high depth/complexity ratio, the PCR duplicate rate is reported as 0% | `generate_pcr_dups_error_log_distrib` | `test_duplicate_rate_with_high_ratio` |
 | 11 | [x] PCR errors are underestimated in large clones | `mutated_node_freq`, `adjust_dist_of_ampl_errors` | `test_errors_increase_with_cycles` |
 | 12 | [x] Runs never finish with no migration between populations, or with a negative growth rate | `simple_msp_island_model` | `test_wrong_island_model_parameters` |
+| 13 | [ ] The sequencing errors of read 2 are reversed: more frequent at the start of the read | `sequence_read_pair` | To add |
 
 Notes:
 
@@ -188,6 +190,7 @@ With each module:
 - [x] `test_genome.py`: chromosome lists, gzipped FASTA, minimum length, invalid characters
 - [x] Loci: limits of the ddRAD insert range
 - [x] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
+- [x] `test_cigar.py`, `test_dropout.py`: CIGARs of random reads, and dropout at the level of the reads
 - [x] `test_command.py`: the help and README have all the options, with their default values, options that are not valid, and the output of each stage
 - [x] `test_sequencing.py`: reads match their allele when the error rate is 0, read 2 is reverse-complemented, sequencing errors, PCR mutations, and clones
 - [ ] Options: invalid settings are rejected (done for the library, mutation, and demographic options)
@@ -479,7 +482,29 @@ Every function and class has a docstring with a description, its arguments, and 
 | [x] | `pcr.py` |
 | [x] | `sequencing.py` |
 | [x] | `pipeline.py`, `__main__.py` |
-| [ ] | `cigar.py`, `dropout.py` (unused for now) |
+| [x] | `cigar.py`, `dropout.py` (unused for now) |
+
+### Priorities
+
+Proposed order for the fixes below. Each group is one commit. **To confirm (Angel).**
+
+Before 1.3.0, since the results are wrong or information is lost without an error:
+
+1. [ ] Reads (`sequencing.py`): errors of read 2 (bug 13), barcodes, unused FASTQ read pair, samples with few alleles, and compression level
+2. [ ] Samples (`alleles.py`, `variants.py`, `population.py`): find the genotypes by name, with the new sample names (section 9)
+3. [ ] Loci (`loci.py`): loci with Ns, no kept loci, ddRAD loci near the start of a chromosome, and the insert size range
+4. [ ] Input genome (`genome.py`): missing or repeated chromosomes, empty sequences, and `chr1,chr2`
+5. [ ] Command line and log: do not erase the log of a previous run, ignored PCR options, empty runs, add the command to the log, clear errors for options that are not valid, and typos
+
+If there is time, or in a later version:
+
+6. [ ] Weights for the incomplete digestion in ddRAD (section 9). Discuss first.
+7. [ ] Remaining small fixes: cutsite indels, headers in `msprime_vcfs/`, enzyme names, warnings, and Python-only errors
+8. [ ] Decide if VCFs from other programs are supported
+
+Low priority: PHRED scores, `cigar.py` (with the new CIGARs), and `dropout.py`.
+
+Groups 1 to 3 change the results of a given seed, so they need a new baseline.
 
 ### Future fixes: `genome.py`
 
@@ -635,6 +660,15 @@ Improvements:
 - [ ] In Python, the recombination rate cannot be an integer (0)
 - [ ] Typos: `completed completed` in the last line of the log, and `raditio version` in the help
 - [ ] Add the command to the log, to be able to repeat a run
+
+### Future fixes: `cigar.py`, `dropout.py`
+
+Low priority, since they are not used. They will be reviewed again when they are.
+
+- [ ] `extract_read_cigar`: the clips (`H`) count bases of the reference, which is not standard in SAM. Rename the `allele_seq` argument: it needs the length of the reference locus, not the allele.
+- [ ] `write_read_dropout_log`: loci without any reads in all the samples are missing from the file, instead of reported as dropped
+- [ ] `write_read_dropout_log`: the locus IDs do not have padding (`t98n`), so they do not match those in `dropped_alleles.tsv.gz` (`t098n`)
+- [ ] `extract_sample_reads`: FASTQ files are not supported
 
 ### Future fixes: all modules
 

@@ -25,84 +25,93 @@ Allele dropout at the read level.
 import gzip
 import os
 
-#
-# Function to calculate allele dropout at a read level
-#
-# Class to store the per-read information
-class ri_read:
-    def __init__(self, locus_id, sample_id, allele_i, clone_id):
-        self.name   = locus_id
-        self.loc    = 't{}{}'.format(int(locus_id[1:-1]), locus_id[-1])
-        self.sam    = sample_id
-        self.allele = int(allele_i) - 1
-        self.clone  = int(clone_id)
-    def __str__(self):
-        return('{}\t{}\t{}\t{}'.format(self.loc, self.sam, self.allele, self.clone))
+# Allele dropout at the level of the reads: alleles without enough coverage in a sample. The alleles
+# dropped by variants in the cutsites are found in `extract_rad_alleles()` instead.
+# These functions are not used for now.
 
-# Read fasta and extract values for a single sample
-def extract_sample_reads(sample, reads_dir):
-    # Output: sample read list
-    sample_reads = list()
-    # Open fasta
-    sample_fa = '{}/{}.1.fa.gz'.format(reads_dir, sample)
-    for line in gzip.open(sample_fa, 'rt'):
-        if line[0] != '>':
-            # Only process fasta headers
-            continue
-        # Remove unwanted characters from header (newline, `>`, read-pair id, etc)
-        # >t098n:msp_0:a2:4:1/1
-        # Structure of a radinitio read fasta header
-        fields = line.strip('\n')[1:].split('/')[0]
-        # Split into read elements
-        fields = fields.split(':')
-        if int(fields[4]) != 1:
-            # Keep only the first read of each clone; aka remove PCR duplicates
-            continue
-        # store as ri_read class
-        read = ri_read(fields[0], fields[1], fields[2][1], fields[3])
-        sample_reads.append(read)
+class ri_read:
+    '''
+    Origin of a read, from its name.
+    Attributes:
+        name :   (str) Locus ID
+        loc :    (str) Locus ID without the padding, e.g., `t98n` for `t098n`
+        sam :    (str) Sample ID
+        allele : (int) Index of the allele, 0 or 1
+        clone :  (int) Number of the clone in the sample, from 1
+    '''
+    def __init__(self, locus_id, sample_id, allele_i, clone_id):
+        self.name = locus_id
+        self.loc = f't{int(locus_id[1:-1])}{locus_id[-1]}'
+        self.sam = sample_id
+        self.allele = int(allele_i) - 1
+        self.clone = int(clone_id)
+    def __str__(self):
+        return f'{self.loc}\t{self.sam}\t{self.allele}\t{self.clone}'
+
+def extract_sample_reads(sample : str, reads_dir : str) -> list:
+    '''
+    Find the origin of the reads of a sample, without PCR duplicates.
+    Args:
+        sample :    (str) Sample ID
+        reads_dir : (str) Path to the directory with the reads, in FASTA format
+    Returns:
+        sample_reads : (list) One ri_read object per clone
+    '''
+    sample_reads = []
+    # FIXME: Reads in FASTQ format are not supported
+    with gzip.open(f'{reads_dir}/{sample}.1.fa.gz', 'rt') as reads:
+        for line in reads:
+            if not line.startswith('>'):
+                continue
+            # locus:sample:allele:clone:duplicate/read, e.g., >t098n:msp_0:a2:4:1/1
+            locus, sample_id, allele, clone, duplicate = line.strip('\n')[1:].split('/')[0].split(':')
+            # Keep only the first read of each clone
+            if int(duplicate) == 1:
+                sample_reads.append(ri_read(locus, sample_id, allele[1], clone))
     return sample_reads
 
-# Loop through samples and extract info for all reads
-def extract_reads_all_samples(samples, reads_dir, ploidy=2):
+def extract_reads_all_samples(samples : list, reads_dir : str, ploidy : int=2) -> dict:
+    '''
+    Count the reads of each allele in all the samples, without PCR duplicates.
+    Args:
+        samples :   (list) Sample IDs
+        reads_dir : (str) Path to the directory with the reads, in FASTA format
+        ploidy :    (int) Number of alleles per locus
+    Returns:
+        allele_cov_dict : (dict) { locus ID : [ reads of allele 1 in each sample, reads of allele 2 ] }.
+                          The IDs do not have padding. Loci without any reads are not included
+    '''
     assert type(samples) == list
     assert os.path.exists(reads_dir)
-    # Allele coverage dictionary
-    allele_cov_dict = dict()
-    # Parse all samples
-    for sam_i, sample in enumerate(samples):
-        # Extract sample reads
-        sample_reads = extract_sample_reads(sample, reads_dir)
-        # Loop over reads and add to dictionary
-        for read in sample_reads:
-            # Set default to allele coverage dictionary
-            alleles_val = [ None for _ in range(ploidy) ]
-            for i in range(ploidy):
-                samples_allele = [ 0 for _ in range(len(samples)) ]
-                alleles_val[i] = samples_allele
-            allele_cov_dict.setdefault(read.loc, alleles_val)
-            allele_cov_dict[read.loc][read.allele][sam_i] += 1
-    # Return dictionary of per-sample allele coverage
+    allele_cov_dict = {}
+    for sample_i, sample in enumerate(samples):
+        for read in extract_sample_reads(sample, reads_dir):
+            if read.loc not in allele_cov_dict:
+                allele_cov_dict[read.loc] = [ [0] * len(samples) for _ in range(ploidy) ]
+            allele_cov_dict[read.loc][read.allele][sample_i] += 1
     return allele_cov_dict
 
-# After creating coverage dictionary, write into log
-def write_read_dropout_log(samples, reads_dir, out_dir, min_cov=3):
+def write_read_dropout_log(samples : list, reads_dir : str, out_dir : str, min_cov : int=3) -> None:
+    '''
+    Save the alleles without enough reads to `dropped_alleles_reads.tsv`. It has one row per locus
+    and allele, and one column per sample, with 1 for the dropped alleles and 0 for the others.
+    Args:
+        samples :   (list) Sample IDs
+        reads_dir : (str) Path to the directory with the reads, in FASTA format
+        out_dir :   (str) Path to the output directory
+        min_cov :   (int) Minimum number of reads to keep an allele, without PCR duplicates
+    Returns:
+        None
+    '''
     assert type(samples) == list
     assert os.path.exists(reads_dir)
     assert os.path.exists(out_dir)
     assert type(min_cov) == int
-    # Generate the allele coverage dictionary
     allele_cov_dict = extract_reads_all_samples(samples, reads_dir)
-    # Create output tsv file
-    out_f = open('{}/dropped_alleles_reads.tsv'.format(out_dir), 'w')
-    out_f.write('allele_id\t{}\n'.format('\t'.join(samples)))
-    # Loop through dictionary and save output
-    for locus in sorted(allele_cov_dict):
-        this_loc = allele_cov_dict[locus]
-        for a_i, allele in enumerate(this_loc):
-            # Create new list to determine kept or loss alleles
-            allele_tally = [ '0' for _ in range(len(allele)) ]
-            for i, cov in enumerate(allele):
-                if cov < min_cov:
-                    allele_tally[i] = '1' # Means allele was dropped
-            out_f.write('{}_a{}\t{}\n'.format(locus, a_i+1, '\t'.join(allele_tally)))
+    with open(f'{out_dir}/dropped_alleles_reads.tsv', 'w') as out_f:
+        out_f.write('\t'.join(['allele_id'] + samples) + '\n')
+        # FIXME: Loci without any reads in all the samples are missing, instead of dropped
+        for locus in sorted(allele_cov_dict):
+            for allele_i, coverages in enumerate(allele_cov_dict[locus]):
+                dropped = [ '1' if coverage < min_cov else '0' for coverage in coverages ]
+                out_f.write('\t'.join([f'{locus}_a{allele_i+1}'] + dropped) + '\n')
