@@ -22,35 +22,65 @@ Population simulations with msprime.
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
+import copy
 import gzip
 import os
 import sys
 
 import msprime
 import numpy as np
+import tskit
 
 from .genome import Chromosome
 from .rng import derive_seed
 
-# Function to generate the popmap from msprime model
-def write_popmap(popmap_file, population_configurations, ploidy = 2):
-    popmap = open(popmap_file, 'w')
-    sample = 0
-    sam_list = []
-    # parse the population configurations and count samples
-    for i, pop in enumerate(population_configurations):
-        assert pop.sample_size % ploidy == 0
-        for _ in range(pop.sample_size // ploidy):
-            sam_list.append( (sample, i) )
-            sample += 1
-    # determine padding for samples and populations
-    pad_s = '0{}d'.format(len(str(sam_list[-1][0])))
-    pad_p = '0{}d'.format(len(str(sam_list[-1][1])))
-    # Write popmap from sample list
-    for s in sam_list:
-        sam = 'msp_' + str(format(s[0], pad_s))
-        pop = 'pop'  + str(format(s[1], pad_p))
-        popmap.write('{}\t{}\n'.format(sam, pop))
+# Population options class
+# Defines the demographic model, the samples, and the mutation rate
+class PopulationOptions:
+    def __init__(self,
+                 demography,                # msprime.Demography object
+                 samples,                   # Number of (diploid) individuals of each population: { name : number }
+                 mutation_rate=7e-8,
+                 ancestry_model=None,       # Model used by msprime.sim_ancestry(). None is the standard coalescent
+                 seed=None):                # If set, use it for msprime instead of the main seed of the run
+        assert isinstance(demography, msprime.Demography)
+        assert type(samples) is dict
+        assert mutation_rate >= 0
+        names = [ pop.name for pop in demography.populations ]
+        for name, n_indv in samples.items():
+            if name not in names:
+                sys.exit(f'Error: Population `{name}` is not in the demographic model. Its populations are: {", ".join(names)}.')
+            assert n_indv >= 0
+        # Always sample in the order of the populations in the model
+        self.samples = { name : samples[name] for name in names if samples.get(name, 0) > 0 }
+        if not self.samples:
+            sys.exit('Error: No individuals are sampled from the demographic model.')
+        self.demography = demography
+        self.mut_rate = mutation_rate
+        self.ancestry_model = ancestry_model
+        self.seed = seed
+    def __str__(self):
+        text = f'''msprime demographic model options:
+    Mutation rate:           {self.mut_rate:.6g}
+    Number of populations:   {self.demography.num_populations}'''
+        for pop in self.demography.populations:
+            text += f'''
+    {pop.name}:
+        Ne:                  {pop.initial_size:g}
+        Growth rate:         {pop.growth_rate or 0:g}
+        Sampled individuals: {self.samples.get(pop.name, 0)}'''
+        if self.demography.num_populations > 1:
+            text += '\n    Migration matrix:'
+            for row in self.demography.migration_matrix:
+                text += f'\n        {[ float(rate) for rate in row ]}'
+        if self.demography.num_events > 0:
+            text += f'\n    Number of past events:   {self.demography.num_events}'
+        return text
+
+# Names of the populations in the island model: pop0, pop1, etc.
+def get_population_names(n_pops):
+    pad = len(str(n_pops - 1))
+    return [ f'pop{i:0{pad}d}' for i in range(n_pops) ]
 
 # Check the parameters of the island model
 # Some of them would keep msprime running forever, since the samples may never share an ancestor
@@ -72,8 +102,22 @@ def check_island_model_parameters(n_seq_indv, pop_eff_size, n_pops, mutation_rat
         sys.exit(f'Error: The growth rate ({growth_rate:g}) must be 0 or more. With a negative growth rate, the '
                  'populations are larger the further back in time, and may never share an ancestor.')
 
+# Make the island model: populations of the same size, with symmetric migration
+def island_model(n_seq_indv=10, pop_eff_size=5000, n_pops=2, mutation_rate=7e-8, pop_immigration_rate=0.001, growth_rate=0.0):
+    # Check the parameters
+    check_island_model_parameters(n_seq_indv, pop_eff_size, n_pops, mutation_rate, pop_immigration_rate, growth_rate)
+    # `pop_immigration_rate` is the total immigration rate of each population, per generation
+    # msprime uses the rate between each pair of populations
+    pair_rate = pop_immigration_rate / (n_pops - 1) if n_pops > 1 else 0
+    demography = msprime.Demography.island_model([pop_eff_size] * n_pops, pair_rate, growth_rate=[growth_rate] * n_pops)
+    names = get_population_names(n_pops)
+    for pop, name in zip(demography.populations, names):
+        pop.name = name
+    return PopulationOptions(demography, { name : n_seq_indv for name in names }, mutation_rate)
+
 # Make simple msprime island model
-# TODO: Upgrade to MSPRIME v1
+# Returns the arguments of the old `msprime.simulate()` function. RADinitio now uses `island_model()`, and
+# this is kept for existing scripts.
 def simple_msp_island_model(n_seq_indv, pop_eff_size, n_pops, mutation_rate=7e-8, pop_immigration_rate=0.001, growth_rate=0.0):
     # Check the parameters
     check_island_model_parameters(n_seq_indv, pop_eff_size, n_pops, mutation_rate, pop_immigration_rate, growth_rate)
@@ -102,45 +146,105 @@ def simple_msp_island_model(n_seq_indv, pop_eff_size, n_pops, mutation_rate=7e-8
         msprime_simulate_args['migration_matrix'] = migration_matrix
     return msprime_simulate_args
 
+# Convert the arguments of the old `msprime.simulate()` function into population options
+# Does nothing if they are already a PopulationOptions object
+def get_population_options(population_opts, ploidy=2):
+    if isinstance(population_opts, PopulationOptions):
+        return population_opts
+    assert type(population_opts) is dict, 'The population options must be a PopulationOptions object, or a dictionary with msprime.simulate() arguments.'
+    args = dict(population_opts)
+    pops = copy.deepcopy(args.pop('population_configurations', None))
+    mutation_rate = args.pop('mutation_rate', None)
+    if pops is None or mutation_rate is None:
+        sys.exit('Error: The msprime arguments must include `population_configurations` and `mutation_rate`.')
+    migration_matrix = args.pop('migration_matrix', None)
+    events = args.pop('demographic_events', None)
+    pop_eff_size = args.pop('Ne', None)
+    ancestry_model = args.pop('model', None)
+    seed = args.pop('random_seed', None)
+    # The others are set by RADinitio (e.g., the length), or do not apply to it
+    args = [ arg for arg, value in args.items() if value is not None ]
+    if args:
+        sys.exit(f'Error: These msprime arguments are not supported by RADinitio: {", ".join(args)}.')
+    samples = {}
+    for pop, name in zip(pops, get_population_names(len(pops))):
+        # Keep the names given by the user
+        pop.metadata = { 'name' : name, **(pop.metadata or {}) }
+        n_seqs = pop.sample_size or 0
+        assert n_seqs % ploidy == 0
+        samples[pop.metadata['name']] = n_seqs // ploidy
+    demography = msprime.Demography.from_old_style(
+        pops,
+        migration_matrix=migration_matrix,
+        demographic_events=events,
+        Ne=1 if pop_eff_size is None else pop_eff_size,
+        ignore_sample_size=True)
+    return PopulationOptions(demography, samples, mutation_rate, ancestry_model, seed)
+
+# Function to generate the popmap from the population options
+def write_popmap(popmap_file, population_opts):
+    population_opts = get_population_options(population_opts)
+    # Population of each sample, in the same order as in the simulations
+    pops = [ pop for pop, n_indv in population_opts.samples.items() for _ in range(n_indv) ]
+    pad = len(str(len(pops) - 1))
+    with open(popmap_file, 'w') as popmap:
+        for i, pop in enumerate(pops):
+            popmap.write(f'msp_{i:0{pad}d}\t{pop}\n')
+
 # Print msprime parameters
-def print_msp_params(msprime_simulate_args, log_file):
-    # Print msprime options
-    pop_conf = msprime_simulate_args['population_configurations']
-    print(f'''\nmsprime demographic model options:
-    Mutation rate:           {msprime_simulate_args['mutation_rate']:.6g}
-    Number of populations:   {len(pop_conf)}''', file=log_file, flush=True)
-    for i in range(len(pop_conf)):
-        print(f'    Pop {i+1} Ne:                {pop_conf[i].initial_size}', file=log_file, flush=True)
-        print(f'    Pop {i+1} sample size:       {pop_conf[i].sample_size//2}', file=log_file, flush=True)
-    if len(pop_conf) > 1:
-        print('    Migration matrix:',  file=log_file, flush=True)
-        mig_mat = msprime_simulate_args['migration_matrix']
-        for row in mig_mat:
-            print('            ', row,  file=log_file, flush=True)
+def print_msp_params(population_opts, log_file):
+    print(f'\n{get_population_options(population_opts)}', file=log_file, flush=True)
+
+# Remove the sites in which all the samples have the same allele
+# This only happens when there are several mutations at the same site, e.g., 0 > 1 > 0
+def remove_invariant_sites(tree_seq):
+    n_mutations = np.bincount(tree_seq.mutations_site, minlength=tree_seq.num_sites)
+    variant = tskit.Variant(tree_seq)
+    invariant = []
+    for site in np.flatnonzero(n_mutations > 1):
+        variant.decode(site)
+        if len(np.unique(variant.genotypes)) == 1:
+            invariant.append(site)
+    return tree_seq.delete_sites(invariant) if invariant else tree_seq
 
 # Function to do msprime simulations for one chromosome
-def sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path, seed=None):
+def sim_one_chromosome(population_opts, chromosome, vcf_path, seed=None):
+    population_opts = get_population_options(population_opts)
     assert isinstance(chromosome, Chromosome)
     assert chromosome.rec is not None and type(chromosome.rec) == float
-    # Seed msprime, unless the user already did so in the msprime arguments
-    if seed is not None and msprime_simulate_args.get('random_seed') is None:
-        msprime_simulate_args = {
-            **msprime_simulate_args,
-            'random_seed' : derive_seed(seed, 'msprime', chromosome.id, n_bits=32) }
-    simulation = msprime.simulate(
-        **msprime_simulate_args,
-        length = chromosome.len,
-        recombination_rate = chromosome.rec)
+    # The population options can have their own seed
+    if population_opts.seed is not None:
+        seed = population_opts.seed
+    ancestry_seed, mutation_seed = None, None
+    if seed is not None:
+        ancestry_seed = derive_seed(seed, 'msprime', chromosome.id, n_bits=32)
+        mutation_seed = derive_seed(seed, 'msprime_mutations', chromosome.id, n_bits=32)
+    # Simulate the genealogies
+    tree_seq = msprime.sim_ancestry(
+        population_opts.samples,
+        demography = population_opts.demography,
+        sequence_length = chromosome.len,
+        recombination_rate = chromosome.rec,
+        model = population_opts.ancestry_model,
+        random_seed = ancestry_seed)
+    # Add the mutations. The alleles are 0 and 1, and `merge_vcf` replaces them with nucleotides.
+    tree_seq = msprime.sim_mutations(
+        tree_seq,
+        rate = population_opts.mut_rate,
+        model = msprime.BinaryMutationModel(),
+        random_seed = mutation_seed)
+    tree_seq = remove_invariant_sites(tree_seq)
     # Convert into the 1-based positions of the VCF
-    vcf_positions = lambda positions: np.floor(positions).astype(int) + 1
+    vcf_positions = lambda positions: np.asarray(positions).astype(int) + 1
     with gzip.open(vcf_path, 'wt') as vcf_file:
-        simulation.write_vcf(vcf_file, 2, position_transform=vcf_positions)
+        tree_seq.write_vcf(vcf_file, position_transform=vcf_positions)
 
 # TODO: Update reporting here
-def sim_all_chromosomes(msprime_simulate_args, genome_dict, out_dir, seed=None):
+def sim_all_chromosomes(population_opts, genome_dict, out_dir, seed=None):
+    population_opts = get_population_options(population_opts)
     assert os.path.isdir(out_dir)
     for chrom_name in sorted(genome_dict):
         print('    {}...'.format(chrom_name), flush=True)
         chromosome = genome_dict[chrom_name]
         vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
-        sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path, seed)
+        sim_one_chromosome(population_opts, chromosome, vcf_path, seed)

@@ -1,6 +1,7 @@
 '''
 Demographic models, and their parameters.
 '''
+import gzip
 import importlib.resources
 
 import demes
@@ -48,8 +49,9 @@ def diversity_and_fst(demography, populations):
 ])
 def test_wrong_island_model_parameters(options, message):
     '''Some of these used to run forever, without any message (bug 12).'''
-    with pytest.raises(SystemExit, match=message):
-        ri.simple_msp_island_model(**{'n_seq_indv' : 5, 'pop_eff_size' : 5000.0, **options})
+    for island_model in (ri.island_model, ri.simple_msp_island_model):
+        with pytest.raises(SystemExit, match=message):
+            island_model(**{'n_seq_indv' : 5, 'pop_eff_size' : 5000.0, **options})
 
 
 @pytest.mark.parametrize('options', [
@@ -58,8 +60,9 @@ def test_wrong_island_model_parameters(options, message):
     dict(n_pops=3, growth_rate=0.01),
 ])
 def test_valid_island_model_parameters(options):
-    model = ri.simple_msp_island_model(n_seq_indv=5, pop_eff_size=5000.0, **options)
-    msprime.simulate(**model, length=1e4, recombination_rate=3e-8, random_seed=1)
+    model = ri.island_model(n_seq_indv=5, pop_eff_size=5000.0, **options)
+    ts = msprime.sim_ancestry(model.samples, demography=model.demography, sequence_length=1e4, random_seed=1)
+    assert ts.num_individuals == 5 * options['n_pops']
 
 
 def test_wrong_parameter_in_command(tmp_path):
@@ -70,11 +73,9 @@ def test_wrong_parameter_in_command(tmp_path):
 
 
 def test_island_example_is_the_default_model():
-    model = ri.simple_msp_island_model(n_seq_indv=10, pop_eff_size=5000.0, n_pops=2)
-    default = msprime.Demography.from_old_style(
-        model['population_configurations'], migration_matrix=model['migration_matrix'], ignore_sample_size=True)
+    default = ri.island_model().demography
     example = load_example('island')
-    assert [ p.name for p in example.populations ] == ['pop0', 'pop1']
+    assert [ p.name for p in example.populations ] == [ p.name for p in default.populations ] == ['pop0', 'pop1']
     assert [ p.initial_size for p in example.populations ] == [ p.initial_size for p in default.populations ]
     assert np.array_equal(example.migration_matrix, default.migration_matrix)
     assert example.num_events == 0
@@ -122,3 +123,86 @@ def test_founder_example():
     (main, founder), (fst,) = diversity_and_fst(demography, ['main', 'founder'])
     assert founder < main / 2
     assert fst > 0.3
+
+
+def simulate_sites(population_opts, tmp_path, length=40_000, seed=1):
+    '''Positions and alleles (sites x sequences) of the VCF of one chromosome.'''
+    chromosome = ri.Chromosome('chr1', 'A' * length)
+    chromosome.rec = 3e-8
+    ri.sim_one_chromosome(population_opts, chromosome, tmp_path / 'chr1.vcf.gz', seed)
+    with gzip.open(tmp_path / 'chr1.vcf.gz', 'rt') as vcf:
+        records = [ line.rstrip('\n').split('\t') for line in vcf if not line.startswith('#') ]
+    positions = [ int(record[1]) for record in records ]
+    return positions, np.array([ [ int(a) for gt in record[9:] for a in gt.split('|') ] for record in records ])
+
+
+def test_old_msprime_arguments():
+    '''Scripts can still use the arguments of the old msprime.simulate() function.'''
+    options = dict(n_seq_indv=5, pop_eff_size=2000, n_pops=3, mutation_rate=1e-7, pop_immigration_rate=0.002, growth_rate=0.001)
+    new = ri.island_model(**options)
+    old = ri.get_population_options(ri.simple_msp_island_model(**options))
+    assert old.demography.is_equivalent(new.demography)
+    assert old.samples == new.samples == {'pop0' : 5, 'pop1' : 5, 'pop2' : 5}
+    assert old.mut_rate == new.mut_rate
+
+
+def test_old_msprime_arguments_with_custom_model(tmp_path):
+    '''Different sizes and samples, a population without samples, and a split.'''
+    arguments = {
+        'mutation_rate' : 1e-7,
+        'population_configurations' : [
+            msprime.PopulationConfiguration(sample_size=4, initial_size=1000),
+            msprime.PopulationConfiguration(sample_size=6, initial_size=3000, metadata={'name' : 'north'}),
+            msprime.PopulationConfiguration(initial_size=5000)],
+        'demographic_events' : [
+            msprime.MassMigration(time=100, source=0, dest=2),
+            msprime.MassMigration(time=100, source=1, dest=2)],
+        'random_seed' : 5}
+    model = ri.get_population_options(arguments)
+    assert model.samples == {'pop0' : 2, 'north' : 3}
+    # The arguments given by the user do not change
+    assert arguments['population_configurations'][0].metadata is None
+    ri.write_popmap(tmp_path / 'popmap.tsv', arguments)
+    assert (tmp_path / 'popmap.tsv').read_text() == 'msp_0\tpop0\nmsp_1\tpop0\nmsp_2\tnorth\nmsp_3\tnorth\nmsp_4\tnorth\n'
+    # Its own seed replaces the one of the run
+    first, second = ( simulate_sites(arguments, tmp_path, seed=seed) for seed in (1, 2) )
+    assert first[0] == second[0]
+    assert first[1].shape[1] == 10
+
+
+def test_wrong_population_options():
+    with pytest.raises(SystemExit, match='not supported by RADinitio: length, num_replicates'):
+        ri.get_population_options({**ri.simple_msp_island_model(5, 5000, 2), 'length' : 1000, 'num_replicates' : 2})
+    demography = ri.island_model().demography
+    with pytest.raises(SystemExit, match='`pop5` is not in the demographic model'):
+        ri.PopulationOptions(demography, {'pop5' : 3})
+    with pytest.raises(SystemExit, match='No individuals'):
+        ri.PopulationOptions(demography, {'pop0' : 0})
+
+
+def test_popmap_with_many_populations(tmp_path):
+    ri.write_popmap(tmp_path / 'popmap.tsv', ri.island_model(n_seq_indv=1, n_pops=11))
+    lines = (tmp_path / 'popmap.tsv').read_text().splitlines()
+    assert lines[0] == 'msp_00\tpop00' and lines[-1] == 'msp_10\tpop10'
+
+
+def test_simulated_sites(tmp_path):
+    '''One variant per position, which differs between the samples, even with a very high mutation rate.'''
+    positions, alleles = simulate_sites(ri.island_model(n_seq_indv=3, mutation_rate=1e-5), tmp_path, length=2000)
+    assert len(positions) > 500
+    assert positions == sorted(set(positions))
+    assert min(positions) >= 1 and max(positions) <= 2000
+    assert set(np.unique(alleles)) == {0, 1}
+    assert np.all((alleles.sum(axis=1) > 0) & (alleles.sum(axis=1) < alleles.shape[1]))
+
+
+def test_simulations_match_theory(tmp_path):
+    '''Diversity from the VCF files, for the default model.'''
+    model = ri.island_model(n_seq_indv=6)
+    diversity = []
+    for seed in range(200):
+        _, alleles = simulate_sites(model, tmp_path, length=20_000, seed=seed)
+        freq = alleles[:, :12].mean(axis=1)
+        diversity.append(np.sum(2 * freq * (1 - freq)) * 12 / 11 / 20_000)
+    error = np.std(diversity) / np.sqrt(len(diversity))
+    assert abs(np.mean(diversity) - 4 * 10_000 * MUTATION_RATE) < 4 * error

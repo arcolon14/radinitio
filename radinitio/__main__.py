@@ -276,7 +276,7 @@ def main():
         # If only generating variants
         if args.make_population is True:
             # Define msprime population options
-            msprime_simulate_args = ri.simple_msp_island_model(
+            population_opts = ri.island_model(
                 n_seq_indv=args.n_seq_indv,
                 pop_eff_size=args.pop_eff_size,
                 n_pops=args.n_pops,
@@ -289,7 +289,7 @@ def main():
                 genome_fa = args.genome,
                 chromosomes = chromosomes,
                 chrom_recomb_rates = recomb_rate,
-                msprime_simulate_args = msprime_simulate_args,
+                msprime_simulate_args = population_opts,
                 mutation_opts = muts_opts,
                 min_seq_len = args.min_seq_len,
                 seed = args.seed)
@@ -343,7 +343,7 @@ def main():
         # Default to running the whole pipeline - radinitio.simulate()
         else:
             # Define msprime population options
-            msprime_simulate_args = ri.simple_msp_island_model(
+            population_opts = ri.island_model(
                 n_seq_indv=args.n_seq_indv,
                 pop_eff_size=args.pop_eff_size,
                 n_pops=args.n_pops,
@@ -368,7 +368,7 @@ def main():
                 genome_fa = args.genome,
                 chromosomes = chromosomes,
                 chrom_recomb_rates = recomb_rate,
-                msprime_simulate_args = msprime_simulate_args,
+                msprime_simulate_args = population_opts,
                 library_opts = library_opts,
                 mutation_opts = muts_opts,
                 pcr_opts = pcr_opts,

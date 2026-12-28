@@ -32,7 +32,7 @@ from .library import LibraryOptions
 from .loci import extract_reference_rad_loci
 from .mutations import MutationModel
 from .pcr import PCRDups
-from .population import print_msp_params, sim_all_chromosomes, write_popmap
+from .population import get_population_options, print_msp_params, sim_all_chromosomes, write_popmap
 from .sequencing import sequence_library
 from .utils import __version__, now, print_dependencies
 from .variants import create_rad_pos_set_dict, filter_rad_variants, merge_vcf
@@ -57,7 +57,8 @@ def simulate(
         seed = None):
 
     # Check variables and classes
-    assert type(msprime_simulate_args) == dict
+    # PopulationOptions object, or a dictionary with the arguments of the old `msprime.simulate()`
+    population_opts = get_population_options(msprime_simulate_args)
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
@@ -78,7 +79,7 @@ def simulate(
             print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
     else:
         print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
-    print_msp_params(msprime_simulate_args, sys.stdout)
+    print_msp_params(population_opts, sys.stdout)
     print(f'\n{mutation_opts}', flush=True)
     print(f'\n{library_opts}', flush=True)
     print(f'\n{pcr_opts}', flush=True)
@@ -100,11 +101,11 @@ def simulate(
 
     # Run msprime
     print('\nSimulating chromosomes with msprime...', flush=True)
-    sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir, seed)
+    sim_all_chromosomes(population_opts, genome_dict, msprime_vcf_dir, seed)
     # Write the population map.
     print('\nWriting the popmap.tsv...', flush=True)
     popmap_file = '{}/popmap.tsv'.format(out_dir)
-    write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
+    write_popmap(popmap_file, population_opts)
     # Merge and process variants.
     print('\nMerging msprime VCFs and generating variants...', flush=True)
     merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts, seed)
@@ -147,7 +148,8 @@ def make_population(
         seed = None):
 
     # Check variables and classes
-    assert type(msprime_simulate_args) == dict
+    # PopulationOptions object, or a dictionary with the arguments of the old `msprime.simulate()`
+    population_opts = get_population_options(msprime_simulate_args)
     assert isinstance(mutation_opts, MutationModel)
 
     # Create the output directory.
@@ -166,7 +168,7 @@ def make_population(
             print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
     else:
         print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
-    print_msp_params(msprime_simulate_args, sys.stdout)
+    print_msp_params(population_opts, sys.stdout)
     print('\n{}'.format(mutation_opts), flush=True)
 
     # Load and check the genome
@@ -186,11 +188,11 @@ def make_population(
 
     # Run msprime
     print('\nSimulating chromosomes with msprime...', flush=True)
-    sim_all_chromosomes(msprime_simulate_args, genome_dict, msprime_vcf_dir, seed)
+    sim_all_chromosomes(population_opts, genome_dict, msprime_vcf_dir, seed)
     # Write the population map.
     print('\nWriting the popmap.tsv...', flush=True)
     popmap_file = f'{out_dir}/popmap.tsv'
-    write_popmap(popmap_file, msprime_simulate_args['population_configurations'])
+    write_popmap(popmap_file, population_opts)
     # Merge and process variants.
     print('\nMerging msprime VCFs and generating variants...', flush=True)
     merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts, seed)

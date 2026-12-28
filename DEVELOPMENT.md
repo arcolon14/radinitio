@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 12 are fixed on `dev`. Next is the `msprime` update (plan in section 8).
+**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The code has been split into modules (section 5). Bugs 9 to 12 are fixed on `dev`. The `msprime` update is in progress (section 8): step 1 is done.
 
 ## Contents
 
@@ -128,7 +128,7 @@ Results barely change up to 12 cycles. PCR duplicate rates do not change.
 
 ## 3. Open questions
 
-- [ ] **Several variants at one position.** `merge_vcf` can write two records for the same position, e.g., `A>C` twice. This was the case for 214 positions out of 35,137 variants in a 3 Mb test with default options. An allele that carries both has no single correct sequence. The cause is that the old `msprime` function places mutations between bases, and they are rounded to the same base in the VCF. The `msprime` update solves this (section 8). Version 1.2.5 still has this problem.
+- [x] **Several variants at one position.** `merge_vcf` can write two records for the same position, e.g., `A>C` twice. This was the case for 214 positions out of 35,137 variants in a 3 Mb test with default options. An allele that carries both has no single correct sequence. The cause is that the old `msprime` function places mutations between bases, and they are rounded to the same base in the VCF. Solved on `dev` with the new `msprime` functions. Version 1.2.5 still has this problem.
 - [ ] **Published results.** Do bugs 1 to 4 affect results that were already published or shared?
 - [ ] **Unused functions.** Which of those listed in section 5 are used in outside scripts?
 
@@ -165,7 +165,7 @@ First set:
 - [x] `test_alleles.py`: alleles made from known variants, on both strands
 - [x] `test_mutations.py`: probabilities of each substitution model
 - [x] `test_pcr.py`: PCR errors match simulated clones, clone probabilities match a direct calculation, all models finish, and duplicate rates are correct with high ratios
-- [x] `test_population.py`: parameters of the island model, and diversity and Fst of the example demographies
+- [x] `test_population.py`: parameters of the island model, conversion of the old `msprime` arguments, simulated sites, and diversity and Fst of the example demographies
 - [x] `test_pipeline.py`: every allele can be rebuilt from the genome, VCF, and genotypes
 - [x] `test_pipeline.py`: reference alleles match the genome, and the dropped allele log matches the alleles
 
@@ -209,7 +209,7 @@ Later:
 | [x] | `enzymes.py` | `known_enzymes`, `known_enz_names`, `known_enz_set`, `RestrictionEnzyme` |
 | [x] | `library.py` | `LibraryOptions` |
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
-| [x] | `population.py` | `simple_msp_island_model`, `print_msp_params`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
+| [x] | `population.py` | `PopulationOptions`, `island_model`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
 | [x] | `mutations.py` | `substitution_matrices`, `MutationModel` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
@@ -323,14 +323,17 @@ Diversity was the same (within 1%) in these single runs. This needs more replica
 
 The steps are separate commits, each one tested. All of them change the simulated variants for a given seed, so the baseline is updated in each step.
 
-**Step 1. New functions, same model**
+**Step 1. New functions, same model** (done)
 
-- [ ] Add a class for the population options, similar to `LibraryOptions`: demography, samples per population, and mutation rate
-- [ ] Replace `simulate()` with `sim_ancestry()` and `sim_mutations()`, and the island model with `Demography.island_model()`
-- [ ] Keep accepting the old `msprime_simulate_args` in the Python functions, by converting them with `Demography.from_old_style()`
-- [ ] Use separate seeds for the genealogy, substitutions, and indels
-- [ ] Set the minimum `msprime` version in `pyproject.toml`
-- [ ] Test that diversity and Fst match the old function
+- [x] `PopulationOptions` class: demography, samples per population, and mutation rate
+- [x] Replace `simulate()` with `sim_ancestry()` and `sim_mutations()`, and the island model with `Demography.island_model()`
+- [x] Keep accepting the old `msprime_simulate_args` in the Python functions. `get_population_options()` converts them, including past events. `simple_msp_island_model()` still returns the old arguments, for existing scripts, and `radinitio` uses the new `island_model()`.
+- [x] Use separate seeds for the genealogy and mutations. Indels will have their own in step 5.
+- [x] Set the minimum `msprime` version: 1.3.4. Versions 1.3.0 and 1.3.3 failed to import in a new Python 3.11 environment.
+- [x] Remove sites without variation in the samples
+- [x] Test that diversity and Fst match the old function. With 1,050 replicates of 40 kb in a model with growth, the mean diversity was 0.00354 with both.
+
+Mutations use alleles 0 and 1 for now, with at most one variant per position, and `merge_vcf` still chooses the nucleotides. Steps 3 and 4 will replace this.
 
 **Step 2. Demographies**
 
@@ -344,7 +347,7 @@ The steps are separate commits, each one tested. All of them change the simulate
 - [ ] Stop with a clear message if a custom demography can never finish, or if a population does not exist
 - [ ] Report the diversity of each population, and Fst, in the log
 - [ ] Save the model in the output directory as a `demes` file, so that the run can be repeated or edited
-- [ ] Accept any `msprime.Demography` in the Python functions
+- [x] Accept any `msprime.Demography` in the Python functions, with `PopulationOptions`
 - [ ] Add a README section on demographies
 - [x] Test the diversity and Fst of the example files
 
@@ -352,7 +355,6 @@ The steps are separate commits, each one tested. All of them change the simulate
 
 - [ ] Take REF from the genome, and use the `msprime` substitution models. Keep the names `equal`, `ts`, and `tv`.
 - [ ] Set the mutation rate to 0 in regions with Ns
-- [ ] Remove sites without variation in the samples
 - [ ] Simplify `merge_vcf`, which will no longer choose the alleles of substitutions
 
 **Step 4. Sites with three or more alleles**
