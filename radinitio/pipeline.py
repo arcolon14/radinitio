@@ -32,18 +32,118 @@ from .library import LibraryOptions
 from .loci import extract_reference_rad_loci
 from .mutations import MutationModel
 from .pcr import PCRDups
-from .population import get_population_options, print_msp_params, save_demography, sim_all_chromosomes, write_popmap
+from .population import (
+    PopulationOptions, get_population_options, print_msp_params, save_demography, sim_all_chromosomes, write_popmap)
 from .sequencing import sequence_library
 from .utils import __version__, now, print_dependencies
 from .variants import create_rad_pos_set_dict, filter_rad_variants, merge_vcf
 
-#
-# MAIN WRAPPER OPTIONS
-# They run all or several parts of the pipeline.
-# Are called by `__main__` and `radinitio` wrapper
-#
+# The four stages of the pipeline are `simulate()`, `make_population()`, `make_library_seq()`, and
+# `tally_rad_loci()`. The `radinitio` command runs one of them. The other functions are the steps
+# that they have in common.
 
-# Main simulation wrapper - default in `__main__`
+def print_target_sequences(chromosomes : list, min_seq_len : int) -> None:
+    '''
+    Report which sequences of the genome are used.
+    Args:
+        chromosomes : (list or None) IDs of the chromosomes, or None for all of them
+        min_seq_len : (int) Minimum length of the sequences, in bp. Only reported if using all of them
+    Returns:
+        None
+    '''
+    if chromosomes is None:
+        print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
+        if min_seq_len > 0:
+            print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
+    else:
+        print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+
+def set_recombination_rates(genome_dict : dict, chrom_recomb_rates) -> None:
+    '''
+    Set the recombination rate of each chromosome.
+    Args:
+        genome_dict :        (dict) Chromosome objects, by their ID. Modified by this function
+        chrom_recomb_rates : (float or dict) Rate per base and generation, either the same for all the
+                             chromosomes, or a dictionary with the rate of each one
+    Returns:
+        None
+    '''
+    assert type(chrom_recomb_rates) in [dict, float]
+    for chrom in genome_dict:
+        if type(chrom_recomb_rates) == dict:
+            assert chrom in chrom_recomb_rates
+            genome_dict[chrom].rec = chrom_recomb_rates[chrom]
+        else:
+            genome_dict[chrom].rec = chrom_recomb_rates
+
+def simulate_variants(
+        out_dir : str,
+        genome_dict : dict,
+        population_opts : PopulationOptions,
+        mutation_opts : MutationModel,
+        seed : int) -> None:
+    '''
+    Simulate the variants of all the chromosomes, and save them with the population map and the
+    demographic model.
+    Args:
+        out_dir :         (str) Path to the output directory. Its `msprime_vcfs` and `ref_loci_vars`
+                          directories must exist
+        genome_dict :     (dict) Chromosome objects, by their ID
+        population_opts : (PopulationOptions) Options of the populations
+        mutation_opts :   (MutationModel) Model for the mutations
+        seed :            (int or None) Main seed of the run
+    Returns:
+        None
+    '''
+    msprime_vcf_dir = f'{out_dir}/msprime_vcfs'
+    print('\nSimulating chromosomes with msprime...', flush=True)
+    sim_all_chromosomes(population_opts, genome_dict, msprime_vcf_dir, seed, mutation_opts)
+    print('\nWriting the popmap.tsv...', flush=True)
+    write_popmap(f'{out_dir}/popmap.tsv', population_opts)
+    save_demography(population_opts, f'{out_dir}/demography.yaml')
+    print('\nMerging msprime VCFs and generating variants...', flush=True)
+    merge_vcf(genome_dict, msprime_vcf_dir, f'{out_dir}/ref_loci_vars', mutation_opts, seed)
+
+def simulate_library(
+        out_dir : str,
+        genome_dict : dict,
+        genome_vcf_dir : str,
+        popmap_file : str,
+        library_opts : LibraryOptions,
+        mutation_opts : MutationModel,
+        pcr_opts : PCRDups,
+        seed : int) -> None:
+    '''
+    Extract the RAD loci and the alleles of each sample, and sequence them.
+    Args:
+        out_dir :        (str) Path to the output directory. Its `ref_loci_vars`, `rad_alleles`, and
+                         `rad_reads` directories must exist
+        genome_dict :    (dict) Chromosome objects, by their ID
+        genome_vcf_dir : (str) Path to the directory with the merged VCF (`ri_master.vcf.gz`)
+        popmap_file :    (str) Path to the population map
+        library_opts :   (LibraryOptions) Library options
+        mutation_opts :  (MutationModel) Model used to choose the PCR mutations
+        pcr_opts :       (PCRDups) Model for the PCR duplicates and errors
+        seed :           (int or None) Main seed of the run
+    Returns:
+        None
+    '''
+    rad_alleles_dir = f'{out_dir}/rad_alleles'
+    ref_loci_dict = extract_reference_rad_loci(genome_dict, f'{out_dir}/ref_loci_vars', library_opts)
+    if len(ref_loci_dict) == 0:
+        print('No RAD loci retained.')
+        return
+    print('\nFiltering RAD variants...', flush=True)
+    loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
+    rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, genome_vcf_dir, library_opts)
+    print('\nExtracting RAD alleles...', flush=True)
+    # Closed by `extract_rad_alleles()`
+    allele_log = gzip.open(f'{rad_alleles_dir}/dropped_alleles.tsv.gz', 'wt')
+    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts, log_f=allele_log)
+    pcr_opts.print_seq_clone_dist(out_dir)
+    print('\nSequencing library...', flush=True)
+    sequence_library(f'{out_dir}/rad_reads', popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts, seed)
+
 def simulate(
         out_dir,
         genome_fa,
@@ -55,90 +155,49 @@ def simulate(
         pcr_opts = PCRDups(),
         min_seq_len = 0,
         seed = None):
-
-    # Check variables and classes
-    # PopulationOptions object, or a dictionary with the arguments of the old `msprime.simulate()`
+    '''
+    Run the whole pipeline: simulate the variants of a population, and then prepare and sequence a
+    RAD library. This is the default of the `radinitio` command (`--simulate-all`).
+    Args:
+        out_dir :               (str) Path to the output directory. It must exist, without the
+                                directories of a previous run
+        genome_fa :             (str) Path to the genome (FASTA, can be gzipped)
+        chromosomes :           (list or None) IDs of the chromosomes, or None for all of them
+        chrom_recomb_rates :    (float or dict) Recombination rate, see `set_recombination_rates()`
+        msprime_simulate_args : (PopulationOptions or dict) Options of the populations, or the
+                                arguments of the old `msprime.simulate()`
+        library_opts :          (LibraryOptions) Library options
+        mutation_opts :         (MutationModel) Model for the mutations
+        pcr_opts :              (PCRDups) Model for the PCR duplicates and errors
+        min_seq_len :           (int) Minimum length of the sequences, in bp
+        seed :                  (int) Main seed of the run. If None, the results are not repeatable
+    Returns:
+        None
+    '''
     population_opts = get_population_options(msprime_simulate_args)
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
-
-    # Create the output directory.
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
-    msprime_vcf_dir = '{}/msprime_vcfs'.format(out_dir)
-    master_vcf_dir  = '{}/ref_loci_vars'.format(out_dir)
-    rad_alleles_dir = '{}/rad_alleles'.format(out_dir)
-    rad_reads_dir   = '{}/rad_reads'.format(out_dir)
-    for d in [msprime_vcf_dir, master_vcf_dir, rad_alleles_dir, rad_reads_dir]:
-        os.mkdir(d)
+    for name in ['msprime_vcfs', 'ref_loci_vars', 'rad_alleles', 'rad_reads']:
+        os.mkdir(f'{out_dir}/{name}')
 
-    if chromosomes is None:
-        print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
-        if min_seq_len > 0:
-            print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
-    else:
-        print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+    print_target_sequences(chromosomes, min_seq_len)
     print_msp_params(population_opts, sys.stdout)
     print(f'\n{mutation_opts}', flush=True)
     print(f'\n{library_opts}', flush=True)
     print(f'\n{pcr_opts}', flush=True)
 
-    # Load the genome.
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
-    if not len(genome_dict) > 0:
-        print('No chromosomes/scaffolds loaded.')
+    if len(genome_dict) == 0:
+        print('No chromosomes/scaffolds loaded.', flush=True)
         return
+    set_recombination_rates(genome_dict, chrom_recomb_rates)
+    simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed)
+    simulate_library(out_dir, genome_dict, f'{out_dir}/ref_loci_vars', f'{out_dir}/popmap.tsv',
+                     library_opts, mutation_opts, pcr_opts, seed)
 
-    # Assign the chromosome recombination rates.
-    assert type(chrom_recomb_rates) in [dict, float]
-    for c in genome_dict:
-        if type(chrom_recomb_rates) == dict:
-            assert c in chrom_recomb_rates
-            genome_dict[c].rec = chrom_recomb_rates[c]
-        else:
-            genome_dict[c].rec = chrom_recomb_rates
-
-    # Run msprime
-    print('\nSimulating chromosomes with msprime...', flush=True)
-    sim_all_chromosomes(population_opts, genome_dict, msprime_vcf_dir, seed, mutation_opts)
-    # Write the population map.
-    print('\nWriting the popmap.tsv...', flush=True)
-    popmap_file = '{}/popmap.tsv'.format(out_dir)
-    write_popmap(popmap_file, population_opts)
-    # Save the demographic model.
-    save_demography(population_opts, f'{out_dir}/demography.yaml')
-    # Merge and process variants.
-    print('\nMerging msprime VCFs and generating variants...', flush=True)
-    merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts, seed)
-
-    # Extract reference RAD loci and generate loci dictionary.
-    ref_loci_dict = extract_reference_rad_loci(genome_dict, master_vcf_dir, library_opts)
-    if not len(ref_loci_dict) > 0:
-        print('No RAD loci retained.')
-        return
-
-    # Filter RAD variants
-    # 1. Generate loci position set for filtering
-    loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
-    # 2. Filter
-    print('\nFiltering RAD variants...', flush=True)
-    rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, master_vcf_dir, library_opts)
-    # Extract RAD alleles
-    print('\nExtracting RAD alleles...', flush=True)
-    # Create log for dropped alleles
-    allele_log = gzip.open('{}/dropped_alleles.tsv.gz'.format(rad_alleles_dir), 'wt')
-    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts, log_f=allele_log)
-    # Print the distribution of PCR clone sizes.
-    pcr_opts.print_seq_clone_dist(out_dir)
-    # Sequence samples
-    print('\nSequencing library...', flush=True)
-    sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts, seed)
-
-
-# Function to run RADinito variant generation and processing
-# Starts with reference genome, msprime model params, and mutation options
-# Produces msprime VCF, popmap, and processed genomic VCF
 def make_population(
         out_dir,
         genome_fa,
@@ -148,106 +207,73 @@ def make_population(
         mutation_opts = MutationModel(),
         min_seq_len = 0,
         seed = None):
-
-    # Check variables and classes
-    # PopulationOptions object, or a dictionary with the arguments of the old `msprime.simulate()`
+    '''
+    Run only the first part of the pipeline: simulate the variants of a population
+    (`--make-population`). The output can be used in several runs of `make_library_seq()`.
+    Args:
+        Same as in `simulate()`
+    Returns:
+        None
+    '''
     population_opts = get_population_options(msprime_simulate_args)
     assert isinstance(mutation_opts, MutationModel)
-
-    # Create the output directory.
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
     out_dir = out_dir.rstrip('/')
-    msprime_vcf_dir = f'{out_dir}/msprime_vcfs'
-    master_vcf_dir  = f'{out_dir}/ref_loci_vars'
-    for d in [msprime_vcf_dir, master_vcf_dir]:
-        os.mkdir(d)
+    for name in ['msprime_vcfs', 'ref_loci_vars']:
+        os.mkdir(f'{out_dir}/{name}')
 
-
-    if chromosomes is None:
-        print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
-        if min_seq_len > 0:
-            print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
-    else:
-        print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+    print_target_sequences(chromosomes, min_seq_len)
     print_msp_params(population_opts, sys.stdout)
-    print('\n{}'.format(mutation_opts), flush=True)
+    print(f'\n{mutation_opts}', flush=True)
 
-    # Load and check the genome
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
-    if len(genome_dict) < 1:
+    if len(genome_dict) == 0:
         print('No chromosomes/scaffolds loaded.', flush=True)
         return
+    set_recombination_rates(genome_dict, chrom_recomb_rates)
+    simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed)
 
-    # Assign the chromosome recombination rates.
-    assert type(chrom_recomb_rates) in [dict, float]
-    for c in genome_dict:
-        if type(chrom_recomb_rates) == dict:
-            assert c in chrom_recomb_rates
-            genome_dict[c].rec = chrom_recomb_rates[c]
-        else:
-            genome_dict[c].rec = chrom_recomb_rates
-
-    # Run msprime
-    print('\nSimulating chromosomes with msprime...', flush=True)
-    sim_all_chromosomes(population_opts, genome_dict, msprime_vcf_dir, seed, mutation_opts)
-    # Write the population map.
-    print('\nWriting the popmap.tsv...', flush=True)
-    popmap_file = f'{out_dir}/popmap.tsv'
-    write_popmap(popmap_file, population_opts)
-    # Save the demographic model.
-    save_demography(population_opts, f'{out_dir}/demography.yaml')
-    # Merge and process variants.
-    print('\nMerging msprime VCFs and generating variants...', flush=True)
-    merge_vcf(genome_dict, msprime_vcf_dir, master_vcf_dir, mutation_opts, seed)
-
-
-# Provide a breakdown of the number of RAD loci in the genome following library parameters
-# Starts with a reference genome and library parameters
-# Returns reference loci fasta and loci status breakdown
 def tally_rad_loci(
         out_dir,
         genome_fa,
         chromosomes = None,
         library_opts = LibraryOptions(),
         min_seq_len = 0):
-
-    # Check variables and classes
+    '''
+    Only find the RAD loci of the genome, and report the number with each status
+    (`--tally-rad-loci`). Unlike the other stages, this function opens the log.
+    Args:
+        out_dir :      (str) Path to the output directory. It must exist
+        genome_fa :    (str) Path to the genome (FASTA, can be gzipped)
+        chromosomes :  (list or None) IDs of the chromosomes, or None for all of them
+        library_opts : (LibraryOptions) Library options
+        min_seq_len :  (int) Minimum length of the sequences, in bp
+    Returns:
+        None
+    '''
     assert isinstance(library_opts, LibraryOptions)
-
-    # Create the output directory.
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
-    reference_dir  = f'{out_dir}/ref_loci_vars'
+    reference_dir = f'{out_dir}/ref_loci_vars'
     if not os.path.exists(reference_dir):
         os.mkdir(reference_dir)
 
-    # Open the log and report parameters.
-    sys.stdout = open(f'{out_dir}/radinitio.log', "w")
+    # FIXME: From Python, everything printed after calling this function also goes to the log. The
+    # `radinitio` command opens the log too, so it is opened twice.
+    sys.stdout = open(f'{out_dir}/radinitio.log', 'w')
     print(f'RADinitio version {__version__}', flush=True)
     print(f'radinitio.tally_rad_loci started on {now()}.\n', flush=True)
     print_dependencies()
-    if chromosomes is None:
-        print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
-        if min_seq_len > 0:
-            print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
-    else:
-        print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+    print_target_sequences(chromosomes, min_seq_len)
     print(f'\n{library_opts}', flush=True)
 
-    # Load and check the genome
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
-    if len(genome_dict) > 0:
-        # Extract reference RAD loci and generate loci dictionary.
-        ref_loci_dict = extract_reference_rad_loci(genome_dict, reference_dir, library_opts)
-    else:
+    if len(genome_dict) == 0:
         print('No chromosomes/scaffolds loaded.', flush=True)
-    return
+        return
+    extract_reference_rad_loci(genome_dict, reference_dir, library_opts)
 
-#
-# Simulate library generation and sequencing
-# Starts with the genome-wide VCF from msprime/merge_vcf and/or `make_population()`
-# Returns reference loci, allele fasta, reads fasta
 def make_library_seq(
         out_dir,
         genome_fa,
@@ -258,67 +284,38 @@ def make_library_seq(
         pcr_opts = PCRDups(),
         min_seq_len = 0,
         seed = None):
-
-    # Check variables and classes
+    '''
+    Run only the second part of the pipeline: prepare and sequence a RAD library, with the variants
+    of a previous run (`--make-library-seq`).
+    Args:
+        make_pop_sim_dir : (str) Path to the output directory of `make_population()` or
+                           `simulate()`. It must be different from `out_dir`
+        The others are the same as in `simulate()`
+    Returns:
+        None
+    '''
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
     make_pop_sim_dir = make_pop_sim_dir.rstrip('/')
     assert out_dir != make_pop_sim_dir
-
-    # Check needed input/outputs
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
-    #   Check the `make_population` directory
+    # Check the files of the previous run
     assert os.path.exists(make_pop_sim_dir)
-    #   Check the genome-wide VCF
     genome_vcf_dir = f'{make_pop_sim_dir}/ref_loci_vars'
     assert os.path.exists(f'{genome_vcf_dir}/ri_master.vcf.gz')
-    #   Check popmap
     popmap_file = f'{make_pop_sim_dir}/popmap.tsv'
     assert os.path.exists(popmap_file)
+    for name in ['ref_loci_vars', 'rad_alleles', 'rad_reads']:
+        os.mkdir(f'{out_dir}/{name}')
 
-    # Create the output directory.
-    ref_loci_dir = f'{out_dir}/ref_loci_vars'
-    rad_alleles_dir = f'{out_dir}/rad_alleles'
-    rad_reads_dir   = f'{out_dir}/rad_reads'
-    for d in [ref_loci_dir, rad_alleles_dir, rad_reads_dir]:
-        os.mkdir(d)
-
-    if chromosomes is None:
-        print('Target sequences not specified. Simulating over all sequences in the reference genome.', flush=True)
-        if min_seq_len > 0:
-            print(f'    Keeping sequences larger than {min_seq_len:,} bp.', flush=True)
-    else:
-        print(f'Simulating for {len(chromosomes):,} target sequences.', flush=True)
+    print_target_sequences(chromosomes, min_seq_len)
     print(f'\n{library_opts}', flush=True)
     print(f'\n{pcr_opts}', flush=True)
 
-    # Load and check the genome
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
-    if len(genome_dict) < 1:
+    if len(genome_dict) == 0:
         print('No chromosomes/scaffolds loaded.', flush=True)
         return
-
-    # Extract reference RAD loci and generate loci dictionary.
-    ref_loci_dict = extract_reference_rad_loci(genome_dict, ref_loci_dir, library_opts)
-    if not len(ref_loci_dict) > 0:
-        print('No RAD loci retained.')
-        return
-
-    # Filter RAD variants
-    # 1. Generate loci position set for filtering
-    loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
-    # 2. Filter
-    print('\nFiltering RAD variants...', flush=True)
-    rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, genome_vcf_dir, library_opts)
-    # Extract RAD alleles
-    print('\nExtracting RAD alleles...', flush=True)
-    # Create log for dropped alleles
-    allele_log = gzip.open('{}/dropped_alleles.tsv.gz'.format(rad_alleles_dir), 'wt')
-    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts, log_f=allele_log)
-    # Print the distribution of PCR clone sizes.
-    pcr_opts.print_seq_clone_dist(out_dir)
-    # Sequence samples
-    print('\nSequencing library...', flush=True)
-    sequence_library(rad_reads_dir, popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts, seed)
+    simulate_library(out_dir, genome_dict, genome_vcf_dir, popmap_file, library_opts, mutation_opts, pcr_opts, seed)

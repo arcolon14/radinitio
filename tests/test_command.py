@@ -1,0 +1,147 @@
+'''
+Command-line options, their documentation, and functions shared by the stages of the pipeline.
+'''
+import argparse
+import re
+import sys
+from pathlib import Path
+from unittest import mock
+
+import pytest
+
+import radinitio as ri
+import radinitio.__main__ as command
+from helpers import plant, random_sequence, run_command, write_fasta
+
+README = Path(__file__).parent.parent / 'README.md'
+
+
+@pytest.fixture(scope='module')
+def genome(tmp_path_factory):
+    path = tmp_path_factory.mktemp('genome') / 'genome.fa.gz'
+    write_fasta(path, {'chr1' : plant(random_sequence(8000, seed=1, avoid=['CCTGCAGG']), 4000, 'CCTGCAGG')})
+    return path
+
+
+def parse(genome, out_dir, *options):
+    argv = ['radinitio', '--genome', str(genome), '--out-dir', str(out_dir)] + [ str(option) for option in options ]
+    with mock.patch.object(sys, 'argv', argv):
+        return command.parse_args()
+
+
+def documented_options(text, pattern):
+    '''Returns { option : default value }, from the start of each item.'''
+    options = {}
+    for item in re.split(r'\n(?=\s*`?-)', text):
+        match = re.match(pattern, item)
+        if match:
+            default = re.search(r"\(default = [`']?([^)`']*)", item)
+            options[match[1]] = default[1] if default else None
+    return options
+
+
+@pytest.fixture(scope='module')
+def parser_options(genome, tmp_path_factory):
+    '''Options of the parser, and their values without any options.'''
+    parsers = []
+    parse_args = argparse.ArgumentParser.parse_args
+    def save_parser(parser):
+        parsers.append(parser)
+        return parse_args(parser)
+    with mock.patch.object(argparse.ArgumentParser, 'parse_args', save_parser):
+        args = parse(genome, tmp_path_factory.mktemp('out'))
+    actions = { string : action.dest for action in parsers[0]._actions for string in action.option_strings if string.startswith('--') }
+    return { option : getattr(args, dest, None) for option, dest in actions.items() }
+
+
+@pytest.mark.parametrize('source', ['help', 'README'])
+def test_documented_options(parser_options, source):
+    '''All the options are documented, with the default values of the code.'''
+    if source == 'help':
+        documented = documented_options(command.usage, r'\s*(?:-\w, )?(--[\w-]+)')
+        missing = set()
+    else:
+        documented = documented_options(README.read_text(), r'`(?:-\w`, `)?(--[\w-]+)`')
+        missing = {'--version'}
+    assert set(documented) == set(parser_options) - missing
+    for option, default in documented.items():
+        if default is None or option == '--seed':
+            continue
+        value = parser_options[option]
+        assert (float(default) if isinstance(value, (int, float)) else default) == (value if value is not None else 'None'), option
+
+
+def test_options_reach_the_simulation(genome, tmp_path):
+    args = parse(genome, tmp_path, '--library-type', 'ddRAD', '--enz', 'EcoRI', '--min-insert', 200, '--max-insert', 400, '--coverage', 7,
+                 '--read-length', 100, '--lib-bar1-len', 3, '--lib-bar2-len', 4, '--lib-5-error', 0.02, '--lib-3-error', 0.03,
+                 '--lib-base-len', 900, '--lib-min-dist', 950, '--lib-max-prop-n', 0.2, '--read-out-fmt', 'FASTQ',
+                 '--mut-kappa', 4, '--mut-indel-prob', 0.05, '--pcr-model', 'lognormal', '--pcr-lognormal-sd', 0.3, '--pcr-deco-ratio', 0.5, '--seed', 1)
+    library = command.get_library_opts(args)
+    assert (library.type, library.renz_1.name, library.renz_2.name) == ('ddrad', 'EcoRI', 'MspI')
+    assert (library.ins_min, library.ins_max, library.cov, library.rlen) == (200, 400, 7, 100)
+    assert (library.bar_len, library.bar2_len, library.ierr, library.ferr) == (3, 4, 0.02, 0.03)
+    assert (library.base_len, library.min_dist, library.max_n_prop, library.out_fmt) == (900, 950, 0.2, 'fastq')
+    pcr = command.get_pcr_opts(args, library)
+    assert (pcr.ampl_model, pcr.ratio) == ('lognormal:0.3', 0.5)
+    assert str(command.get_mutation_opts(args)) == str(ri.MutationModel(kappa=4, indel_prob=0.05))
+
+
+@pytest.mark.parametrize('options, message', [
+    (['--chromosomes', 'missing.txt'], "'missing.txt' not found"),
+    (['--mut-kappa', '0'], 'must be larger than 0'),
+    (['--mut-kappa', '2', '--mut-subs-model', 'ts'], 'cannot be used together'),
+    (['--samples', 'pop0=1', '--n-seq-indv', '2'], 'cannot be used together'),
+    (['--demography', 'founder', '--n-pops', '3'], 'only applies to the island model'),
+])
+def test_invalid_options(genome, tmp_path, options, message):
+    with pytest.raises(SystemExit, match=message):
+        parse(genome, tmp_path, *options)
+
+
+def test_missing_paths(genome, tmp_path):
+    with pytest.raises(SystemExit, match='not found'):
+        parse(tmp_path / 'genome.fa', tmp_path)
+    with pytest.raises(SystemExit, match='output directory does not exist'):
+        parse(genome, tmp_path / 'other')
+
+
+@pytest.mark.parametrize('stage, name, directories', [
+    ('--make-population', 'make_population', ['msprime_vcfs', 'ref_loci_vars']),
+    ('--tally-rad-loci', 'tally_rad_loci', ['ref_loci_vars']),
+    ('--simulate-all', 'simulate', ['msprime_vcfs', 'rad_alleles', 'rad_reads', 'ref_loci_vars']),
+])
+def test_stages(genome, tmp_path, stage, name, directories):
+    '''Each stage makes its own files, reports to the log, and restores the output of the program.'''
+    stdout = sys.stdout
+    out_dir = run_command(tmp_path / 'out', '--genome', genome, '--n-seq-indv', 1, '--coverage', 1, '--seed', 1, stage)
+    assert sys.stdout is stdout
+    assert sorted( path.name for path in out_dir.iterdir() if path.is_dir() ) == directories
+    log = (out_dir / 'radinitio.log').read_text()
+    assert f'radinitio.{name} started on' in log
+    assert f'radinitio.{name} completed' in log.splitlines()[-1]
+    assert ('Random seed: 1' in log) == (name != 'tally_rad_loci')
+
+
+def test_library_needs_a_population(genome, tmp_path):
+    with pytest.raises(SystemExit, match='Need to specify'):
+        run_command(tmp_path / 'out', '--genome', genome, '--make-library-seq')
+
+
+def test_recombination_rates():
+    genome = { name : ri.Chromosome(name, 'ACGT') for name in ('a', 'b') }
+    ri.set_recombination_rates(genome, 1e-8)
+    assert [ chrom.rec for chrom in genome.values() ] == [1e-8, 1e-8]
+    ri.set_recombination_rates(genome, {'a' : 1e-9, 'b' : 0.0, 'c' : 1e-7})
+    assert [ chrom.rec for chrom in genome.values() ] == [1e-9, 0.0]
+    with pytest.raises(AssertionError):
+        ri.set_recombination_rates(genome, {'a' : 1e-9})
+
+
+def test_target_sequences(capsys):
+    ri.print_target_sequences(None, 0)
+    ri.print_target_sequences(None, 5000)
+    ri.print_target_sequences(['a', 'b'], 5000)
+    lines = capsys.readouterr().out.splitlines()
+    assert [ line.split('.')[0] for line in lines ] == [
+        'Target sequences not specified', 'Target sequences not specified',
+        '    Keeping sequences larger than 5,000 bp', 'Simulating for 2 target sequences']

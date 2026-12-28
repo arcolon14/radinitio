@@ -188,6 +188,7 @@ With each module:
 - [x] `test_genome.py`: chromosome lists, gzipped FASTA, minimum length, invalid characters
 - [x] Loci: limits of the ddRAD insert range
 - [x] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
+- [x] `test_command.py`: the help and README have all the options, with their default values, options that are not valid, and the output of each stage
 - [x] `test_sequencing.py`: reads match their allele when the error rate is 0, read 2 is reverse-complemented, sequencing errors, PCR mutations, and clones
 - [ ] Options: invalid settings are rejected (done for the library, mutation, and demographic options)
 - [x] Seeds: derived seeds do not change, and differ between tasks
@@ -226,7 +227,7 @@ Later:
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
 | [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `format_read`, `sequence_sample`, `sequence_library` |
-| [x] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq` |
+| [x] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq`, and their common steps: `print_target_sequences`, `set_recombination_rates`, `simulate_variants`, `simulate_library` |
 | [x] | `dropout.py` | `ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log` (unused, see below) |
 
 Unused functions, which nothing in the package calls:
@@ -477,7 +478,7 @@ Every function and class has a docstring with a description, its arguments, and 
 | [x] | `alleles.py` |
 | [x] | `pcr.py` |
 | [x] | `sequencing.py` |
-| [ ] | `pipeline.py`, `__main__.py` |
+| [x] | `pipeline.py`, `__main__.py` |
 | [ ] | `cigar.py`, `dropout.py` (unused for now) |
 
 ### Future fixes: `genome.py`
@@ -620,15 +621,21 @@ Errors:
 Improvements:
 
 - [ ] FASTQ: remove the read pair that is sequenced and not used. This changes the reads of a given seed.
-- [ ] FASTQ: all the bases have the same quality (37), which does not match the error rates
+- [ ] Low priority: model the PHRED scores in FASTQ. All the bases have a fixed quality of 37 on purpose, since modelling the errors in more detail was tried before and was very slow (Angel, 2026-12-27). To explore: scores that only depend on the position in the read, from its error rate. They are the same for all reads, so they only need to be calculated once.
 - [ ] Use a lower compression level for the reads. Compression takes most of the time of this step: with level 6 instead of 9, it takes a third of the time, and the files are 7% larger.
+
+### Future fixes: `pipeline.py`, `__main__.py`
+
+- [ ] **A new run in the same directory erases the log of the previous one**, including its random seed, and then fails with `FileExistsError`. Check the output directory before opening the log. This is also the case if `--make-library-seq` is given the directory of the population as its output.
+- [ ] Runs that do not simulate anything, e.g., if none of the chromosomes are found, end as `completed`, without an error
+- [ ] `--make-library-seq` ignores the options of the population, such as `--n-pops`, without a warning
+- [ ] `tally_rad_loci` opens the log by itself. From Python, everything printed afterwards also goes to the log.
+- [ ] `--pcr-cycles`, `--min-insert`, and `--max-insert` fail with a `ValueError` if they are not integers. Use `type=int`.
+- [ ] A wrong `--make-pop-sim-dir` fails with an empty `AssertionError`
+- [ ] In Python, the recombination rate cannot be an integer (0)
+- [ ] Typos: `completed completed` in the last line of the log, and `raditio version` in the help
+- [ ] Add the command to the log, to be able to repeat a run
 
 ### Future fixes: all modules
 
 - [ ] Options that are not valid stop with an `AssertionError` and a traceback. Use the same clear errors as in the demographic options.
-
-### Future fixes: found while reviewing other modules
-
-To check when reviewing each module:
-
-- [ ] `__main__.py`: the last line of the log says `completed completed`

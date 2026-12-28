@@ -17,8 +17,12 @@
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
+import argparse
 import math
-import os, sys, argparse, secrets
+import os
+import secrets
+import sys
+
 import radinitio as ri
 
 PROG = sys.argv[0]
@@ -137,14 +141,21 @@ Advanced options (can be left default for the majority of cases):
     --pcr-pol-error:      PCRDups: Probability of PCR errors.  (default = 4.4e-7)
 '''
 
-def seed_value(value):
+def seed_value(value : str) -> int:
+    '''
+    Convert the value of `--seed`, for argparse.
+    Args:
+        value : (str) Value in the command line
+    Returns:
+        seed : (int) Seed, 0 or larger. Other values are an error
+    '''
     # isdecimal() also rejects signs and decimals
     if not value.isdecimal():
         raise argparse.ArgumentTypeError(f"'{value}' is not an integer of 0 or larger")
     return int(value)
 
-# Copy the example demographic models and exit, without checking the other options (like --version)
 class CopyDemographies(argparse.Action):
+    '''Copy the example demographic models and exit, without checking the other options (like --version).'''
     def __call__(self, parser, namespace, values, option_string=None):
         for path in ri.copy_example_demographies(values):
             print(path)
@@ -153,8 +164,14 @@ class CopyDemographies(argparse.Action):
 # Options of the island model, and their default values
 ISLAND_OPTIONS = { 'n_pops' : 2, 'pop_eff_size' : 5e3, 'pop_mig_rate' : 0.001, 'pop_growth_rate' : 0.0 }
 
-# Define the population options for the simulation
-def get_population_opts(args):
+def get_population_opts(args : argparse.Namespace) -> ri.PopulationOptions:
+    '''
+    Make the options of the populations, from an island model or from a demography file.
+    Args:
+        args : (Namespace) Command-line options, from `parse_args()`
+    Returns:
+        population_opts : (PopulationOptions) Options of the populations
+    '''
     samples = None
     if args.samples is not None:
         samples = ri.parse_samples(args.samples)
@@ -176,7 +193,74 @@ def get_population_opts(args):
             population_opts.demography, samples, args.genome_mut_rate, name='island')
     return population_opts
 
-def parse_args():
+def get_mutation_opts(args : argparse.Namespace) -> ri.MutationModel:
+    '''
+    Make the model for the mutations.
+    Args:
+        args : (Namespace) Command-line options, from `parse_args()`
+    Returns:
+        mutation_opts : (MutationModel) Model for the mutations
+    '''
+    return ri.MutationModel(
+        substitution_matrix=args.mut_subs_model,
+        indel_prob=args.mut_indel_prob,
+        ins_del_ratio=args.mut_ins_del_ratio,
+        kappa=args.mut_kappa)
+
+def get_library_opts(args : argparse.Namespace) -> ri.LibraryOptions:
+    '''
+    Make the library options.
+    Args:
+        args : (Namespace) Command-line options, from `parse_args()`
+    Returns:
+        library_opts : (LibraryOptions) Library options
+    '''
+    return ri.LibraryOptions(
+        library_type=args.library_type,
+        renz_1=args.enz,
+        renz_2=args.enz2,
+        insert_mu=args.insert_mean,
+        insert_sigma=args.insert_stdev,
+        insert_min=args.min_insert,
+        insert_max=args.max_insert,
+        coverage=args.coverage,
+        read_len=args.read_length,
+        barcode_len=args.lib_bar1_len,
+        barcode2_len=args.lib_bar2_len,
+        ierr=args.lib_5_error,
+        ferr=args.lib_3_error,
+        min_distance=args.lib_min_dist,
+        base_locus_length=args.lib_base_len,
+        max_n_prop=args.lib_max_prop_n,
+        output_format=args.read_out_fmt)
+
+def get_pcr_opts(args : argparse.Namespace, library_opts : ri.LibraryOptions) -> ri.PCRDups:
+    '''
+    Make the model for the PCR duplicates and errors.
+    Args:
+        args :         (Namespace) Command-line options, from `parse_args()`
+        library_opts : (LibraryOptions) Library options
+    Returns:
+        pcr_opts : (PCRDups) Model for the PCR duplicates and errors
+    '''
+    return ri.PCRDups(
+        pcr_main_model=args.pcr_model,
+        pcr_cycles=args.pcr_cycles,
+        deco_ratio=args.pcr_deco_ratio,
+        log_normal_sd=args.pcr_lognormal_sd,
+        log_normal_skew=args.pcr_lognormal_skew,
+        inheff_mean=args.pcr_inheff_mean,
+        inheff_sd=args.pcr_inheff_sd,
+        pol_error=args.pcr_pol_error,
+        library_opts=library_opts,
+        seed=args.seed)
+
+def parse_args() -> argparse.Namespace:
+    '''
+    Read and check the command-line options. Stops the program if they are not valid.
+    Returns:
+        args : (Namespace) Command-line options, with their default values
+    '''
     p = argparse.ArgumentParser(prog=PROG)
     s = p.add_mutually_exclusive_group() # For the different pipeline stages
     s.add_argument(      '--simulate-all',     action='store_true', default=True)
@@ -198,7 +282,6 @@ def parse_args():
     p.add_argument('-d', '--enz2',             default='MspI')
     p.add_argument('-m', '--insert-mean',      type=int, default=350)
     p.add_argument('-t', '--insert-stdev',     type=int, default=37)
-
     p.add_argument('-v', '--coverage',         type=int, default=20)
     p.add_argument('-r', '--read-length',      type=int, default=150)
     p.add_argument('-f', '--read-out-fmt',     type=str, default='fasta', choices=['fasta', 'fastq', 'FASTA', 'FASTQ'])
@@ -207,7 +290,6 @@ def parse_args():
     p.add_argument('-V', '--version',          action='version', version=f'radinitio version {VERSION}\n')
     p.add_argument('-j', '--min-insert',       default=None)
     p.add_argument('-x', '--max-insert',       default=None)
-
     p.add_argument('-c', '--pcr-model',        default=None, choices=[None, 'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'])
     p.add_argument('-y', '--pcr-cycles',       default=None)
     p.add_argument(      '--pcr-deco-ratio',   type=float, default=0.1)
@@ -216,7 +298,6 @@ def parse_args():
     p.add_argument(      '--pcr-inheff-mean',  type=float, default=0.7)
     p.add_argument(      '--pcr-inheff-sd',    type=float, default=0.1)
     p.add_argument(      '--pcr-pol-error',    type=float, default=4.4e-7)
-
     p.add_argument(      '--lib-bar1-len',     type=int, default=5)
     p.add_argument(      '--lib-bar2-len',     type=int, default=0)
     p.add_argument(      '--lib-5-error',      type=float, default=0.001)
@@ -233,11 +314,10 @@ def parse_args():
     p.add_argument(      '--pop-mig-rate',     type=float, default=None)
     p.add_argument(      '--pop-growth-rate',  type=float, default=None)
 
-    # Overwrite the help/usage behavior.
+    # Use our own help message
     p.format_usage = lambda : usage
     p.format_help = p.format_usage
 
-    # Check input arguments
     args = p.parse_args()
     args.out_dir = args.out_dir.rstrip('/')
     # The options of the island model do not apply to other models
@@ -266,21 +346,25 @@ def parse_args():
             sys.exit(f"Error: '{args.chromosomes}' not found")
     if args.seed is None:
         args.seed = secrets.randbelow(2**32)
+    # FIXME: These fail with an unclear error if they are not integers. Use `type=int` in the options above.
     if args.min_insert is not None:
         args.min_insert = int(args.min_insert)
     if args.max_insert is not None:
         args.max_insert = int(args.max_insert)
     if args.pcr_cycles is not None:
-        args.pcr_cycles = int(args.pcr_cycles) 
-
+        args.pcr_cycles = int(args.pcr_cycles)
     return args
 
-def main():
+def main() -> None:
+    '''
+    Run the `radinitio` command: read the options, and run one of the stages of the pipeline. All
+    that is printed goes to `radinitio.log`, in the output directory.
+    Returns:
+        None
+    '''
     sys_stdout_bak = sys.stdout
     try:
         args = parse_args()
-        # Check the pipeline stage being run
-        pipeline = None
         if args.make_population:
             pipeline = 'make_population'
         elif args.tally_rad_loci:
@@ -289,8 +373,8 @@ def main():
             pipeline = 'make_library_seq'
         else:
             pipeline = 'simulate'
-        # Open log file and begin
-        sys.stdout = open(f'{args.out_dir}/radinitio.log', "w")
+        # FIXME: This erases the log of a previous run in the same directory, and then the new run fails
+        sys.stdout = open(f'{args.out_dir}/radinitio.log', 'w')
         print(f'RADinitio version {VERSION}', flush=True)
         print(f'radinitio.{pipeline} started on {ri.now()}.\n', flush=True)
         ri.print_dependencies()
@@ -298,137 +382,47 @@ def main():
         if pipeline != 'tally_rad_loci':
             print(f'Random seed: {args.seed}\n', flush=True)
 
-
-
-        # Some general options
-        # ====================
-        # Parse chromosomes
         chromosomes = None
         if args.chromosomes is not None:
             chromosomes = ri.parse_chrom_file(args.chromosomes)
-        # TODO: Add to the chrom.list file if available?
-        recomb_rate = args.genome_rec_rate
+        mutation_opts = get_mutation_opts(args)
+        library_opts = get_library_opts(args)
+        # Options of all the stages
+        options = dict(
+            out_dir=args.out_dir,
+            genome_fa=args.genome,
+            chromosomes=chromosomes,
+            min_seq_len=args.min_seq_len)
 
-        # ===================
-        # RADinito options
-        # Mutations
-        muts_opts = ri.MutationModel(
-            substitution_matrix=args.mut_subs_model,
-            indel_prob=args.mut_indel_prob,
-            ins_del_ratio=args.mut_ins_del_ratio,
-            kappa=args.mut_kappa)
-        # Library configuration
-        library_opts = ri.LibraryOptions(
-            library_type = args.library_type,
-            renz_1 = args.enz,
-            renz_2 = args.enz2,
-            insert_mu = args.insert_mean,
-            insert_sigma = args.insert_stdev,
-            insert_min = args.min_insert,
-            insert_max = args.max_insert,
-            coverage = args.coverage,
-            read_len = args.read_length,
-            barcode_len=args.lib_bar1_len,
-            barcode2_len=args.lib_bar2_len,
-            ierr=args.lib_5_error,
-            ferr=args.lib_3_error,
-            min_distance=args.lib_min_dist,
-            base_locus_length=args.lib_base_len,
-            max_n_prop=args.lib_max_prop_n,
-            output_format=args.read_out_fmt)
-
-        #
-        # Check stage arguments:
-        # ======================
-        # If only generating variants
-        if args.make_population is True:
-            # Define msprime population options
-            population_opts = get_population_opts(args)
-            # Call radinitio.make_population
+        # TODO: Read the recombination rate of each chromosome from a file, e.g., the list of chromosomes
+        if pipeline == 'make_population':
             ri.make_population(
-                out_dir = args.out_dir,
-                genome_fa = args.genome,
-                chromosomes = chromosomes,
-                chrom_recomb_rates = recomb_rate,
-                msprime_simulate_args = population_opts,
-                mutation_opts = muts_opts,
-                min_seq_len = args.min_seq_len,
-                seed = args.seed)
-
-        #
-        # =========================
-        # If only tallying cutsites
-        elif args.tally_rad_loci is True:
-            # Call radinitio.tally_rad_loci
-            ri.tally_rad_loci(
-                out_dir = args.out_dir,
-                genome_fa = args.genome,
-                chromosomes = chromosomes,
-                library_opts = library_opts,
-                min_seq_len = args.min_seq_len)
-
-        #
-        # =========================================
-        # If only generating library and sequencing
-        # Previous run of `make-populations` needed
-        elif args.make_library_seq is True:
-            # Check inputs
+                chrom_recomb_rates=args.genome_rec_rate,
+                msprime_simulate_args=get_population_opts(args),
+                mutation_opts=mutation_opts,
+                seed=args.seed,
+                **options)
+        elif pipeline == 'tally_rad_loci':
+            ri.tally_rad_loci(library_opts=library_opts, **options)
+        elif pipeline == 'make_library_seq':
             if args.make_pop_sim_dir is None:
                 sys.exit('Need to specify `make_populations` directory when simulating library & sequencing')
-            # Define pcr_options
-            pcr_opts = ri.PCRDups(
-                pcr_main_model = args.pcr_model,
-                pcr_cycles = args.pcr_cycles,
-                deco_ratio = args.pcr_deco_ratio,
-                log_normal_sd = args.pcr_lognormal_sd,
-                log_normal_skew = args.pcr_lognormal_skew,
-                inheff_mean = args.pcr_inheff_mean,
-                inheff_sd = args.pcr_inheff_sd,
-                pol_error = args.pcr_pol_error,
-                library_opts = library_opts,
-                seed = args.seed)
-            # Call radinitio.make-library_seq
             ri.make_library_seq(
-                out_dir = args.out_dir,
-                genome_fa = args.genome,
-                chromosomes = chromosomes,
-                make_pop_sim_dir = args.make_pop_sim_dir, 
-                library_opts = library_opts,
-                mutation_opts = muts_opts,
-                pcr_opts = pcr_opts,
-                min_seq_len = args.min_seq_len,
-                seed = args.seed)
-
-        #
-        # =================================================
-        # Default to running the whole pipeline - radinitio.simulate()
+                make_pop_sim_dir=args.make_pop_sim_dir,
+                library_opts=library_opts,
+                mutation_opts=mutation_opts,
+                pcr_opts=get_pcr_opts(args, library_opts),
+                seed=args.seed,
+                **options)
         else:
-            # Define msprime population options
-            population_opts = get_population_opts(args)
-            # Define pcr_options
-            pcr_opts = ri.PCRDups(
-                pcr_main_model = args.pcr_model,
-                pcr_cycles = args.pcr_cycles,
-                deco_ratio = args.pcr_deco_ratio,
-                log_normal_sd = args.pcr_lognormal_sd,
-                log_normal_skew = args.pcr_lognormal_skew,
-                inheff_mean = args.pcr_inheff_mean,
-                inheff_sd = args.pcr_inheff_sd,
-                pol_error = args.pcr_pol_error,
-                library_opts = library_opts,
-                seed = args.seed)
-            # Call radinitio.simulate
             ri.simulate(
-                out_dir = args.out_dir,
-                genome_fa = args.genome,
-                chromosomes = chromosomes,
-                chrom_recomb_rates = recomb_rate,
-                msprime_simulate_args = population_opts,
-                library_opts = library_opts,
-                mutation_opts = muts_opts,
-                pcr_opts = pcr_opts,
-                min_seq_len = args.min_seq_len,
-                seed = args.seed)
+                chrom_recomb_rates=args.genome_rec_rate,
+                msprime_simulate_args=get_population_opts(args),
+                library_opts=library_opts,
+                mutation_opts=mutation_opts,
+                pcr_opts=get_pcr_opts(args, library_opts),
+                seed=args.seed,
+                **options)
 
         print(f'\nradinitio.{pipeline} completed completed on {ri.now()}.', flush=True)
     finally:

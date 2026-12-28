@@ -59,6 +59,8 @@ from .sequencing import (
     target_reads, sample_a_template, build_base_template_name,
     introduce_pcr_mutation, seq_error, sequence_read_pair, format_read, sequence_sample,
     sequence_library)
-from .pipeline import simulate, make_population, tally_rad_loci, make_library_seq
+from .pipeline import (
+    print_target_sequences, set_recombination_rates, simulate_variants, simulate_library,
+    simulate, make_population, tally_rad_loci, make_library_seq)
 from .dropout import (
     ri_read, extract_sample_reads, extract_reads_all_samples, write_read_dropout_log)
