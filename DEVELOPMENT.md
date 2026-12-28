@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The baseline output is saved, so the refactor can start. Bug 9 is still open.
+**Status:** bugs 1 to 8 are fixed, and were released in version 1.2.5. The refactor is in progress (section 5). Bug 9 is still open.
 
 ## Contents
 
@@ -146,10 +146,10 @@ Later:
 
 | Done | Module | Contents |
 |---|---|---|
-| [ ] | `utils.py` | `__version__`, `now`, `date`, `print_dependencies`, `rev_comp` |
-| [ ] | `rng.py` | `derive_seed`, `seed_task` |
-| [ ] | `enzymes.py` | `known_enzymes`, `known_enz_names`, `known_enz_set`, `RestrictionEnzyme` |
-| [ ] | `library.py` | `LibraryOptions` |
+| [x] | `utils.py` | `__version__`, `now`, `date`, `print_dependencies`, `rev_comp` |
+| [x] | `rng.py` | `derive_seed`, `seed_task` |
+| [x] | `enzymes.py` | `known_enzymes`, `known_enz_names`, `known_enz_set`, `RestrictionEnzyme` |
+| [x] | `library.py` | `LibraryOptions` |
 | [ ] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
 | [ ] | `population.py` | `simple_msp_island_model`, `print_msp_params`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap` |
 | [ ] | `mutations.py` | `substitution_matrices`, `MutationModel` |

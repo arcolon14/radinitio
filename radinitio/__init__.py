@@ -1,9 +1,14 @@
-import random, re, gzip, sys, argparse, os, multiprocessing, math, datetime, hashlib, importlib.metadata
+import random, re, gzip, sys, argparse, os, multiprocessing, math
 import numpy as np
 import scipy as sc
 from scipy.stats import poisson, binom
 import msprime
 import decoratio
+
+from .utils import __version__, now, date, print_dependencies, rev_comp
+from .rng import derive_seed, seed_task
+from .enzymes import known_enzymes, known_enz_names, known_enz_set, RestrictionEnzyme
+from .library import LibraryOptions
 
 #
 # Copyright 2023:
@@ -25,66 +30,6 @@ import decoratio
 # You should have received a copy of the GNU General Public License
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
-
-try:
-    __version__ = importlib.metadata.version('radinitio')
-except Exception:
-    __version__ = 'unknown'
-
-def now():
-    '''
-    Print current date and time
-    '''
-    return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-def date():
-    '''Print today's date'''
-    return f'{datetime.datetime.now().strftime("%Y%m%d")}'
-
-def print_dependencies():
-    text = f'''Dependency versions:
-    msprime:                 {msprime.__version__}
-    decoratio:               {decoratio.__version__}
-    numpy:                   {np.__version__}
-    scipy:                   {sc.__version__}\n'''
-    print(text, flush=True)
-
-def derive_seed(seed : int, stage : str, task : str = '', n_bits : int = 128) -> int:
-    '''
-    Derive an independent seed for one task (e.g., one chromosome or one sample).
-    It only depends on the main seed, the stage, and the name of the task, so
-    results are the same regardless of the order in which the tasks are run.
-    Args:
-        seed :   (int) Main seed of the run
-        stage :  (str) Name of the pipeline stage
-        task :   (str) Name of the task, e.g., chromosome or sample ID
-        n_bits : (int) Size of the derived seed, in bits
-    Returns:
-        task_seed : (int) Derived seed, always larger than 0
-    '''
-    assert isinstance(seed, int) and seed >= 0, f'Seed ({seed}) must be an integer >= 0.'
-    digest = hashlib.sha256(f'{seed}\t{stage}\t{task}'.encode()).digest()
-    # msprime seeds must be larger than 0
-    return max(1, int.from_bytes(digest, 'big') >> (256 - n_bits))
-
-def seed_task(seed, stage : str, task : str = '') -> None:
-    '''
-    Seed the `random` and `numpy.random` global generators for one task. The global
-    generators are used since `decoratio` samples from them. Does nothing if the
-    seed is `None`.
-    Args:
-        seed :  (int) Main seed of the run, or None
-        stage : (str) Name of the pipeline stage
-        task :  (str) Name of the task, e.g., chromosome or sample ID
-    Returns:
-        None
-    '''
-    if seed is None:
-        return
-    task_seed = derive_seed(seed, stage, task)
-    random.seed(task_seed)
-    # numpy takes the seed as a list of 32-bit integers
-    np.random.seed([ (task_seed >> shift) & 0xFFFFFFFF for shift in (0, 32, 64, 96) ])
 
 def parse_chrom_file(chrom_f : str) -> list:
     '''
@@ -115,23 +60,6 @@ def parse_chrom_file(chrom_f : str) -> list:
     # Check for fasta headers
     check_brackets_in_chr_ids(chromosomes)
     return chromosomes
-
-#
-# function to reverse complete sequence. It finds complement and inverts the order
-def rev_comp(sequence):
-    rev = []
-    for nt in sequence.upper():
-        if nt == 'A':
-            rev.append('T')
-        elif nt == 'C':
-            rev.append('G')
-        elif nt == 'G':
-            rev.append('C')
-        elif nt == 'T':
-            rev.append('A')
-        elif nt not in ['A', 'C', 'G', 'T']:
-            rev.append('N')
-    return ''.join(rev[::-1])
 
 #
 # function to load chromosome list into a set
@@ -351,193 +279,6 @@ def sim_all_chromosomes(msprime_simulate_args, genome_dict, out_dir, seed=None):
         chromosome = genome_dict[chrom_name]
         vcf_path = '{}/{}.vcf.gz'.format(out_dir.rstrip('/'), chrom_name)
         sim_one_chromosome(msprime_simulate_args, chromosome, vcf_path, seed)
-
-# Compatible enzymes
-known_enzymes = { e[0].lower() : e for e in [
-    # 4 cutters
-    ('AluI',    'AG/CT'),
-    ('BfaI',    'C/TAG'),
-    ('BfuCI',   '/GATC'),
-    ('Csp6I',   'G/TAC'),
-    ('CviQI',   'G/TAC'),
-    ('DpnII',   '/GATC'),
-    ('HaeIII',  'GG/CC'),
-    ('HinP1I',  'G/CGC'),
-    ('HpaII',   'C/CGG'),
-    ('MluCI',   '/AATT'),
-    ('MseI',    'T/TAA'),
-    ('MspI',    'C/CGG'),
-    ('NlaIII',  '/CATG'),
-    ('RsaI',    'GT/AC'),
-    ('Sau3AI',  '/GATC'),
-    ('TaqI',    'T/CGA'),
-    # 6 cutters
-    ('AgeI',    'A/CCGGT'),
-    ('AseI',    'AT/TAAT'),
-    ('BamHI',   'G/GATCC'),
-    ('BglII',   'A/GATCT'),
-    ('BspDI',   'AT/CGAT'),
-    ('ClaI',    'AT/CGAT'),
-    ('EcoRI',   'G/AATTC'),
-    ('EcoRV',   'GAT/ATC'),
-    ('EcoT22I', 'A/TGCAT'),
-    ('HinDIII', 'A/AGCTT'),
-    ('KpnI',    'G/GTACC'),
-    ('NcoI',    'C/CATGG'),
-    ('NdeI',    'CA/TATG'),
-    ('NheI',    'G/CTAGC'),
-    ('NsiI',    'A/TGCAT'),
-    ('PstI',    'C/TGCAG'),
-    ('SacI',    'G/AGCTC'),
-    ('SphI',    'G/CATGC'),
-    ('SpeI',    'A/CTAGT'),
-    ('XbaI',    'T/CTAGA'),
-    ('XhoI',    'C/TCGAG'),
-    # 8 cutters
-    ('NotI',    'GC/GGCCGC'),
-    ('SbfI',    'CC/TGCAGG')
-    ]}
-known_enz_names = [ known_enzymes[e][0] for e in sorted(known_enzymes) ]
-known_enz_set = set([ e.lower() for e in known_enz_names ])
-
-#
-# set the restriction enzyme class and related variables
-# TODO: How to add new enzymes?
-class RestrictionEnzyme:
-    def __init__(self, enzyme_name):
-        # Check if in available enzymes
-        if enzyme_name.lower() not in known_enz_set:
-            sys.exit('ERROR: \'{}\' is not an available enzyme. Enzymes include: {}'.format(enzyme_name, ' '.join(known_enz_names)))
-        e = known_enzymes[enzyme_name.lower()]
-        self.name = e[0]
-        self.cut_pattern = e[1]
-        self.cutsite = e[1].replace('/', '')
-        remainder_length = max([ len(part) for part in e[1].split('/') ])
-        self.remainder = self.cutsite[len(self.cutsite)-remainder_length:]
-    def olap_len(self):
-        return 2 * len(self.remainder) - len(self.cutsite)
-    def __str__(self):
-        return '{} ({})'.format(self.name, self.cut_pattern)
-
-class LibraryOptions:
-    def __init__(self,
-                 library_type='sdRAD',
-                 renz_1='SbfI',
-                 renz_2='MspI',
-                 insert_mu=350,
-                 insert_sigma=37,
-                 insert_min=None,
-                 insert_max=None,
-                 coverage=20,
-                 read_len=150,
-                 barcode_len=5,
-                 barcode2_len=0,
-                 ierr=0.001,
-                 ferr=0.01,
-                 min_distance=1000,
-                 base_locus_length=1000,
-                 max_n_prop=0.10,
-                 output_format='fasta'):
-        # Check inputs
-        assert (library_type.lower() in ['sdrad', 'ddrad']), "Library types must be: sdRAD and ddRAD."
-        assert (insert_mu < base_locus_length), f"Insert size mean ({insert_mu}) must be smaller than base locus length ({base_locus_length:,})."
-        assert (insert_mu > read_len), f"Insert size mean ({insert_mu}) must be greater than read length ({read_len})."
-        if insert_max is not None:
-            assert (insert_max < base_locus_length), f"Insert size max ({insert_max}) must be smaller than base locus length ({base_locus_length:,})."
-            assert insert_min is not None, "Error: must specify both min-insert and max-insert options."
-        if insert_min is not None:
-            assert insert_max is not None, "Error: must specify both min-insert and max-insert options."
-        assert 0 <= max_n_prop < 1.0, f"Max proportion of Ns in reference sequence must be >= 0 and < 1."
-        assert min_distance >= base_locus_length, f"Min inter-locus ({min_distance}) distance must be >= than base locus length ({base_locus_length:,})."
-        # General library options
-        self.type = library_type.lower()                    # library type (ddRAD, sdRAD (aka baird))
-        self.renz_1 = RestrictionEnzyme(renz_1)             # name of first restriction enzyme
-        self.min_dist = min_distance                        # mininum inter-locus distance
-        self.cov = coverage                                 # per-locus sequencing coverage
-        self.rlen = read_len                                # read length in bp
-        self.base_len = base_locus_length                   # base length of a locus
-        self.max_n_prop = max_n_prop                        # Maximum proportion of Ns in the refernece locus sequence
-        # sdRAD options
-        self.ins_mu = insert_mu                             # insert size mean
-        self.ins_sig = insert_sigma                         # insert size standard deviation
-        self.ins_len = lambda: int(np.random.normal(self.ins_mu, self.ins_sig))
-        # ddRAD options
-        self.renz_2 = RestrictionEnzyme(renz_2)             # name of second restriction enzyme (for ddRAD)
-        self.ins_min = None                                 # insert size min for ddRAD
-        if insert_min is None:
-            # Calculate based on the size distributon, min = mean - (2x st.dev)
-            self.ins_min = int(insert_mu - (insert_sigma * 2))
-        else:
-            # Provide absolute min value.
-            self.ins_min = insert_min
-        assert (self.ins_min > self.rlen), f"Minimum insert size ({self.ins_min}) must be greater than read length ({self.rlen})."
-        self.ins_max = None                                 # insert size max for ddRAD
-        if insert_max is None:
-            # Calculate based on the size distributon, max = mean + (2x st.dev)
-            self.ins_max = int(insert_mu + (insert_sigma * 2))
-        else:
-            # Provide absolute max value
-            self.ins_max = insert_max
-        assert self.ins_max < self.base_len, f"Maximum insert size ({self.ins_max}) must be smaller than base locus length ({self.base_len})."
-        assert self.ins_min < self.ins_max
-        # Override insert mean and stdev
-        if insert_min is not None and insert_max is not None:
-            self.ins_mu  = int((self.ins_min+self.ins_max)/2)
-            self.ins_sig = int((self.ins_max-self.ins_mu)/2)
-        # Barcodes
-        assert barcode_len < self.rlen, f"Barcode 1 length ({barcode_len}) must be smaller than read length ({self.rlen})"
-        assert barcode2_len < self.rlen, f"Barcode 2 length ({barcode_len}) must be smaller than read length ({self.rlen})"
-        self.bar_len = barcode_len                          # length of the sample barcode in forward read
-        self.bar2_len = barcode2_len                        # length of the sample barcode in reverse read
-        # Sequencing error parameters
-        assert 0.0 <= ierr < 1.0, f"Probability of error at the 5' end ({ierr}) must be between 0 and 1"
-        assert 0.0 <= ferr < 1.0, f"Probability of error at the 3' end ({ferr}) must be between 0 and 1"
-        assert ferr >= ierr, f"3'-end error ({ferr}) but be higher than 5'-end error."
-        self.ierr = ierr                                    # 5' error
-        self.ferr = ferr                                    # 3' error
-        big_int = 1e6
-        self.err_probs = (big_int,
-            np.array([
-                int( (self.ierr + (self.ferr - self.ierr) / (self.rlen - 1) * i) * big_int) for i in range(self.rlen)
-                ], dtype=np.int64) )
-        # Format for the output reads
-        output_format = output_format.lower()
-        assert output_format in ['fasta', 'fastq']
-        self.out_fmt = output_format
-    def __str__(self):
-        if self.type == 'sdrad':
-            return f'''RAD Library Options:
-    library type:            sdRAD
-    restriction enzyme:      {self.renz_1.name} ({self.renz_1.cut_pattern})
-    insert size mean:        {self.ins_mu} bp
-    insert size std dev:     {self.ins_sig} bp
-    read length:             {self.rlen} bp
-    sequencing coverage:     {self.cov} x
-    read1 barcode length:    {self.bar_len} bp
-    read2 barcode length:    {self.bar2_len} bp
-    5' sequencing error:     {self.ierr:.6g}
-    3' sequencing error:     {self.ferr:.6g}
-    base locus length:       {self.base_len:,} bp
-    min locus distance:      {self.min_dist:,} bp
-    max proportion Ns:       {self.max_n_prop:.6g}'''
-
-        elif self.type == 'ddrad':
-            return f'''RAD Library Options:
-    library type:            ddRAD
-    restriction enzyme 1:    {self.renz_1.name} ({self.renz_1.cut_pattern})
-    restriction enzyme 2:    {self.renz_2.name} ({self.renz_2.cut_pattern})
-    insert size mean:        {self.ins_mu} bp
-    insert size min:         {self.ins_min} bp
-    insert size max:         {self.ins_max} bp
-    read length:             {self.rlen} bp
-    sequencing coverage:     {self.cov} x
-    read1 barcode length:    {self.bar_len} bp
-    read2 barcode length:    {self.bar2_len} bp
-    5' sequencing error:     {self.ierr:.6g}
-    3' sequencing error:     {self.ferr:.6g}
-    base locus length:       {self.base_len:,} bp
-    min locus distance:      {self.min_dist:,} bp
-    max proportion Ns:       {self.max_n_prop:.6g}'''
 
 #
 # Base RADtag Class
