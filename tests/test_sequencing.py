@@ -1,0 +1,150 @@
+'''
+Reads made from known alleles.
+'''
+import gzip
+import random
+
+import numpy as np
+import pytest
+
+import radinitio as ri
+from helpers import plant, random_sequence
+
+MSPI = 'CCGG'
+
+
+@pytest.fixture(autouse=True)
+def seeds():
+    random.seed(1)
+    np.random.seed(1)
+
+
+def library(library_type='sdRAD', **options):
+    options = {'ierr' : 0.0, 'ferr' : 0.0, 'coverage' : 10, **options}
+    return ri.LibraryOptions(library_type=library_type, renz_1='EcoRI', renz_2='MspI', **options)
+
+
+def make_alleles(n_loci=5, second_cut=None):
+    alleles = []
+    for i in range(n_loci * 2):
+        seq = random_sequence(1000, seed=i, avoid=[MSPI])
+        if second_cut is not None:
+            seq = plant(seq, second_cut, MSPI)
+        alleles.append((f't{i // 2}p:one:a{i % 2 + 1} cig=1000M', seq))
+    return alleles
+
+
+def read_records(path, lines_per_read):
+    '''Returns a list with the lines of each read.'''
+    with gzip.open(path, 'rt') as fh:
+        lines = fh.read().splitlines()
+    assert len(lines) % lines_per_read == 0
+    return [ lines[i:i+lines_per_read] for i in range(0, len(lines), lines_per_read) ]
+
+
+@pytest.mark.parametrize('n_alleles, coverage, expected', [(0, 20, 0), (10, 20, 100), (11, 20, 100), (4, 2.5, 5)])
+def test_number_of_reads(n_alleles, coverage, expected):
+    assert ri.target_reads(n_alleles, coverage) == expected
+
+
+def test_sdrad_templates():
+    opts = library()
+    alleles = make_alleles()
+    templates = [ ri.sample_a_template(alleles, opts) for _ in range(2000) ]
+    assert { allele for allele, _ in templates } == set(alleles)
+    sizes = np.array([ size for _, size in templates ])
+    assert sizes.min() >= opts.rlen
+    assert abs(sizes.mean() - opts.ins_mu) < 5 * opts.ins_sig / 2000 ** 0.5
+
+
+def test_ddrad_templates():
+    '''Inserts end after the remainder of the second cutsite. Alleles without this cutsite are not used.'''
+    opts = library('ddRAD')
+    alleles = make_alleles(2, second_cut=300)
+    alleles.append(('t9p:one:a1 cig=1000M', random_sequence(1000, seed=99, avoid=[MSPI])))
+    templates = [ ri.sample_a_template(alleles, opts) for _ in range(200) ]
+    assert { size for _, size in templates } == {300 + len(opts.renz_2.remainder)}
+    assert { allele for allele, _ in templates } == set(alleles[:-1])
+
+
+@pytest.mark.parametrize('library_type', ['sdRAD', 'ddRAD'])
+@pytest.mark.parametrize('barcodes', [(5, 0), (0, 8)])
+@pytest.mark.parametrize('out_fmt', ['fasta', 'fastq'])
+def test_reads_match_alleles(tmp_path, library_type, barcodes, out_fmt):
+    '''Without errors, read 1 is the start of the allele, and read 2 is the reverse complement of the end of an insert.'''
+    opts = library(library_type, barcode_len=barcodes[0], barcode2_len=barcodes[1], read_len=100, output_format=out_fmt)
+    alleles = make_alleles(second_cut=300)
+    ri.sequence_sample('one', str(tmp_path), alleles, opts)
+    suffix, first, n_lines = {'fasta' : ('fa', '>', 2), 'fastq' : ('fq', '@', 4)}[out_fmt]
+    reads1, reads2 = ( read_records(tmp_path / f'one.{i}.{suffix}.gz', n_lines) for i in (1, 2) )
+    assert len(reads1) == len(reads2) == 50
+    sequences = { header.split(' ')[0] : seq for header, seq in alleles }
+    for clone_i, (read1, read2) in enumerate(zip(reads1, reads2)):
+        name = read1[0].removeprefix(first).removesuffix('/1')
+        assert read2[0] == f'{first}{name}/2'
+        allele, clone, duplicate = name.rsplit(':', 2)
+        assert (clone, duplicate) == (str(clone_i + 1), '1')
+        seq = sequences[allele]
+        assert (len(read1[1]), len(read2[1])) == (100 - barcodes[0], 100 - barcodes[1])
+        assert seq.startswith(read1[1])
+        end = seq.find(ri.rev_comp(read2[1])) + len(read2[1])
+        assert end >= 100
+        if library_type == 'ddRAD':
+            assert end == 303
+        if out_fmt == 'fastq':
+            assert [ read[2:] for read in (read1, read2) ] == [ ['+', 'F' * len(read[1])] for read in (read1, read2) ]
+
+
+def test_sequencing_errors():
+    '''Error rate at each position, which increases from the start to the end of the sequence.'''
+    opts = library(read_len=100, ierr=0.01, ferr=0.2)
+    seq = random_sequence(100, seed=1)
+    n = 5000
+    errors = sum( np.array([ a != b for a, b in zip(ri.seq_error(seq, opts.err_probs), seq) ], dtype=int) for _ in range(n) )
+    expected = np.linspace(0.01, 0.2, 100)
+    assert np.all(np.abs(errors / n - expected) < 5 * np.sqrt(expected * (1 - expected) / n))
+
+
+def test_pcr_mutations():
+    '''One substitution, in the positions of the reads.'''
+    opts = library(read_len=100)
+    seq = random_sequence(1000, seed=1)
+    positions = set()
+    for _ in range(3000):
+        mutated = ri.introduce_pcr_mutation(seq, 400, opts)
+        assert len(mutated) == len(seq)
+        changed = [ i for i, (a, b) in enumerate(zip(mutated, seq)) if a != b ]
+        assert len(changed) == 1
+        positions.add(changed[0])
+    assert positions == set(range(100)) | set(range(300, 400))
+
+
+def test_clones(tmp_path, monkeypatch):
+    '''The reads of a clone are from the same template. The last ones share a PCR mutation.'''
+    pcr_opts = ri.PCRDups()
+    monkeypatch.setattr(pcr_opts, 'determine_seq_clone_size_error', lambda: (4, 2))
+    ri.sequence_sample('one', str(tmp_path), make_alleles(1), library(coverage=10), pcr_opts=pcr_opts)
+    pairs = list(zip(*( read_records(tmp_path / f'one.{i}.fa.gz', 2) for i in (1, 2) )))
+    # Three clones are needed to reach 10 reads
+    assert [ read1[0].rsplit(':', 2)[1:] for read1, _ in pairs ] == [ [str(c), f'{d}/1'] for c in (1, 2, 3) for d in (1, 2, 3, 4) ]
+    for i in range(0, 12, 4):
+        ok, ok_2, mutated, mutated_2 = [ (read1[1], read2[1]) for read1, read2 in pairs[i:i+4] ]
+        assert ok == ok_2 and mutated == mutated_2
+        # The mutation can be in the bases removed with the barcode, or in both reads if they overlap
+        assert sum( a != b for a, b in zip(''.join(ok), ''.join(mutated)) ) <= 2
+
+
+def test_library_is_repeatable(tmp_path):
+    '''One pair of files per sample. The reads of a sample do not depend on the other samples.'''
+    (tmp_path / 'alleles').mkdir()
+    for sample in ('one', 'two'):
+        with gzip.open(tmp_path / f'alleles/{sample}.alleles.fa.gz', 'wt') as fasta:
+            for header, seq in make_alleles():
+                fasta.write(f'>{header}\n{seq}\n')
+    reads = []
+    for i, samples in enumerate((['one', 'two'], ['two'])):
+        (tmp_path / 'popmap.tsv').write_text(''.join( f'{sample}\tpop0\n' for sample in samples ))
+        ri.sequence_library(str(tmp_path / f'reads{i}'), str(tmp_path / 'popmap.tsv'), str(tmp_path / 'alleles'), library(), seed=1)
+        assert sorted( path.name for path in (tmp_path / f'reads{i}').iterdir() ) == [ f'{s}.{r}.fa.gz' for s in samples for r in (1, 2) ]
+        reads.append(read_records(tmp_path / f'reads{i}/two.2.fa.gz', 2))
+    assert reads[0] == reads[1]

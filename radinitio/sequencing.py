@@ -34,212 +34,247 @@ from .library import LibraryOptions
 from .loci import double_digest
 from .mutations import MutationModel
 from .pcr import PCRDups
+from .population import read_popmap_samples
 from .rng import seed_task
 from .utils import rev_comp
 
-#
-# Determine number of desired reads to obtain a coverage
-def target_reads(n_alleles, coverage):
-    n_reads = (n_alleles // 2) * coverage
-    return int(n_reads)
+def target_reads(n_alleles : int, coverage : float) -> int:
+    '''
+    Number of read pairs to sequence in a sample.
+    Args:
+        n_alleles : (int) Number of alleles, without the dropped ones. There are two per locus
+        coverage :  (int or float) Mean number of read pairs per locus
+    Returns:
+        n_reads : (int) Number of read pairs
+    '''
+    return int((n_alleles // 2) * coverage)
 
-# sample and process a template molecule from all available alleles
-def sample_a_template(alleles_list, library_opts=LibraryOptions()):
-    # Check variables and classes
+def sample_a_template(alleles_list : list, library_opts : LibraryOptions=LibraryOptions()) -> tuple:
+    '''
+    Choose a random template molecule: an allele, and the size of its insert. In sdRAD, the size
+    comes from the insert size distribution. In ddRAD, it depends on the second cutsite, which is
+    chosen among all those in the insert size range.
+    Args:
+        alleles_list : (list) Alleles of the sample, from `load_sample_alleles()`
+        library_opts : (LibraryOptions) Library options
+    Returns:
+        allele :     (tuple) Header and sequence of the allele
+        insert_len : (int) Size of the insert, in bp
+    '''
     assert type(alleles_list) == list
     assert isinstance(library_opts, LibraryOptions)
     allele = None
     insert_len = None
-    # process templates for sdRAD
     if library_opts.type == 'sdrad':
-        # Pick alleles
         allele = random.choice(alleles_list)
         insert_len = 0
+        # FIXME: Never ends if the allele is shorter than the reads
         while not library_opts.rlen <= insert_len <= len(allele[1]):
-            # sample insert length from insert distribution
             insert_len = library_opts.ins_len()
-    # process template for ddRAD
     elif library_opts.type == 'ddrad':
         dd_cuts = None
-        while dd_cuts is None:
-            # Pick alleles
+        # The result is None or empty if the allele has no second cutsites in the range
+        while not dd_cuts:
             allele = random.choice(alleles_list)
-            # find all 'good' dd cutsites
-            temp_dd_cuts = double_digest(allele[1], library_opts.renz_2, library_opts)
-            # If no cuts are found at all, just sample new allele
-            if temp_dd_cuts is None:
-                dd_cuts = None
-            elif len(temp_dd_cuts) > 0:
-                dd_cuts = temp_dd_cuts
-        # Once you find a "good" allele return one insert length
+            dd_cuts = double_digest(allele[1], library_opts.renz_2, library_opts)
         insert_len = random.choice(dd_cuts) + len(library_opts.renz_2.remainder)
-    # return: allele=(id, seq) , insert_len bp
     return allele, insert_len
 
-# generate new name for a sampled template
-def build_base_template_name(allele, insert_len, clone_i, library_opts=LibraryOptions()):
-    # Check variables and classes
+def build_base_template_name(
+        allele : tuple,
+        insert_len : int,
+        clone_i : int,
+        library_opts : LibraryOptions=LibraryOptions()) -> str:
+    '''
+    Make the first part of the names of the reads of a clone, e.g., `t5n:msp_0:a2:1`.
+    Args:
+        allele :       (tuple) Header and sequence of the allele
+        insert_len :   (int) Size of the insert. Not used, for now
+        clone_i :      (int) Index of the clone in the sample, from 0
+        library_opts : (LibraryOptions) Library options. Not used, for now
+    Returns:
+        name : (str) Locus, sample, allele, and number of the clone (from 1)
+    '''
     assert isinstance(library_opts, LibraryOptions)
-    # produce read name
     fields = allele[0].split(' ')
-    # TODO: Process CIGAR
+    # TODO: Process the CIGAR. The insert size and library options will find the part of each read,
+    # see `extract_read_cigar()`.
     assert fields[1].startswith('cig=')
-    # cigar = fields[1][len('cig='):]
-    # fw_read_cig = ''.join( extract_read_cigar(cigar, 0, (library_opts.rlen - library_opts.bar_len), allele[1]) )
-    # rev_read_cig = ''.join( extract_read_cigar(cigar, (insert_len - (library_opts.rlen - library_opts.bar2_len) ), (library_opts.rlen - library_opts.bar2_len), allele[1])[::-1] )
-    name = '{}:{}'.format(fields[0], clone_i + 1)
-    return name
+    return f'{fields[0]}:{clone_i + 1}'
 
-#
-# Generate new sequence with a PCR mutation
-def introduce_pcr_mutation(seq, insert_len, library_opts=LibraryOptions(), mutation_opts=MutationModel()):
-    # Check variables and classes
+def introduce_pcr_mutation(
+        seq : str,
+        insert_len : int,
+        library_opts : LibraryOptions=LibraryOptions(),
+        mutation_opts : MutationModel=MutationModel()) -> str:
+    '''
+    Mutate a random base of a template molecule, in the parts sequenced by the reads.
+    Args:
+        seq :           (str) Sequence of the allele
+        insert_len :    (int) Size of the insert, in bp
+        library_opts :  (LibraryOptions) Library options, for the length of the reads
+        mutation_opts : (MutationModel) Model used to choose the new base
+    Returns:
+        new_seq : (str) Sequence with the mutation
+    '''
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
-    # Define forward and reverse read intervals within the sequence
+    # Positions of the forward and reverse reads
     read_regions = list(range(0, library_opts.rlen)) + list(range((insert_len - library_opts.rlen), insert_len))
-    # Choose a random position in sequence within the read regions
     pos = random.choice(read_regions)
-    # Find alternative nucleotide for that position
-    nuc = mutation_opts.random_mutation(seq[pos])
-    return seq[:pos] + nuc + seq[pos+1:]
+    return seq[:pos] + mutation_opts.random_mutation(seq[pos]) + seq[pos+1:]
 
-#
-# Function to add sequencing errors to a sequence.
-# `err_probs` as defined by LibraryOptions classs
-def seq_error(seq, err_probs, mutation_opts=MutationModel()):
-    # Check variables and classes
+def seq_error(seq : str, err_probs : tuple, mutation_opts : MutationModel=MutationModel()) -> str:
+    '''
+    Add sequencing errors to a sequence.
+    Args:
+        seq :           (str) Sequence, with the same length as the reads
+        err_probs :     (tuple) Error probability at each position, see `LibraryOptions`
+        mutation_opts : (MutationModel) Model used to choose the new bases
+    Returns:
+        new_seq : (str) Sequence with errors
+    '''
     assert isinstance(mutation_opts, MutationModel)
-    # Make sure size of errors is the same as the read length
-    assert len(err_probs[1]) == len(seq)
+    max_value, probabilities = err_probs
+    assert len(probabilities) == len(seq)
+    # There is an error if a random integer is under the probability, which is also an integer
+    errors = np.flatnonzero(np.random.randint(max_value, size=len(seq)) < probabilities)
+    if len(errors) == 0:
+        return seq
     lseq = list(seq)
-    # Generate random integer list and compare agains err_probs
-    rdm = np.random.randint(err_probs[0], size=len(seq))
-    for i in range(len(seq)):
-        if rdm[i] < err_probs[1][i]:
-            lseq[i] = mutation_opts.random_mutation(lseq[i])
+    for i in errors:
+        lseq[i] = mutation_opts.random_mutation(lseq[i])
     return ''.join(lseq)
 
-# function to generate template molecule (sheared allele sequence)
-# Simulate sequencing process for a given read pair
-def sequence_read_pair(allele, insert_len, library_opts=LibraryOptions()):
-    # Check variables and classes
+def sequence_read_pair(allele : tuple, insert_len : int, library_opts : LibraryOptions=LibraryOptions()) -> tuple:
+    '''
+    Sequence both ends of a template molecule, with sequencing errors. The reads are shorter than
+    the read length if there are barcodes, since these are not included.
+    Args:
+        allele :       (tuple) Header and sequence of the allele
+        insert_len :   (int) Size of the insert, in bp
+        library_opts : (LibraryOptions) Library options
+    Returns:
+        fw_read : (str) Forward read, from the main cutsite
+        rv_read : (str) Reverse read, from the other end of the insert. It is the reverse
+                  complement of the allele
+    '''
     assert isinstance(library_opts, LibraryOptions)
-    fw_read = seq_error(allele[1][:library_opts.rlen], library_opts.err_probs)[:(library_opts.rlen - library_opts.bar_len)]
-    rv_read = rev_comp(seq_error(allele[1][(insert_len - library_opts.rlen):insert_len], library_opts.err_probs))[:(library_opts.rlen - library_opts.bar2_len)]
-    return fw_read, rv_read
+    read_len = library_opts.rlen
+    fw_read = seq_error(allele[1][:read_len], library_opts.err_probs)
+    # FIXME: Errors are added before the reverse complement, so they are more frequent at the start of the reverse read
+    rv_read = rev_comp(seq_error(allele[1][insert_len-read_len:insert_len], library_opts.err_probs))
+    # FIXME: Barcodes are at the start of the reads, but the bases (and their error probabilities) are removed from the end
+    return fw_read[:read_len - library_opts.bar_len], rv_read[:read_len - library_opts.bar2_len]
 
-#
-# Extract reads from a sample
-def sequence_sample(sample_n, out_dir, alleles_list, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups(), def_score=37, phred_offet=33):
-    # Check classes
+def format_read(name : str, seq : str, out_fmt : str, score : str) -> str:
+    '''
+    Format a read for the output files.
+    Args:
+        name :    (str) Name of the read
+        seq :     (str) Sequence
+        out_fmt : (str) `fasta` or `fastq`
+        score :   (str) Quality of all the bases, as one character. Only used in FASTQ
+    Returns:
+        record : (str) Lines of the read
+    '''
+    if out_fmt == 'fasta':
+        return f'>{name}\n{seq}\n'
+    return f'@{name}\n{seq}\n+\n{score * len(seq)}\n'
+
+def sequence_sample(
+        sample_n : str,
+        out_dir : str,
+        alleles_list : list,
+        library_opts : LibraryOptions=LibraryOptions(),
+        mutation_opts : MutationModel=MutationModel(),
+        pcr_opts : PCRDups=PCRDups(),
+        def_score : int=37,
+        phred_offet : int=33) -> None:
+    '''
+    Sequence the reads of a sample. Clones are added until reaching the number of reads for the
+    coverage, so there can be more reads than expected if the last clone has several. All the reads
+    with PCR errors of a clone have the same mutation.
+    Saves two files, for the forward and reverse reads: `<sample>.1.fa.gz` and `<sample>.2.fa.gz`,
+    or `.fq.gz` in FASTQ format.
+    Args:
+        sample_n :      (str) Sample ID
+        out_dir :       (str) Path to the output directory
+        alleles_list :  (list) Alleles of the sample, from `load_sample_alleles()`
+        library_opts :  (LibraryOptions) Library options
+        mutation_opts : (MutationModel) Model used to choose the PCR mutations
+        pcr_opts :      (PCRDups) Model for the sizes and errors of the clones
+        def_score :     (int) PHRED score of all the bases, for FASTQ
+        phred_offet :   (int) Offset of the PHRED scores, for FASTQ
+    Returns:
+        None
+    '''
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
-    # Determine the number of reads to generate
-    n_sequenced_reads = target_reads(len(alleles_list), library_opts.cov)
-    # Loop over target reads and sequence each iteration
-    remaining_reads = n_sequenced_reads
+    out_fmt = library_opts.out_fmt
+    suffix = {'fasta' : 'fa', 'fastq' : 'fq'}[out_fmt]
+    score = chr(def_score + phred_offet)
+    remaining_reads = target_reads(len(alleles_list), library_opts.cov)
     clone_i = 0
-    # Process as FASTA
-    if library_opts.out_fmt == 'fasta':
-        # Open output files
-        reads1_fa = gzip.open(f'{out_dir}/{sample_n}.1.fa.gz', 'wt')
-        reads2_fa = gzip.open(f'{out_dir}/{sample_n}.2.fa.gz', 'wt')
+    with gzip.open(f'{out_dir}/{sample_n}.1.{suffix}.gz', 'wt') as reads1, \
+         gzip.open(f'{out_dir}/{sample_n}.2.{suffix}.gz', 'wt') as reads2:
+        if out_fmt == 'fastq':
+            # FIXME: This read pair is not used. Removing it changes the reads made by a given seed.
+            # It also fails if the sample has no alleles.
+            sequence_read_pair(*sample_a_template(alleles_list, library_opts), library_opts)
         while remaining_reads > 0:
-            # Sample random template to start a clone
+            # Each clone starts from a random template
             allele, insert_len = sample_a_template(alleles_list, library_opts)
             base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
-            # Determine size of clone and number of reads with mutations
             clone_size, n_mut_reads = pcr_opts.determine_seq_clone_size_error()
-            # iterate over clone size and process sequence into reads
-            duplicate_i = 0
-            # write sequences without error
-            for i in range(clone_size - n_mut_reads):
+            # The first reads do not have PCR errors
+            n_ok_reads = clone_size - n_mut_reads
+            for duplicate_i in range(clone_size):
+                if duplicate_i == n_ok_reads:
+                    allele = (allele[0], introduce_pcr_mutation(allele[1], insert_len, library_opts, mutation_opts))
                 fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
-                reads1_fa.write(f'>{base_name}:{duplicate_i+1}/1\n{fw_read}\n')
-                reads2_fa.write(f'>{base_name}:{duplicate_i+1}/2\n{rv_read}\n')
-                duplicate_i += 1
-            # write sequences with PCR error
-            if n_mut_reads > 0:
-                mut_allele = (allele[0], introduce_pcr_mutation(allele[1], insert_len, library_opts, mutation_opts))
-                for i in range(n_mut_reads):
-                    fw_read, rv_read = sequence_read_pair(mut_allele, insert_len, library_opts)
-                    reads1_fa.write(f'>{base_name}:{duplicate_i+1}/1\n{fw_read}\n')
-                    reads2_fa.write(f'>{base_name}:{duplicate_i+1}/2\n{rv_read}\n')
-                    duplicate_i += 1
-            # Increate count of used clones
+                name = f'{base_name}:{duplicate_i+1}'
+                reads1.write(format_read(f'{name}/1', fw_read, out_fmt, score))
+                reads2.write(format_read(f'{name}/2', rv_read, out_fmt, score))
             clone_i += 1
-            # Consume remaining reads
             remaining_reads -= clone_size
-        reads1_fa.close()
-        reads2_fa.close()
-    elif library_opts.out_fmt == 'fastq':
-        # Open output files
-        reads1_fq = gzip.open(f'{out_dir}/{sample_n}.1.fq.gz', 'wt')
-        reads2_fq = gzip.open(f'{out_dir}/{sample_n}.2.fq.gz', 'wt')
-        # Determine fixed PHRED scores (same for all reads) based on a representative read pair
-        score = chr(def_score+phred_offet)
-        allele, insert_len = sample_a_template(alleles_list, library_opts)
-        fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
-        fw_phred = ''.join([ score for _ in range(len(fw_read))])
-        rv_phred = ''.join([ score for _ in range(len(rv_read))])
-        while remaining_reads > 0:
-            # Sample random template to start a clone
-            allele, insert_len = sample_a_template(alleles_list, library_opts)
-            base_name = build_base_template_name(allele, insert_len, clone_i, library_opts)
-            # Determine size of clone and number of reads with mutations
-            clone_size, n_mut_reads = pcr_opts.determine_seq_clone_size_error()
-            # iterate over clone size and process sequence into reads
-            duplicate_i = 0
-            # write sequences without error
-            for i in range(clone_size - n_mut_reads):
-                fw_read, rv_read = sequence_read_pair(allele, insert_len, library_opts)
-                reads1_fq.write(f'@{base_name}:{duplicate_i+1}/1\n{fw_read}\n+\n{fw_phred}\n')
-                reads2_fq.write(f'@{base_name}:{duplicate_i+1}/2\n{rv_read}\n+\n{rv_phred}\n')
-                duplicate_i += 1
-            # write sequences with PCR error
-            if n_mut_reads > 0:
-                mut_allele = (allele[0], introduce_pcr_mutation(allele[1], insert_len, library_opts, mutation_opts))
-                for i in range(n_mut_reads):
-                    fw_read, rv_read = sequence_read_pair(mut_allele, insert_len, library_opts)
-                    reads1_fq.write(f'@{base_name}:{duplicate_i+1}/1\n{fw_read}\n+\n{fw_phred}\n')
-                    reads2_fq.write(f'@{base_name}:{duplicate_i+1}/2\n{rv_read}\n+\n{rv_phred}\n')
-                    duplicate_i += 1
-            # Increate count of used clones
-            clone_i += 1
-            # Consume remaining reads
-            remaining_reads -= clone_size
-        reads1_fq.close()
-        reads2_fq.close()
 
-
-# Sequence library
-# TODO: Update logs.
-def sequence_library(out_dir, popmap_file, alleles_dir, library_opts=LibraryOptions(), mutation_opts=MutationModel(), pcr_opts=PCRDups(), seed=None):
-    # Check variables and classes
+def sequence_library(
+        out_dir : str,
+        popmap_file : str,
+        alleles_dir : str,
+        library_opts : LibraryOptions=LibraryOptions(),
+        mutation_opts : MutationModel=MutationModel(),
+        pcr_opts : PCRDups=PCRDups(),
+        seed : int=None) -> None:
+    '''
+    Sequence the reads of all the samples.
+    Args:
+        out_dir :       (str) Path to the output directory. Created if it does not exist
+        popmap_file :   (str) Path to the population map
+        alleles_dir :   (str) Path to the directory with the alleles, from `extract_rad_alleles()`
+        library_opts :  (LibraryOptions) Library options
+        mutation_opts : (MutationModel) Model used to choose the PCR mutations
+        pcr_opts :      (PCRDups) Model for the sizes and errors of the clones
+        seed :          (int) Main seed of the run. If None, the random state is not changed
+    Returns:
+        None
+    '''
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
-    # Check output directory
     out_dir = out_dir.rstrip('/')
     if not os.path.exists(out_dir):
         os.mkdir(out_dir)
     elif not os.path.isdir(out_dir):
         sys.exit('oops')
-    # Check alleles directory
     alleles_dir = alleles_dir.rstrip('/')
     if not os.path.isdir(alleles_dir):
         sys.exit('oops')
-    # generate a sample list from popmap
-    samples = []
-    for sample in open(popmap_file, 'r'):
-        samples.append(sample.strip('\n').split('\t')[0])
-    # Iterate over samples
-    for sample in samples:
-        # Extract sample alleles
+    # TODO: Run samples in parallel
+    # TODO: Report the number of reads to the log
+    for sample in read_popmap_samples(popmap_file):
         alleles_list = load_sample_alleles(sample, alleles_dir, library_opts)
-        # Sequence sample
         seed_task(seed, 'sequence_library', sample)
         sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
-    # TODO parallelize
