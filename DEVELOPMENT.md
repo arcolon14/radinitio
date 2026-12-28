@@ -270,6 +270,9 @@ Documentation and release:
 - [ ] Tell users about the bugs fixed in 1.2.5: GitHub release and Stacks mailing list
 - [ ] Update the Catchen Lab website and manual, which predate version 1.2.0
 - [ ] Update the installation section of the README
+- [x] Add the logo to the README (`docs/images/radinitio_logo.png`)
+- [ ] Before releasing 1.3.0, change both logo links in the README to their full GitHub addresses (`https://raw.githubusercontent.com/arcolon14/radinitio/main/docs/images/radinitio_logo.png`). PyPI does not show images with relative paths.
+- [x] Logo for dark mode (`docs/images/radinitio_logo_dark.png`), and remove `image.png`, an older copy that nothing used
 - [ ] Publish on Bioconda
 
 ## 10. Working rules
