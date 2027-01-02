@@ -28,6 +28,8 @@ import random
 import re
 import sys
 
+from .utils import GZIP_LEVEL
+
 class Chromosome:
     '''
     Sequence of a chromosome or scaffold of the reference genome.
@@ -248,7 +250,7 @@ def fix_genome_bases(genome_dict : dict, output_fa_path : str, line_width : int=
         'V' : ['A', 'C', 'G'],
         'W' : ['A', 'T'],
         'Y' : ['C', 'T'] }
-    with gzip.open(f'{output_fa_path}.gz', 'wt') as out_fa:
+    with gzip.open(f'{output_fa_path}.gz', 'wt', compresslevel=GZIP_LEVEL) as out_fa:
         for chrom in sorted(genome_dict):
             chromosome = genome_dict[chrom]
             assert isinstance(chromosome, Chromosome)

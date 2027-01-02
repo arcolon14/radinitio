@@ -266,20 +266,69 @@ Unused functions, which nothing in the package calls:
 
 ## 6. Multiprocessing
 
-Time per step, in a 46-second run (6 Mb genome, EcoRI, 8 samples, 10x coverage). These times are from before the refactor and the review:
+Time per step (2027-01-02, Apple M2 Pro, one process), before and after the faster compression. Genome of 16 Mb in 4 chromosomes, EcoRI (6,091 loci), 10 samples, 8x coverage, FASTA reads, and `--read-sam locus`:
 
-| Step | Time | Split by |
-|---|---|---|
-| `sequence_library` | 67% | sample |
-| `extract_rad_alleles` | 23% | sample |
-| All others | 10% | not needed yet |
+| Step | Before | Now | Split by |
+|---|---|---|---|
+| `sequence_library` | 36.1 s | 17.8 s | sample |
+| `sim_all_chromosomes` | 15.6 s | 16.1 s | chromosome |
+| `write_sam_files` | 8.5 s | 8.4 s | sample |
+| `extract_rad_alleles` | 37.9 s | 3.5 s | sample |
+| `merge_vcf` | 2.6 s | 2.5 s | not needed yet |
+| `extract_reference_rad_loci` | 3.4 s | 0.2 s | not needed yet |
+| **Total** | 105.6 s | 50.0 s | |
 
-- [ ] Time the current code again, with a larger, more realistic genome, before starting. Adding the sequencing errors is now faster, and most of the time of `sequence_library` is the compression of the reads. The compression level is now lower (section 11), so the table above will change.
-- [x] Replace the lambdas in `LibraryOptions` (`ins_len`) and `MutationModel` (`indel_model`) with functions, since they cannot be sent to other processes
-- [ ] Open the log in one place; `tally_rad_loci` opens it again and replaces `sys.stdout`
+Compression of each type of file, with `zlib` 1.3.2. Level 3 is not faster than 4.
+
+| File | Level 9 | Level 6 | Level 4 (current) |
+|---|---|---|---|
+| Alleles of a sample | 3.57 s, 1.99 MB | 1.03 s, 2.04 MB | 0.13 s, 2.10 MB |
+| Reads 1 of a sample | 2.88 s, 2.51 MB | 1.06 s, 2.61 MB | 0.14 s, 2.81 MB |
+| `ri_master.vcf.gz` | 1.37 s, 1.52 MB | 0.20 s, 1.59 MB | 0.08 s, 1.85 MB |
+| Reference loci | 3.32 s, 1.86 MB | 0.94 s, 1.90 MB | 0.11 s, 1.99 MB |
+
+Speed of a prototype, with the same output files in all the cases:
+
+| Step | 1 process | 4 processes | 8 processes |
+|---|---|---|---|
+| Alleles (8 samples, level 9) | 29.7 s | 7.8 s | 4.6 s |
+| Reads (8 samples, 3x coverage) | 11.1 s | 2.9 s | 1.8 s |
+| SAM (8 samples) | 6.7 s | 1.8 s | 1.1 s |
+| Chromosomes (4 of 4 Mb) | 17.1 s | 5.8 s | - |
+
+### Plan
+
+The first commit is done. The others are proposed, and not started:
+
+- [x] **Commit 1, compression.** All the compressed files use `GZIP_LEVEL`, which is now 4 instead of 6. **Decision:** the same level in all of them, without choosing one for each type of file. The contents of the files do not change.
+- [ ] **Commit 2, samples in parallel.** New `parallel.py` module with one function, which runs a task for each sample or chromosome, and returns the results in order. Use it in `extract_rad_alleles`, `sequence_library`, and `write_sam_files`. Add the option for the number of processes.
+- [ ] **Commit 3, chromosomes in parallel.** In `sim_all_chromosomes`. The diversity is calculated in each process, and added in the order of the chromosomes, instead of returning the tree sequences.
+
+Design:
+
+- With one process (the default), nothing is started, and the code runs as now.
+- Only the standard library: `concurrent.futures.ProcessPoolExecutor`, with the `spawn` method in all the systems (recommended, to be confirmed). With `multiprocessing.Pool`, a run can hang if a process stops with `sys.exit()` or is killed, e.g., due to its memory. With `fork`, which is not safe with threads, the processes would also start with the same random state when there is no seed. Starting takes about 2 seconds. Use two pools per run: one for the chromosomes, and another for the alleles, reads, and SAM files. It cannot be only one, since the loci and variants, which are sent to each process when it starts, are not known until the chromosomes are done.
+- Threads are not an option, since the global random generators are shared by all the threads of a process.
+- The results do not depend on the number of processes, since each sample and chromosome has its own seed (`seed_task`)
+- Only the main process writes to the log. The others return what they have to report.
+- Errors (`SystemExit`) in a process are sent to the main one, which cancels the tasks that have not started
+- Start the longest chromosomes first, since the total time is at least that of the longest one
+- Memory: each process has a copy of the loci and their variants for the alleles (14 MB in this run, before it is loaded). The chromosomes need the most: 340 MB for 4 Mb, and 570 MB for 12 Mb, with 10 samples. Large genomes may need fewer processes for the chromosomes than for the samples.
+- Python scripts that use several processes need `if __name__ == '__main__':`. This has to be in the README.
+
+Tests: same output files and log with 1 and 3 processes, errors in a process, more processes than samples, and runs without a seed.
+
+To decide:
+
+- [ ] Name of the option: `--cpus` (recommended), or `--threads` as in other programs, although they are processes. `-t` is already `--insert-stdev`.
+- [ ] Default: 1 (recommended), since shared servers and job schedulers do not expect more
+- [ ] Use the same number for the chromosomes, or a separate limit for them due to the memory. Recommended: the same, and explain it in the README.
+
+Done:
+
+- [x] Replace the lambdas in `LibraryOptions` (`ins_len`) and `MutationModel` (`indel_model`) with functions, since they cannot be sent to other processes. All the options can be sent, including `PCRDups` and `PopulationOptions`.
 - [x] Split the per-sample part of `extract_rad_alleles` into its own function (`extract_sample_alleles`)
-- [ ] Add an option for the number of CPUs
-- [x] Give each chromosome and sample its own seed, so results do not depend on the number of CPUs
+- [x] Give each chromosome and sample its own seed
 
 ## 7. CIGARs and code to recover from `old/`
 

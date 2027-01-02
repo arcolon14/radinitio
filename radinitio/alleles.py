@@ -32,7 +32,7 @@ from .cigar import build_cigar
 from .genome import join_ids
 from .library import LibraryOptions
 from .loci import double_digest
-from .utils import check_alleles_dir, make_out_dir
+from .utils import GZIP_LEVEL, check_alleles_dir, make_out_dir
 from .variants import RADVariant, get_sample_indexes, write_loci_vcf
 
 # Reasons to drop an allele, as in `dropped_alleles.tsv.gz`. It is 0 if the allele is kept.
@@ -120,7 +120,7 @@ def extract_sample_alleles(
         dropped : (dict) Dropped alleles, and the reason: { (locus ID, allele index) : 1 or 2 }. See `create_allele()`
     '''
     dropped = dict()
-    with gzip.open(f'{out_dir}/{sample}.alleles.fa.gz', 'wt') as al_fasta:
+    with gzip.open(f'{out_dir}/{sample}.alleles.fa.gz', 'wt', compresslevel=GZIP_LEVEL) as al_fasta:
         for chrom in sorted(loci_dict):
             for loc_id in sorted(loci_dict[chrom]):
                 locus = loci_dict[chrom][loc_id]

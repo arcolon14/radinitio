@@ -43,8 +43,9 @@ try:
 except Exception:
     __version__ = 'unknown'
 
-# Compression of the reads and variants. The default level (9) is several times slower, for slightly smaller files
-GZIP_LEVEL = 6
+# Compression of all the output files. The default level (9) is over 15 times slower, for slightly smaller
+# files. Level 3 is not faster, and level 5 takes more than twice as long in the sequences.
+GZIP_LEVEL = 4
 
 # Complement of each base, for `str.translate()`. The complement of any other character is N.
 complement_table = collections.defaultdict(lambda: 'N', str.maketrans('ACGT', 'TGCA'))

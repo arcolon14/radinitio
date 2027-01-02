@@ -28,7 +28,7 @@ import re
 from .enzymes import RestrictionEnzyme
 from .genome import Chromosome
 from .library import LibraryOptions
-from .utils import make_out_dir, rev_comp
+from .utils import GZIP_LEVEL, make_out_dir, rev_comp
 
 class RADTag:
     '''
@@ -319,7 +319,7 @@ def extract_reference_rad_loci(genome_dict : dict, out_dir : str, library_opts :
     # Find the loci of all the chromosomes
     locus_stat_dict = dict()
     tag_dict = dict()
-    with gzip.open(f'{out_dir}/reference_rad_loci.stats.gz', 'wt') as stats_log:
+    with gzip.open(f'{out_dir}/reference_rad_loci.stats.gz', 'wt', compresslevel=GZIP_LEVEL) as stats_log:
         stats_log.write('#chrom_id\tcut_pos\ttag_dir\tstatus\n')
         for chrom in sorted(genome_dict):
             chromosome = genome_dict[chrom]
@@ -329,7 +329,7 @@ def extract_reference_rad_loci(genome_dict : dict, out_dir : str, library_opts :
     pad = len(str(locus_stat_dict.get('kept', 0)))
     loc_num = -1
     loci_dict = dict()
-    with gzip.open(f'{out_dir}/reference_rad_loci.fa.gz', 'wt') as fa_f:
+    with gzip.open(f'{out_dir}/reference_rad_loci.fa.gz', 'wt', compresslevel=GZIP_LEVEL) as fa_f:
         for chrom in sorted(genome_dict):
             chromosome = genome_dict[chrom]
             chrom_loci = dict()

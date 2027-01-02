@@ -37,6 +37,7 @@ from .population import (
 from .sam import write_sam_files
 from .sequencing import sequence_library
 from .variants import create_rad_pos_set_dict, filter_rad_variants, get_sample_indexes, merge_vcf
+from .utils import GZIP_LEVEL
 
 # The four stages of the pipeline are `simulate()`, `make_population()`, `make_library_seq()`, and
 # `tally_rad_loci()`. The `radinitio` command runs one of them. The other functions are the steps
@@ -146,7 +147,7 @@ def simulate_library(
     print('\nExtracting RAD alleles...', flush=True)
     # Closed by `extract_rad_alleles()`
     dropped_path = f'{rad_alleles_dir}/dropped_alleles.tsv.gz'
-    allele_log = gzip.open(dropped_path, 'wt')
+    allele_log = gzip.open(dropped_path, 'wt', compresslevel=GZIP_LEVEL)
     extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, f'{genome_vcf_dir}/ri_master.vcf.gz', rad_alleles_dir, library_opts, log_f=allele_log)
     report_dropped_alleles(dropped_path)
     pcr_opts.print_seq_clone_dist(out_dir)

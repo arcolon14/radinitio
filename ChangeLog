@@ -39,8 +39,7 @@ RADinitio 1.3.0 - Unreleased
     Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
     Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
     Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.
-    Other: Reads are now written faster, with a lower compression level. The files are slightly larger.
-    Other: The simulated variants are now written faster, with a lower compression level in the VCF files.
+    Other: The reads, alleles, and all other compressed files are now written several times faster, with a lower compression level. The files are slightly larger.
     Other: The log now includes the versions of Python, `tskit`, and `demes`.
     Other: The log now shows the position of the cut of enzymes with a 3' overhang, e.g., `CCTGCA/GG` for SbfI instead of `CC/TGCAGG`. The loci and reads were already correct. Also fixed the name of HindIII.
 
