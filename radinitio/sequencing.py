@@ -23,9 +23,7 @@ Sequencing of the library of each sample.
 #
 
 import gzip
-import os
 import random
-import sys
 
 import numpy as np
 
@@ -36,7 +34,7 @@ from .mutations import MutationModel
 from .pcr import PCRDups
 from .population import read_popmap_samples
 from .rng import seed_task
-from .utils import rev_comp
+from .utils import check_alleles_dir, make_out_dir, rev_comp
 
 # Compression of the reads. The default level (9) is about three times slower, for files 7% smaller
 GZIP_LEVEL = 6
@@ -268,13 +266,9 @@ def sequence_library(
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
     out_dir = out_dir.rstrip('/')
-    if not os.path.exists(out_dir):
-        os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir):
-        sys.exit('oops')
+    make_out_dir(out_dir)
     alleles_dir = alleles_dir.rstrip('/')
-    if not os.path.isdir(alleles_dir):
-        sys.exit('oops')
+    check_alleles_dir(alleles_dir)
     # TODO: Run samples in parallel
     # TODO: Report the number of reads to the log
     for sample in read_popmap_samples(popmap_file):

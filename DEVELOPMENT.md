@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 420 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 431 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -239,7 +239,7 @@ Later:
 
 | Done | Module | Contents |
 |---|---|---|
-| [x] | `utils.py` | `__version__`, `now`, `date`, `print_dependencies`, `rev_comp` |
+| [x] | `utils.py` | `__version__`, `now`, `date`, `check_option`, `make_out_dir`, `check_alleles_dir`, `print_dependencies`, `rev_comp` |
 | [x] | `rng.py` | `derive_seed`, `seed_task` |
 | [x] | `enzymes.py` | `known_enzymes`, `known_enz_names`, `known_enz_set`, `RestrictionEnzyme` |
 | [x] | `library.py` | `LibraryOptions` |
@@ -482,7 +482,7 @@ Requested by Angel:
   - Provide an example file, and an option to copy it, as with `--copy-demographies`
   - Add a README section with examples, and the list of available enzymes
   - Check the file: one `/` in each cutsite, valid codes, and repeated names. Decide if users can replace an available enzyme.
-  - Define the position of the `/` before users write their own files. In the current list, it is the start of the remainder, which is not the real cut in enzymes with a 3' overhang (section 11). Users will expect to copy the cut position from the page of the manufacturer.
+  - The `/` is the position of the cut in the 5' to 3' strand, as in the pages of the manufacturers, e.g., `CCTGCA/GG` for SbfI. The current list already uses it (2027-01-01).
   - Write the cutsite of the enzyme in the log, and save the file with the output, to be able to repeat a run
   - Reading YAML needs a package: `demes` already installs `ruamel.yaml`, but it should be added to `pyproject.toml` if it is used directly
   - This can be done before the ambiguous cutsites, if the codes are rejected until then
@@ -556,7 +556,7 @@ Before 1.3.0, since the results are wrong or information is lost without an erro
 If there is time, or in a later version:
 
 6. [ ] Weights for the incomplete digestion in ddRAD (section 9). Discuss first.
-7. [ ] Remaining small fixes: cutsite indels (done), headers in `msprime_vcfs/`, enzyme names, warnings, and Python-only errors
+7. [ ] Remaining small fixes: cutsite indels (done), enzyme names (done), `oops` messages (done), headers in `msprime_vcfs/` (to be discussed separately), warnings, and Python-only errors
 8. [ ] Decide if VCFs from other programs are supported
 
 Low priority: PHRED scores, `cigar.py` (with the new CIGARs), and `dropout.py`.
@@ -588,10 +588,10 @@ All of these errors say which file is wrong, the FASTA or the chromosome list, a
 
 ### Future fixes: `utils.py`, `rng.py`, `enzymes.py`
 
-- [ ] `print_dependencies`: add the versions of `tskit` and `demes`, and of Python
+- [x] `print_dependencies`: add the versions of `tskit` and `demes`, and of Python
 - [ ] `derive_seed`: accept `numpy` integers as seeds. Now, `np.int64(3)` fails with `Seed (3) must be an integer >= 0`.
-- [ ] `known_enzymes`: the correct name is `HindIII`, not `HinDIII`. It only changes the name in the log, since the names are not case sensitive.
-- [ ] `known_enzymes`: the log shows the wrong cut position for enzymes with a 3' overhang, e.g., `CC/TGCAGG` for SbfI, which cuts `CCTGCA/GG`. The loci and reads are correct.
+- [x] `known_enzymes`: the correct name is `HindIII`, not `HinDIII`. It only changes the name in the log, since the names are not case sensitive.
+- [x] `known_enzymes`: the log shows the wrong cut position for enzymes with a 3' overhang, e.g., `CC/TGCAGG` for SbfI, which cuts `CCTGCA/GG`. The loci and reads are correct.
 - [ ] Add the list of available enzymes to the README (with the custom enzymes, section 9). It is only shown in the error for an unknown enzyme.
 - [ ] Decide: `RestrictionEnzyme.olap_len` is not used. Keep or remove?
 
@@ -655,7 +655,7 @@ Small differences, only in the reported status:
 - [ ] With two cutsites at a distance of just the minimum, only one of the two sdRAD loci is removed. The distance is measured in two ways, with a difference of 1 bp.
 - [x] Too many Ns replaces any other reason to remove a locus
 - [x] The start of negative ddRAD loci without cutsites in the range is wrong. It is only used to count Ns.
-- [ ] The error if the output directory is a file says `oops`
+- [x] The error if the output directory is a file says `oops`
 
 ### Future fixes: `variants.py`
 
@@ -677,7 +677,7 @@ With VCFs from other programs, or edited files. Decide if these should be suppor
 
 Other:
 
-- [ ] `merge_vcf` cannot create an output directory inside another one that does not exist. If it is a file, the error says `oops`.
+- [x] `merge_vcf` cannot create an output directory inside another one that does not exist. If it is a file, the error says `oops`.
 
 ### Future fixes: `alleles.py`
 
@@ -690,7 +690,7 @@ Wrong results without an error:
 Unclear errors:
 
 - [x] A blank line in `popmap.tsv`, or more samples than in the VCF, fails with `IndexError`
-- [ ] The error if the output directory is a file says `oops`
+- [x] The error if the output directory is a file says `oops`
 
 To decide:
 
@@ -718,7 +718,7 @@ Errors:
 
 - [x] In FASTQ format, a sample without any alleles fails with `IndexError`. In FASTA, its files are empty.
 - [ ] In sdRAD, an allele shorter than the read length makes `sample_a_template` run forever. This needs a very large deletion, which the default indel model does not make.
-- [ ] The error if a directory is not valid says `oops`
+- [x] The error if a directory is not valid says `oops`
 
 Improvements:
 

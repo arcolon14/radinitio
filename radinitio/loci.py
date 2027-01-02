@@ -23,14 +23,12 @@ RAD loci in the reference genome.
 #
 
 import gzip
-import os
 import re
-import sys
 
 from .enzymes import RestrictionEnzyme
 from .genome import Chromosome
 from .library import LibraryOptions
-from .utils import rev_comp
+from .utils import make_out_dir, rev_comp
 
 class RADTag:
     '''
@@ -317,10 +315,7 @@ def extract_reference_rad_loci(genome_dict : dict, out_dir : str, library_opts :
     assert type(genome_dict) == dict
     assert isinstance(library_opts, LibraryOptions)
     out_dir = out_dir.rstrip('/')
-    if not os.path.exists(out_dir):
-        os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir):
-        sys.exit('oops')
+    make_out_dir(out_dir)
     # Find the loci of all the chromosomes
     locus_stat_dict = dict()
     tag_dict = dict()

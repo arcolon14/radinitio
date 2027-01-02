@@ -34,6 +34,14 @@ def test_all_enzymes():
         assert str(enzyme) == f'{name} ({enzyme.cut_pattern})'
 
 
+@pytest.mark.parametrize('name, pattern', [
+    ('EcoRI', 'G/AATTC'), ('EcoT22I', 'ATGCA/T'), ('HindIII', 'A/AGCTT'), ('KpnI', 'GGTAC/C'), ('NlaIII', 'CATG/'), ('NsiI', 'ATGCA/T'),
+    ('PstI', 'CTGCA/G'), ('SacI', 'GAGCT/C'), ('SbfI', 'CCTGCA/GG'), ('SphI', 'GCATG/C')])
+def test_position_of_the_cut(name, pattern):
+    '''Shown in the log. Includes all the enzymes with a 3' overhang.'''
+    assert str(ri.RestrictionEnzyme(name)) == f'{name} ({pattern})'
+
+
 def test_unknown_enzyme():
     with pytest.raises(SystemExit, match="'OtherI' is not an available enzyme. Enzymes include: AgeI AluI"):
         ri.RestrictionEnzyme('OtherI')
@@ -50,4 +58,16 @@ def test_dates_and_dependencies(capsys):
     assert re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d', ri.now())
     assert re.fullmatch(r'\d{8}', ri.date())
     ri.print_dependencies()
-    assert re.fullmatch(r'Dependency versions:\n(    \w+: +\S+\n){4}\n', capsys.readouterr().out)
+    assert re.fullmatch(r'Dependency versions:\n(    \w+: +\S+\n){7}\n', capsys.readouterr().out)
+
+
+def test_directories(tmp_path):
+    ri.make_out_dir(str(tmp_path / 'one/two'))
+    ri.make_out_dir(str(tmp_path / 'one/two'))
+    ri.check_alleles_dir(str(tmp_path / 'one/two'))
+    (tmp_path / 'file').write_text('text')
+    with pytest.raises(SystemExit, match='output directory .*file. is a file'):
+        ri.make_out_dir(str(tmp_path / 'file'))
+    for name in ('file', 'missing'):
+        with pytest.raises(SystemExit, match=f'alleles .*{name}. does not exist'):
+            ri.check_alleles_dir(str(tmp_path / name))

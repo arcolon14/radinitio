@@ -503,7 +503,7 @@ Extracting RAD loci...
     See `./output/tally-rad-loci/ri_sdRAD_sbfI/ref_loci_vars/reference_rad_loci.stats.gz` for a detailed description of the per-cutsite position and status.
 ```
 
-In this example, **RADinitio** found 6,120 *SbfI* loci in the genome. Since this is a single-digest library, this means 3,060 instances of the *SbfI* recognition sequence (`CC|TGCAGG`) were found in the genome. Each cutsite yields two loci: one in the negative and one in the positive DNA strand. The two loci originating from a single restriction enzyme cutsite are treated as separate objects and are independently filtered. As stated by the log, these 6k loci can be used to estimate sequencing coverage and number of pooled individuals in the real library.
+In this example, **RADinitio** found 6,120 *SbfI* loci in the genome. Since this is a single-digest library, this means 3,060 instances of the *SbfI* recognition sequence (`CCTGCA|GG`) were found in the genome. Each cutsite yields two loci: one in the negative and one in the positive DNA strand. The two loci originating from a single restriction enzyme cutsite are treated as separate objects and are independently filtered. As stated by the log, these 6k loci can be used to estimate sequencing coverage and number of pooled individuals in the real library.
 
 However, not all loci are retained for downstream analysis. **RADinitio** filters certain loci based on the properties of the sequence. For example, here 3 loci are removed from the analysis as they are too close to the end of the sequence. This distance is equal to the base size of each reference locus. By default, this distance is 1Kbp, and can be controlled with the `--lib-base-len` advanced option. These loci are removed since it would not be possible to extract a complete sequence from the reference. Also, loci can be removed if their reference sequence contains an excess of uncalled bases (or `N`s), by default more than 10% (controlled with the `--lib-max-prop-n` advanced option). Loci with fewer `N`s are kept, and the `N`s are also present in the simulated alleles and reads. These loci are removed to prevent extracting loci spanning large gaps or regions with uncertain sequences.
 
@@ -1021,6 +1021,8 @@ If you have any questions or are encountering any problems when running **RADini
 * Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
 * Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.
 * Other: Reads are now written faster, with a lower compression level. The files are slightly larger.
+* Other: The log now includes the versions of Python, `tskit`, and `demes`.
+* Other: The log now shows the position of the cut of enzymes with a 3' overhang, e.g., `CCTGCA/GG` for SbfI instead of `CC/TGCAGG`. The loci and reads were already correct. Also fixed the name of HindIII.
 
 ### RADinitio `1.2.5` - 2026 Dec 27
 

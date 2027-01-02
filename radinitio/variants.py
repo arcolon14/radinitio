@@ -23,7 +23,6 @@ Merge the simulated variants and find those in RAD loci.
 #
 
 import gzip
-import os
 import sys
 
 from .genome import Chromosome, join_ids
@@ -32,7 +31,7 @@ from .loci import ReferenceRADLocus
 from .mutations import MutationModel
 from .population import read_popmap_samples
 from .rng import seed_task
-from .utils import __version__, date, rev_comp
+from .utils import __version__, date, make_out_dir, rev_comp
 
 def merge_vcf(
         genome_dict : dict,
@@ -60,10 +59,7 @@ def merge_vcf(
     assert isinstance(mutation_opts, MutationModel)
     msp_vcf_dir = msp_vcf_dir.rstrip('/')
     out_dir = out_dir.rstrip('/')
-    if not os.path.exists(out_dir):
-        os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir):
-        sys.exit('oops')
+    make_out_dir(out_dir)
     # Tally of the variants
     sites_seen = 0
     sites_kept = 0

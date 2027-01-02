@@ -25,7 +25,7 @@ they can be used directly, e.g., `radinitio.simulate()`.
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
-from .utils import __version__, now, date, print_dependencies, rev_comp
+from .utils import __version__, now, date, make_out_dir, check_alleles_dir, print_dependencies, rev_comp
 from .rng import derive_seed, seed_task
 from .enzymes import known_enzymes, known_enz_names, known_enz_set, RestrictionEnzyme
 from .library import LibraryOptions

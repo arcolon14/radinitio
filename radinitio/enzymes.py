@@ -25,10 +25,9 @@ Restriction enzymes.
 import sys
 
 # Compatible enzymes: { name in lowercase : (name, cutsite) }
-# The `/` shows the start of the remainder, i.e., the part of the cutsite that stays in the reads. This
-# is the position of the cut in the 5' to 3' strand, except in enzymes with a 3' overhang (EcoT22I, KpnI,
-# NlaIII, NsiI, PstI, SacI, SbfI, and SphI). In those, it is the cut in the other strand. For example,
-# SbfI cuts CCTGCA/GG, and its reads start with TGCAGG.
+# The `/` is the position of the cut in the 5' to 3' strand. The cutsites are the same in both strands, so
+# the other one is cut at the same distance from its 5' end. Enzymes that cut before the middle of the
+# cutsite leave a 5' overhang (e.g., EcoRI), and those that cut after it leave a 3' overhang (e.g., SbfI).
 known_enzymes = { e[0].lower() : e for e in [
     # 4 cutters
     ('AluI',    'AG/CT'),
@@ -43,7 +42,7 @@ known_enzymes = { e[0].lower() : e for e in [
     ('MluCI',   '/AATT'),
     ('MseI',    'T/TAA'),
     ('MspI',    'C/CGG'),
-    ('NlaIII',  '/CATG'),
+    ('NlaIII',  'CATG/'),
     ('RsaI',    'GT/AC'),
     ('Sau3AI',  '/GATC'),
     ('TaqI',    'T/CGA'),
@@ -56,22 +55,22 @@ known_enzymes = { e[0].lower() : e for e in [
     ('ClaI',    'AT/CGAT'),
     ('EcoRI',   'G/AATTC'),
     ('EcoRV',   'GAT/ATC'),
-    ('EcoT22I', 'A/TGCAT'),
-    ('HinDIII', 'A/AGCTT'),
-    ('KpnI',    'G/GTACC'),
+    ('EcoT22I', 'ATGCA/T'),
+    ('HindIII', 'A/AGCTT'),
+    ('KpnI',    'GGTAC/C'),
     ('NcoI',    'C/CATGG'),
     ('NdeI',    'CA/TATG'),
     ('NheI',    'G/CTAGC'),
-    ('NsiI',    'A/TGCAT'),
-    ('PstI',    'C/TGCAG'),
-    ('SacI',    'G/AGCTC'),
-    ('SphI',    'G/CATGC'),
+    ('NsiI',    'ATGCA/T'),
+    ('PstI',    'CTGCA/G'),
+    ('SacI',    'GAGCT/C'),
+    ('SphI',    'GCATG/C'),
     ('SpeI',    'A/CTAGT'),
     ('XbaI',    'T/CTAGA'),
     ('XhoI',    'C/TCGAG'),
     # 8 cutters
     ('NotI',    'GC/GGCCGC'),
-    ('SbfI',    'CC/TGCAGG')
+    ('SbfI',    'CCTGCA/GG')
     ]}
 # Names of the enzymes, in alphabetical order
 known_enz_names = [ known_enzymes[e][0] for e in sorted(known_enzymes) ]
@@ -89,7 +88,8 @@ class RestrictionEnzyme:
         cut_pattern : (str) Cutsite with the position of the cut, e.g., G/AATTC
         cutsite :     (str) Sequence of the cutsite, e.g., GAATTC
         remainder :   (str) Part of the cutsite at the start of the RAD loci and reads,
-                      e.g., AATTC. This is the longest side of the cut
+                      e.g., AATTC. It includes the overhang, so it is the longest side
+                      of the cut: TGCAGG for SbfI (CCTGCA/GG)
     '''
     def __init__(self, enzyme_name : str):
         if enzyme_name.lower() not in known_enz_set:

@@ -23,11 +23,10 @@ Alleles of each sample at the RAD loci.
 #
 
 import gzip
-import os
-import sys
 
 from .library import LibraryOptions
 from .loci import double_digest
+from .utils import check_alleles_dir, make_out_dir
 from .variants import RADVariant, get_sample_indexes
 
 def create_allele(
@@ -148,10 +147,7 @@ def extract_rad_alleles(
     assert type(rad_variants_dict) == dict
     assert isinstance(library_opts, LibraryOptions)
     out_dir = out_dir.rstrip('/')
-    if not os.path.exists(out_dir):
-        os.mkdir(out_dir)
-    elif not os.path.isdir(out_dir):
-        sys.exit('oops')
+    make_out_dir(out_dir)
     sample_indexes = get_sample_indexes(popmap_file, vcf_file)
     # TODO: Run samples in parallel
     # TODO: Report the number of alleles, and of dropped alleles, to the log
@@ -178,8 +174,7 @@ def load_sample_alleles(sample_name : str, alleles_dir : str, library_opts : Lib
     '''
     assert isinstance(library_opts, LibraryOptions)
     alleles_dir = alleles_dir.rstrip('/')
-    if not os.path.isdir(alleles_dir):
-        sys.exit('oops')
+    check_alleles_dir(alleles_dir)
     alleles_list = []
     header = None
     with gzip.open(f'{alleles_dir}/{sample_name}.alleles.fa.gz', 'rt') as alleles_fa:

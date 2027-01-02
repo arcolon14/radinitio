@@ -25,12 +25,16 @@ Small functions used by all the other modules.
 import collections
 import datetime
 import importlib.metadata
+import os
+import platform
 import sys
 
 import decoratio
+import demes
 import msprime
 import numpy as np
 import scipy as sc
+import tskit
 
 # The version is only set in `pyproject.toml`. It is unknown if RADinitio is not installed.
 try:
@@ -69,14 +73,40 @@ def check_option(is_valid : bool, message : str) -> None:
     if not is_valid:
         sys.exit(f'Error: {message}')
 
+def make_out_dir(out_dir : str) -> None:
+    '''
+    Make an output directory, if it does not exist. Exits if there is a file with the same name.
+    Args:
+        out_dir : (str) Path to the directory
+    Returns:
+        None
+    '''
+    if os.path.exists(out_dir) and not os.path.isdir(out_dir):
+        sys.exit(f"Error: The output directory '{out_dir}' is a file.")
+    os.makedirs(out_dir, exist_ok=True)
+
+def check_alleles_dir(alleles_dir : str) -> None:
+    '''
+    Exit if the directory with the alleles of the samples does not exist.
+    Args:
+        alleles_dir : (str) Path to the directory
+    Returns:
+        None
+    '''
+    if not os.path.isdir(alleles_dir):
+        sys.exit(f"Error: The directory with the alleles '{alleles_dir}' does not exist.")
+
 def print_dependencies() -> None:
     '''
-    Print the versions of the main dependencies to the log.
+    Print the versions of Python and the main dependencies to the log.
     Returns:
         None
     '''
     print(f'''Dependency versions:
+    python:                  {platform.python_version()}
     msprime:                 {msprime.__version__}
+    tskit:                   {tskit.__version__}
+    demes:                   {demes.__version__}
     decoratio:               {decoratio.__version__}
     numpy:                   {np.__version__}
     scipy:                   {sc.__version__}\n''', flush=True)
