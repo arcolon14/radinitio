@@ -90,7 +90,8 @@ class ReferenceRADLocus:
 
 def double_digest(sequence : str, enzyme : RestrictionEnzyme, library_opts : LibraryOptions=LibraryOptions()) -> list:
     '''
-    Find the second cutsites of a ddRAD locus that are within the insert size range.
+    Find the second cutsites of a ddRAD locus that make an insert within the size range. The insert
+    includes the remainder of the second cutsite.
     Args:
         sequence :     (str) Sequence of the locus, starting from the main cutsite
         enzyme :       (RestrictionEnzyme) Second (common cutter) enzyme
@@ -106,7 +107,7 @@ def double_digest(sequence : str, enzyme : RestrictionEnzyme, library_opts : Lib
         return None
     # Cutsites with others before them are kept on purpose, to simulate incomplete digestions
     # TODO: Sample the first cutsite more often than the others
-    return [ cut for cut in raw_cuts if library_opts.ins_min <= cut <= library_opts.ins_max ]
+    return [ cut for cut in raw_cuts if library_opts.ins_min <= cut + len(enzyme.remainder) <= library_opts.ins_max ]
 
 def def_rad_tag(
         chrom_sequence : str,

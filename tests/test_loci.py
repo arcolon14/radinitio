@@ -10,13 +10,16 @@ import radinitio as ri
 from helpers import plant, random_sequence
 
 
-@pytest.mark.parametrize('position, expected', [
-    (299, []), (300, [300]), (400, [400]), (401, [])])
-def test_double_digest_insert_range(position, expected):
-    '''The limits of the insert range are included.'''
-    library_opts = ri.LibraryOptions(library_type='ddRAD', renz_2='MspI', insert_min=300, insert_max=400)
-    seq = plant('A' * 1000, position, 'CCGG')
-    assert ri.double_digest(seq, library_opts.renz_2, library_opts) == expected
+@pytest.mark.parametrize('insert_len, kept', [(299, False), (300, True), (400, True), (401, False)])
+@pytest.mark.parametrize('enzyme, cutsite, remainder_len', [('MspI', 'CCGG', 3), ('AluI', 'AGCT', 2), ('NlaIII', 'CATG', 4)])
+def test_double_digest_insert_range(enzyme, cutsite, remainder_len, insert_len, kept):
+    '''The insert includes the remainder of the second cutsite. The limits of the range are included.'''
+    library_opts = ri.LibraryOptions(library_type='ddRAD', renz_2=enzyme, insert_min=300, insert_max=400)
+    position = insert_len - remainder_len
+    seq = plant('A' * 1000, position, cutsite)
+    assert ri.double_digest(seq, library_opts.renz_2, library_opts) == ([position] if kept else [])
+    if kept:
+        assert ri.sample_a_template([('t0p:one:a1 cig=1000M', seq)], library_opts)[1] == insert_len
 
 
 def test_double_digest_without_cutsites():

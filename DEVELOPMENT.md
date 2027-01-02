@@ -4,7 +4,7 @@ Working plan for version 1.3.0, developed on the `dev` branch. Update this file 
 
 **Status (2027-01-01):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is done, except for sites with three or more alleles, which are postponed (section 8).
 
-**Next:** fix the problems found in the review, in the order of section 11. Group 1 (reads) and most of group 3 (loci) are done. Group 2 (samples) is postponed, to work on the bugs first (Angel, 2027-01-01).
+**Next:** fix the problems found in the review, in the order of section 11. Group 1 (reads) and group 3 (loci) are done. Group 2 (samples) is postponed, to work on the bugs first (Angel, 2027-01-01).
 
 ## Contents
 
@@ -156,7 +156,7 @@ Results barely change up to 12 cycles. PCR duplicate rates do not change.
 
 - [ ] Order of the fixes (section 11, Priorities)
 - [ ] Sample names for custom populations, and for the default ones (section 9)
-- [ ] Insert size range of ddRAD, and overlapping cutsites: approve the plans in section 11, `loci.py`
+- [ ] Overlapping cutsites: approve the plan in section 11, `loci.py`
 - [ ] Should `--min-insert` and `--max-insert` be limits in sdRAD? (section 11, `library.py`)
 - [ ] Digestion efficiency in ddRAD (section 9)
 - [ ] Unused functions and arguments to keep or remove: `avg_num_reads`, `fix_genome_bases`, the read dropout group (section 5), `RestrictionEnzyme.olap_len`, `ploidy` in `extract_rad_alleles`, and `library_opts` in `load_sample_alleles` (section 11)
@@ -179,7 +179,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 356 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 364 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -551,7 +551,7 @@ Before 1.3.0, since the results are wrong or information is lost without an erro
 
 1. [x] Reads (`sequencing.py`): errors of read 2 (bug 13), barcodes, unused FASTQ read pair, samples with few alleles, and compression level
 2. [ ] Samples (`alleles.py`, `variants.py`, `population.py`): find the genotypes by name, with the new sample names (section 9)
-3. [ ] Loci (`loci.py`): loci with Ns, no kept loci, and ddRAD loci near the start of a chromosome (done). The insert size range is pending.
+3. [x] Loci (`loci.py`): loci with Ns, no kept loci, ddRAD loci near the start of a chromosome, and the insert size range. Overlapping cutsites will be done with the ambiguous ones (section 9).
 4. [ ] Input genome (`genome.py`): missing or repeated chromosomes, empty sequences, and `chr1,chr2`
 5. [ ] Command line and log: do not erase the log of a previous run, ignored PCR options, empty runs, add the command to the log, clear errors for options that are not valid, and typos
 
@@ -627,10 +627,10 @@ Wrong results without an error:
 - [ ] **ddRAD loci with an earlier second cutsite are kept.** `double_digest` accepts any second cutsite in the insert size range, even if there is another one closer to the main cutsite. In a complete digestion, the fragment ends at the first one, so these loci would be too short to be sequenced. In a random genome of 20 Mb, this was the case for 67% of the kept EcoRI-MspI loci (2,277 of 3,408), and 73% with SbfI-MspI. This is intended, to simulate incomplete digestions (Angel, 2026-12-27). To improve: give more weight to the first cutsite (section 9).
 - [x] **Loci with any Ns are removed, but reported as kept.** `find_loci` allows up to 10% of Ns (`--lib-max-prop-n`), but `extract_reference_rad_loci` then removes all the loci with at least one. The number of retained loci in the log and in `reference_rad_loci.stats.gz` is too high, and `--lib-max-prop-n` does not change which loci are simulated. Now, loci with Ns up to this proportion are kept and simulated. The IDs of the loci no longer skip numbers.
 - [x] ddRAD loci near the start of a chromosome are lost: those in the negative strand within 1 kb of the start are never kept, even if they fit, and some are not counted. At the other end, loci that fit are kept.
-- [ ] The insert size range of ddRAD is applied to the position of the second cutsite, but the inserts also include its remainder. This is the case for all the enzymes. The difference is the length of the remainder: 3 bp for MspI (`CGG`) and MseI, 2 bp for AluI, 4 bp for NlaIII, and up to 6 bp for SbfI.
-  - With MspI and the default range (276-424 bp), the inserts have 279-427 bp
-  - Fix: in `double_digest`, compare `cut + len(remainder)` with the range. This is the insert size that `sample_a_template` uses.
-  - Effect: in a random genome of 8 Mb (EcoRI-MspI), 18 of the 1,404 kept loci would be lost, and 16 others gained. It changes the results of a given seed.
+- [x] The insert size range of ddRAD was applied to the position of the second cutsite, but the inserts also include its remainder. This is the case for all the enzymes. The difference is the length of the remainder: 3 bp for MspI (`CGG`) and MseI, 2 bp for AluI, 4 bp for NlaIII, and up to 6 bp for SbfI.
+  - With MspI and the default range (276-424 bp), the inserts had 279-427 bp
+  - Fixed in `double_digest`, which compares `cut + len(remainder)` with the range. This is the insert size that `sample_a_template` uses.
+  - Effect: in a random genome of 8 Mb (EcoRI-MspI), 18 of the 1,404 kept loci were lost, and 16 others gained. It changes the results of a given seed.
 - [ ] Cutsites that overlap each other are not found, e.g., the second `GCGC` in `GCGCGC`. Nine of the available enzymes can have them, always with 2 bp in common: HinP1I, AseI, BspDI, ClaI, EcoT22I, NheI, NotI, NsiI, and SphI. In a random genome of 5 Mb, this was 5.5% of the cutsites of HinP1I, 0.2% for ClaI, and none for NotI.
   - In a real digestion, a molecule can only be cut at one of them, since the cut separates the bases of the other. They should count as a single cutsite, with two loci.
   - A simple search for all of them keeps the same number of loci, since the loci between both cutsites are too close. But it counts four loci instead of two, so the total for the coverage calculations is too high: 38,932 instead of 36,780 for HinP1I.
