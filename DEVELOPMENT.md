@@ -599,7 +599,7 @@ Requested by Angel:
     ```
 
   - Provide an example file, and an option to copy it, as with `--copy-demographies`
-  - Add a README section with examples, and the list of available enzymes
+  - Documentation (requested again by Angel, 2027-01-02): how to add and use a custom enzyme, with example YAML files, and the list of available enzymes. In the README, and later in Read the Docs.
   - Check the file: one `/` in each cutsite, valid codes, and repeated names. Decide if users can replace an available enzyme.
   - The `/` is the position of the cut in the 5' to 3' strand, as in the pages of the manufacturers, e.g., `CCTGCA/GG` for SbfI. The current list already uses it (2027-01-01).
   - Write the cutsite of the enzyme in the log, and save the file with the output, to be able to repeat a run
@@ -629,6 +629,23 @@ Documentation and release:
 - [ ] Before releasing 1.3.0, change both logo links in the README to their full GitHub addresses (`https://raw.githubusercontent.com/arcolon14/radinitio/main/docs/images/radinitio_logo.png`). PyPI does not show images with relative paths.
 - [x] Logo for dark mode (`docs/images/radinitio_logo_dark.png`), and remove `image.png`, an older copy that nothing used
 - [ ] Publish on Bioconda
+- [ ] **Read the Docs** (Angel, 2027-01-02, for later): set up a documentation page. It could have the long sections of the README (examples, outputs, demographic models, and custom enzymes), and the Python functions, made from their docstrings. To decide: if it replaces the manual in the Catchen Lab website.
+
+Plots (Angel, 2027-01-02, for later):
+
+- [ ] **Demographic models:** a plot of each example, for the "Demographic models" section of the README. `demesdraw` makes them from `demes` files. It would only be needed to make the images, not as a dependency of RADinitio.
+- [ ] ***In silico* digestions**, with `matplotlib` (Angel). It is now only installed through `decoratio`, so add it to `pyproject.toml`, the log, and the README when the first plot is added.
+  - Density of loci along each chromosome, in windows of 100 kbp (to confirm; it could be an option)
+  - Distances between adjacent loci: average, and distribution. Measure them between cutsites, since the two loci of a cutsite are next to each other.
+  - Estimated coverage: to define
+  - To decide: if `--tally-rad-loci` always makes the plots, or only with an option or a Python function, and if they use all the loci or only those retained
+
+Other outputs (Angel, 2027-01-02, for later):
+
+- [ ] **BED file with the coordinates of the loci**, to view them in a genome browser or use them with `bedtools`. It can replace or complement `reference_rad_loci.stats.gz`.
+  - Proposal: complement it. The BED would have the chromosome, start, end, locus ID, and strand of the retained loci, and the stats file would still have the status of all of them, including those removed.
+  - The span of each locus is an estimate. In sdRAD, it goes from the cutsite to the mean insert size (or the mean plus two standard deviations, to decide). In ddRAD, it can end at the second cutsite, which is known. If there are several in the size range, decide which one to use.
+  - BED positions start from 0 and do not include the end, unlike those in the other files. Test them against the sequences in `reference_rad_loci.fa.gz`.
 
 ## 10. Working rules
 
