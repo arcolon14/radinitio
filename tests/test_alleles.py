@@ -114,6 +114,14 @@ def test_variants_at_the_ends(sdrad):
     assert ri.create_allele(seq, [insertion], 0, 0, sdrad)[0] == seq + 'GG'
 
 
+def write_vcf_header(tmp_path, samples):
+    path = str(tmp_path / 'ri_master.vcf.gz')
+    with gzip.open(path, 'wt') as vcf:
+        vcf.write('##fileformat=VCFv4.2\n')
+        vcf.write('\t'.join(['#CHROM', 'POS', 'ID', 'REF', 'ALT', 'QUAL', 'FILTER', 'INFO', 'FORMAT', *samples]) + '\n')
+    return path
+
+
 @pytest.mark.parametrize('with_log', [True, False])
 def test_allele_files(sdrad, tmp_path, with_log):
     '''Files of each sample, and table of dropped alleles.'''
@@ -122,8 +130,9 @@ def test_allele_files(sdrad, tmp_path, with_log):
     variants = {'t1p' : [ri.RADVariant('t1p', 0, 'A', 'C', '0100', cut_var=True)],
                 't2p' : [ri.RADVariant('t2p', 6, 'C', 'G', '1001')]}
     (tmp_path / 'popmap.tsv').write_text('one\tpop0\ntwo\tpop1\n')
+    vcf = write_vcf_header(tmp_path, ['one', 'two'])
     log = gzip.open(tmp_path / 'dropped.gz', 'wt') if with_log else None
-    ri.extract_rad_alleles(loci, variants, str(tmp_path / 'popmap.tsv'), str(tmp_path / 'alleles'), sdrad, log_f=log)
+    ri.extract_rad_alleles(loci, variants, str(tmp_path / 'popmap.tsv'), vcf, str(tmp_path / 'alleles'), sdrad, log_f=log)
     alternative = seq[:6] + 'G' + seq[7:]
     assert ri.load_sample_alleles('one', str(tmp_path / 'alleles')) == [
         ('t1p:one:a1 cig=1000M', seq), ('t2p:one:a1 cig=1000M', alternative), ('t2p:one:a2 cig=1000M', seq)]
@@ -137,3 +146,29 @@ def test_allele_files(sdrad, tmp_path, with_log):
 def test_popmap_samples(tmp_path):
     ri.write_popmap(str(tmp_path / 'popmap.tsv'), ri.island_model(n_seq_indv=6))
     assert ri.read_popmap_samples(str(tmp_path / 'popmap.tsv')) == [ f'msp_{i:02d}' for i in range(12) ]
+
+
+def test_samples_are_found_by_name(tmp_path):
+    '''The population map can have some of the samples, in any order, and empty lines.'''
+    vcf = write_vcf_header(tmp_path, ['s0', 's1', 's2', 's3'])
+    popmap = tmp_path / 'popmap.tsv'
+    popmap.write_text('s3\tpop1\n\ns1\tpop0\r\ns2\n\n')
+    assert list(ri.get_sample_indexes(str(popmap), vcf).items()) == [('s3', 3), ('s1', 1), ('s2', 2)]
+
+
+@pytest.mark.parametrize('text, message', [
+    ('\n', 'population map .*popmap.tsv.*does not have any samples'),
+    ('s0\tpop0\ns1\tpop0\ns0\tpop1\n', 'population map .*popmap.tsv.*repeated: s0'),
+    ('s0\tpop0\nnew\tpop0\n', 'population map .*1 of its 2 samples are not in the variants file .*ri_master.vcf.gz.*: new\n.*has: s0, s1'),
+])
+def test_wrong_popmaps(tmp_path, text, message):
+    vcf = write_vcf_header(tmp_path, ['s0', 's1'])
+    (tmp_path / 'popmap.tsv').write_text(text)
+    with pytest.raises(SystemExit, match=message):
+        ri.get_sample_indexes(str(tmp_path / 'popmap.tsv'), vcf)
+
+
+def test_vcf_without_samples(tmp_path):
+    (tmp_path / 'popmap.tsv').write_text('s0\tpop0\n')
+    with pytest.raises(SystemExit, match='variants file .*does not have any samples'):
+        ri.get_sample_indexes(str(tmp_path / 'popmap.tsv'), write_vcf_header(tmp_path, []))

@@ -28,8 +28,7 @@ import sys
 
 from .library import LibraryOptions
 from .loci import double_digest
-from .population import read_popmap_samples
-from .variants import RADVariant
+from .variants import RADVariant, get_sample_indexes
 
 def create_allele(
         ref_locus_sequence : str,
@@ -124,6 +123,7 @@ def extract_rad_alleles(
         loci_dict : dict,
         rad_variants_dict : dict,
         popmap_file : str,
+        vcf_file : str,
         out_dir : str,
         library_opts : LibraryOptions=LibraryOptions(),
         ploidy : int=2,
@@ -133,7 +133,8 @@ def extract_rad_alleles(
     Args:
         loci_dict :         (dict) Loci from `extract_reference_rad_loci()`: { chromosome : { locus ID : ReferenceRADLocus } }
         rad_variants_dict : (dict) Variants of each locus, from `filter_rad_variants()`
-        popmap_file :       (str) Path to the population map
+        popmap_file :       (str) Path to the population map, with the samples to extract
+        vcf_file :          (str) Path to the merged VCF, used to find the genotypes of each sample by its name
         out_dir :           (str) Path to the output directory. Created if it does not exist
         library_opts :      (LibraryOptions) Library options
         ploidy :            (int) Number of alleles per locus. Only 2 is supported
@@ -151,17 +152,15 @@ def extract_rad_alleles(
         os.mkdir(out_dir)
     elif not os.path.isdir(out_dir):
         sys.exit('oops')
-    samples = read_popmap_samples(popmap_file)
-    assert len(samples) > 0, f'There are no samples in {popmap_file}'
-    # FIXME: The genotypes are found by the order in the population map, which can be different from the VCF
+    sample_indexes = get_sample_indexes(popmap_file, vcf_file)
     # TODO: Run samples in parallel
     # TODO: Report the number of alleles, and of dropped alleles, to the log
     dropped = [ extract_sample_alleles(loci_dict, rad_variants_dict, sample, sample_i, out_dir, library_opts, ploidy)
-                for sample_i, sample in enumerate(samples) ]
+                for sample, sample_i in sample_indexes.items() ]
     if log_f is None:
         return
     with log_f:
-        log_f.write('\t'.join(['locus', 'allele'] + samples) + '\n')
+        log_f.write('\t'.join(['locus', 'allele', *sample_indexes]) + '\n')
         for loc_id in sorted( loc_id for loci in loci_dict.values() for loc_id in loci ):
             for allele in range(ploidy):
                 status = [ '1' if (loc_id, allele) in sample_dropped else '0' for sample_dropped in dropped ]

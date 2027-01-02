@@ -33,7 +33,7 @@ import numpy as np
 import tskit
 
 from .demography import check_demography, get_present_populations, load_demography
-from .genome import Chromosome
+from .genome import Chromosome, join_ids
 from .mutations import MutationModel
 from .rng import derive_seed, seed_task
 
@@ -289,14 +289,22 @@ def write_popmap(popmap_file : str, population_opts) -> None:
 
 def read_popmap_samples(popmap_file : str) -> list:
     '''
-    Read the samples of a population map.
+    Read the samples of a population map. Empty lines are skipped. Exits if there are no samples,
+    or if any are repeated.
     Args:
-        popmap_file : (str) Path to the population map, made by `write_popmap()`
+        popmap_file : (str) Path to the population map, made by `write_popmap()`. It can be edited
+                      to remove or reorder samples
     Returns:
         samples : (list) Sample IDs, in the order of the file
     '''
     with open(popmap_file, 'r') as popmap:
-        return [ line.strip('\n').split('\t')[0] for line in popmap ]
+        samples = [ line.split('\t')[0].strip() for line in popmap if line.strip() ]
+    if len(samples) == 0:
+        sys.exit(f'Error in the population map ({popmap_file}): it does not have any samples.')
+    repeated = sorted({ sample for sample in samples if samples.count(sample) > 1 })
+    if len(repeated) > 0:
+        sys.exit(f'Error in the population map ({popmap_file}): these samples are repeated: {join_ids(repeated)}')
+    return samples
 
 def save_demography(population_opts, path : str) -> None:
     '''

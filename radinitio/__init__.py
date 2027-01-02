@@ -46,7 +46,7 @@ from .loci import (
     report_locus_stats, extract_reference_rad_loci, avg_num_reads)
 from .variants import (
     RADVariant, rename_vcf_samples, merge_vcf, create_rad_pos_set_dict, variant_vcf_to_rad,
-    filter_rad_variants)
+    get_sample_indexes, filter_rad_variants)
 from .cigar import split_cigar_str, extract_read_cigar
 from .alleles import create_allele, extract_sample_alleles, extract_rad_alleles, load_sample_alleles
 from .pcr import (

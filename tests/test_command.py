@@ -1,6 +1,7 @@
 '''
 Command-line options, their documentation, and functions shared by the stages of the pipeline.
 '''
+import gzip
 import argparse
 import re
 import sys
@@ -226,3 +227,31 @@ def test_target_sequences(capsys):
     assert [ line.split('.')[0] for line in lines ] == [
         'Target sequences not specified', 'Target sequences not specified',
         '    Keeping sequences larger than 5,000 bp', 'Simulating for 2 target sequences']
+
+
+def test_edited_popmap(genome, tmp_path):
+    '''Samples have the same alleles and reads after removing and reordering others.'''
+    population = run_command(tmp_path / 'population', '--genome', genome, '--make-population', '--n-seq-indv', 3, '--seed', 1)
+    options = ('--genome', genome, '--make-library-seq', '--make-pop-sim-dir', population, '--coverage', 2, '--seed', 1)
+    full = run_command(tmp_path / 'full', *options)
+    popmap = population / 'popmap.tsv'
+    lines = popmap.read_text().splitlines(keepends=True)
+    kept = [lines[5], lines[1], lines[3]]
+    popmap.write_text(''.join(kept))
+    subset = run_command(tmp_path / 'subset', *options)
+    contents = set()
+    for directory, n_files in (('rad_alleles', 3), ('rad_reads', 6)):
+        files = [ path for path in (subset / directory).iterdir() if not path.name.startswith('dropped') ]
+        assert len(files) == n_files
+        for path in files:
+            content = gzip.decompress(path.read_bytes())
+            assert content == gzip.decompress((full / directory / path.name).read_bytes())
+            if directory == 'rad_alleles':
+                contents.add(b''.join(content.split(b'\n')[1::2]))
+    # The samples are different, so mixing them would be found
+    assert len(contents) == 3
+    # Errors do not leave any results
+    popmap.write_text('renamed\tpop0\n')
+    with pytest.raises(SystemExit, match='are not in the variants file'):
+        run_command(tmp_path / 'renamed', *options)
+    assert [ path.name for path in (tmp_path / 'renamed').iterdir() ] == ['radinitio.log']

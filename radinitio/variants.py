@@ -26,10 +26,11 @@ import gzip
 import os
 import sys
 
-from .genome import Chromosome
+from .genome import Chromosome, join_ids
 from .library import LibraryOptions
 from .loci import ReferenceRADLocus
 from .mutations import MutationModel
+from .population import read_popmap_samples
 from .rng import seed_task
 from .utils import __version__, date, rev_comp
 
@@ -263,6 +264,35 @@ def variant_vcf_to_rad(
         # Substitutions
         cut_var = cut_sta <= vcf_pos < cut_end
     return RADVariant(rad_locus.id, column, ref_al, alt_al, vcf_genotype_str, cut_var=cut_var)
+
+def get_sample_indexes(popmap_file : str, vcf_file : str) -> dict:
+    '''
+    Find the genotypes of the samples of a population map, using the sample names in the header
+    of the VCF. Exits if any of them are not in the VCF.
+    Args:
+        popmap_file : (str) Path to the population map. It can have only some of the samples of the
+                      VCF, in any order
+        vcf_file :    (str) Path to the merged VCF (`ri_master.vcf.gz`)
+    Returns:
+        sample_indexes : (dict) { sample ID : index in the genotypes }, in the order of the population map
+    '''
+    vcf_samples = []
+    with gzip.open(vcf_file, 'rt') as vcf:
+        for line in vcf:
+            if line.startswith('#CHROM'):
+                vcf_samples = line.strip('\n').split('\t')[9:]
+                break
+            if not line.startswith('#'):
+                break
+    if len(vcf_samples) == 0:
+        sys.exit(f'Error in the variants file ({vcf_file}): its header does not have any samples.')
+    indexes = { sample : i for i, sample in enumerate(vcf_samples) }
+    samples = read_popmap_samples(popmap_file)
+    missing = [ sample for sample in samples if sample not in indexes ]
+    if len(missing) > 0:
+        sys.exit(f'Error in the population map ({popmap_file}): {len(missing)} of its {len(samples)} samples are not in the variants file ({vcf_file}): {join_ids(missing)}\n'
+                 f'    Samples can be removed or reordered, but not renamed. The variants file has: {join_ids(vcf_samples)}')
+    return { sample : indexes[sample] for sample in samples }
 
 def filter_rad_variants(
         loci_dict : dict,

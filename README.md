@@ -829,6 +829,8 @@ msp_05     pop1
 
 With custom demographic models, the population IDs are the names of the populations in the model.
 
+This file can be edited before `--make-library-seq`, to sequence only some of the samples. Samples can be removed or reordered, but not renamed.
+
 #### Demographic model
 
 The demographic model of the simulation (`demography.yaml`), in **demes** format. It is not saved for models that this format cannot describe, such as an island model with a growth rate.
@@ -1009,6 +1011,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Bug Fix: PCR options without a PCR model (`--pcr-model`), or that do not apply to the selected one, now stop with an error. Previously, they were ignored, although the log reported them.
 * Bug Fix: Options that are not valid now stop with a clear error, including a coverage of 0 or less, and a wrong `--make-pop-sim-dir`. Options that a pipeline stage does not use have a warning.
 * Bug Fix: sdRAD libraries with a mean insert size close to the read length are no longer rejected, e.g., 200 bp with reads of 150 bp.
+* Bug Fix: The genotypes of each sample are now found by its name. Previously, they were found by the order of the samples in `popmap.tsv`, so removing or reordering samples before `--make-library-seq` gave them the genotypes of other samples. Samples that are repeated, or that are not in the simulated variants, now stop with an error. In scripts, `extract_rad_alleles()` now also needs the path to the merged VCF.
 * Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
 * Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
 * Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.

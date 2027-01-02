@@ -35,7 +35,7 @@ from .pcr import PCRDups
 from .population import (
     PopulationOptions, get_population_options, print_msp_params, save_demography, sim_all_chromosomes, write_popmap)
 from .sequencing import sequence_library
-from .variants import create_rad_pos_set_dict, filter_rad_variants, merge_vcf
+from .variants import create_rad_pos_set_dict, filter_rad_variants, get_sample_indexes, merge_vcf
 
 # The four stages of the pipeline are `simulate()`, `make_population()`, `make_library_seq()`, and
 # `tally_rad_loci()`. The `radinitio` command runs one of them. The other functions are the steps
@@ -137,7 +137,7 @@ def simulate_library(
     print('\nExtracting RAD alleles...', flush=True)
     # Closed by `extract_rad_alleles()`
     allele_log = gzip.open(f'{rad_alleles_dir}/dropped_alleles.tsv.gz', 'wt')
-    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, rad_alleles_dir, library_opts, log_f=allele_log)
+    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, f'{genome_vcf_dir}/ri_master.vcf.gz', rad_alleles_dir, library_opts, log_f=allele_log)
     pcr_opts.print_seq_clone_dist(out_dir)
     print('\nSequencing library...', flush=True)
     sequence_library(f'{out_dir}/rad_reads', popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts, seed)
@@ -289,6 +289,8 @@ def make_library_seq(
     assert os.path.exists(f'{genome_vcf_dir}/ri_master.vcf.gz')
     popmap_file = f'{make_pop_sim_dir}/popmap.tsv'
     assert os.path.exists(popmap_file)
+    # Stop before loading the genome if there are errors in the samples
+    get_sample_indexes(popmap_file, f'{genome_vcf_dir}/ri_master.vcf.gz')
 
     print_target_sequences(chromosomes, min_seq_len)
     print(f'\n{library_opts}', flush=True)

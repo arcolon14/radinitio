@@ -4,7 +4,7 @@ Working plan for version 1.3.0, developed on the `dev` branch. Update this file 
 
 **Status (2027-01-01):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is done, except for sites with three or more alleles, which are postponed (section 8).
 
-**Next:** fix the problems found in the review, in the order of section 11. Groups 1 (reads), 3 (loci), 4 (input genome), and 5 (command line and log) are done. Group 2 (samples) is postponed, to work on the bugs first (Angel, 2027-01-01).
+**Next:** fix the problems found in the review, in the order of section 11. Groups 1 (reads), 3 (loci), 4 (input genome), and 5 (command line and log) are done. In group 2 (samples), the genotypes are now found by name, and the new sample names are next.
 
 ## Contents
 
@@ -155,7 +155,7 @@ Results barely change up to 12 cycles. PCR duplicate rates do not change.
 ### Waiting for an answer from Angel
 
 - [ ] Order of the fixes (section 11, Priorities)
-- [ ] Sample names for custom populations, and for the default ones (section 9)
+- [x] Sample names for custom populations, and for the default ones (section 9)
 - [ ] Should `--min-insert` and `--max-insert` be limits in sdRAD? (section 11, `library.py`)
 - [ ] Digestion efficiency in ddRAD (section 9)
 - [ ] Unused functions and arguments to keep or remove: `avg_num_reads`, `fix_genome_bases`, the read dropout group (section 5), `RestrictionEnzyme.olap_len`, `ploidy` in `extract_rad_alleles`, and `library_opts` in `load_sample_alleles` (section 11)
@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 404 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 410 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -248,7 +248,7 @@ Later:
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
 | [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_island_model_parameters` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
-| [x] | `variants.py` | `RADVariant`, `rename_vcf_samples`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `filter_rad_variants` |
+| [x] | `variants.py` | `RADVariant`, `rename_vcf_samples`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
@@ -450,6 +450,7 @@ Angel, 2026-12-27:
 Requested by Angel:
 
 - [ ] **New sample names**, with the population and the number of the individual, e.g., `ri_pop_1_ind_01` (2026-12-27). Now, `merge_vcf` changes the `tsk_N` names of `msprime` to `msp_N`, padded with zeroes.
+  - Decided (Angel, 2027-01-01): custom populations use their own names, e.g., `ri_founder_ind_01`, and the default ones change from `pop0`, `pop1` to `pop_1`, `pop_2`. This includes the example demographies.
   - The names are made in two places, which must match: `write_popmap` (`population.py`) and the header of the merged VCF, in `rename_vcf_samples` (`variants.py`). Use a single function for both.
   - `rename_vcf_samples` finds the sample columns by their `msp` or `tsk` prefix. Use the position of the columns instead, so that it also works with VCFs that have other names.
   - Use the same names in `msprime_vcfs/` (`individual_names` in `write_vcf()`)
@@ -683,13 +684,13 @@ Other:
 
 Wrong results without an error:
 
-- [ ] **Genotypes are assigned by the order of the samples in `popmap.tsv`, not by their names.** If this file is edited before `--make-library-seq`, e.g., to reorder or remove samples, the remaining ones silently get the genotypes of other samples. Read the names from the header of the VCF instead.
+- [x] **Genotypes are assigned by the order of the samples in `popmap.tsv`, not by their names.** If this file is edited before `--make-library-seq`, e.g., to reorder or remove samples, the remaining ones silently get the genotypes of other samples. Read the names from the header of the VCF instead.
 - [ ] New main cutsites made by the variants of an allele are ignored. The enzyme would cut the allele there, so the locus would be shorter, and there would be two new loci.
-- [ ] If a sample is repeated in `popmap.tsv`, only the alleles of the last one are kept
+- [x] If a sample is repeated in `popmap.tsv`, only the alleles of the last one are kept
 
 Unclear errors:
 
-- [ ] A blank line in `popmap.tsv`, or more samples than in the VCF, fails with `IndexError`
+- [x] A blank line in `popmap.tsv`, or more samples than in the VCF, fails with `IndexError`
 - [ ] The error if the output directory is a file says `oops`
 
 To decide:
