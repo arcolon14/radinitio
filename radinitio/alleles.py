@@ -58,17 +58,18 @@ def create_allele(
     discard = False
     for variant in locus_variants:
         assert isinstance(variant, RADVariant)
-        if variant.get_genotype(sample_i, allele_i) == 0:
+        genotype = variant.get_genotype(sample_i, allele_i)
+        if genotype == 0:
             continue
         # The allele is dropped, so the other variants do not matter
-        if variant.cut_variant:
+        if variant.cut_variants[genotype-1]:
             discard = True
             break
         # Skip variants outside of the sequence
         if not 0 <= variant.pos < len(seq_list):
             continue
         if variant.type in ('substitution', 'insertion'):
-            seq_list[variant.pos] = variant.alt
+            seq_list[variant.pos] = variant.alts[genotype-1]
         elif variant.type == 'deletion':
             # The deleted bases are those after the position of the variant. They can continue after the locus.
             for i in range(variant.pos + 1, min(variant.pos + len(variant.ref), len(seq_list))):

@@ -899,6 +899,8 @@ The `ref_loci_vars` contains the reference information for the simulated RAD loc
 
 A genome-wide VCF containing the combined sequences from all simulated chromosomes (`ri_master.vcf.gz`). The variants simulated by **msprime** use the base of the reference genome as the reference allele, and there are no variants in regions with Ns. The alternative alleles follow a substitution model (specified with `--mut-subs-model` or `--mut-kappa`). A proportion of the variants (`--mut-indel-prob`) are indels. They are simulated separately over the same genealogies. When merging the VCFs, **RADinitio** removes the variants that are inside a deletion, or in the base after an indel. Both are defined in Python with `MutationModel()`.
 
+Some substitutions have three or four alleles, e.g., a reference allele `A` and the alternative alleles `C,G`. They are less than 1% of the variants with the default mutation rate, and more common with higher rates. Some programs only support variants with two alleles. To select these variants, use `bcftools view -M2 ri_master.vcf.gz`.
+
 #### Reference RAD loci
 
 The reference loci file reports the sequence of all the reference loci present in the genome, i.e., the genomic sequence corresponding to the 1 Kbp spanning the extracted loci. These sequenced are exported as a gzipped fasta file (`reference_rad_loci.fa.gz`).
@@ -1006,7 +1008,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: Added the `--seed` option to generate reproducible simulations. The seed of each run is reported in the log.
 * Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
 * Feature: Added custom demographic models with `--demography`, which uses files in the `demes` format or one of the five examples provided, and `--samples` to select the number of individuals per population. The diversity and Fst of the simulated populations are reported in the log, and the model is saved in `demography.yaml`.
-* Feature: The alleles of the simulated variants now come from **msprime**, using the bases of the reference genome and the selected substitution model. The simulated variants of each chromosome now have these alleles, instead of `0` and `1`. Variants with three or more alleles are removed for now.
+* Feature: The alleles of the simulated variants now come from **msprime**, using the bases of the reference genome and the selected substitution model. The simulated variants of each chromosome now have these alleles, instead of `0` and `1`. Sites can now have three or more alleles, which are all included in `ri_master.vcf.gz`, the RAD alleles, and the reads. In Python, `RADVariant` and `variant_vcf_to_rad()` now use a list of alternative alleles.
 * Feature: Indels are now simulated separately from substitutions, over the same genealogies. The simulated variants of each chromosome now include them. The log reports the number of indels, and of variants removed because they overlap with one.
 * Feature: Added the `--mut-kappa` option to set the kappa (transition/transversion bias) of the substitution model. The `equal`, `ts`, and `tv` models are the same as a kappa of 1, 2, and 0.5.
 * Feature: Updated the population simulations to the current **msprime** functions, which replace the deprecated `msprime.simulate()`. Version 1.3.4 or higher is now required. Scripts can define the population with the new `PopulationOptions()` and `island_model()`, and the previous arguments still work.

@@ -96,10 +96,19 @@ def test_positions_of_loci(loci_dict):
 
 @pytest.mark.parametrize('ref, alt, kind', [('A', 'G', 'substitution'), ('ACC', 'A', 'deletion'), ('A', 'ACC', 'insertion')])
 def test_rad_variant(ref, alt, kind):
-    variant = ri.RADVariant('t1p', 5, ref, alt, '0110')
-    assert variant.type == kind and not variant.cut_variant
+    variant = ri.RADVariant('t1p', 5, ref, [alt], '0110')
+    assert variant.type == kind and variant.cut_variants == [False]
     assert [ variant.get_genotype(sample, allele) for sample in (0, 1) for allele in (0, 1) ] == [0, 1, 1, 0]
     assert str(variant) == f't1p\t5\t{ref}\t{alt}\t0110\tFalse'
+
+
+def test_rad_variant_with_several_alleles():
+    variant = ri.RADVariant('t1p', 5, 'A', ['C', 'G'], '0120', [False, True])
+    assert variant.type == 'substitution'
+    assert [ variant.get_genotype(sample, allele) for sample in (0, 1) for allele in (0, 1) ] == [0, 1, 2, 0]
+    assert str(variant) == 't1p\t5\tA\tC,G\t0120\tFalse,True'
+    with pytest.raises(AssertionError, match='only supported in substitutions'):
+        ri.RADVariant('t1p', 5, 'A', ['C', 'AG'], '0120')
 
 
 @pytest.mark.parametrize('ref_len, alt', [(1, 'G'), (4, None), (1, 'indel')], ids=['substitution', 'deletion', 'insertion'])
@@ -109,10 +118,10 @@ def test_variant_coordinates(seq, loci_dict, library_opts, ref_len, alt):
         locus = get_locus(loci_dict, strand)
         ref = seq[position:position+ref_len]
         alternative = {None : ref[0], 'indel' : ref + 'AACGG'}.get(alt, alt)
-        variant = ri.variant_vcf_to_rad(locus, position, ref, alternative, '01', library_opts)
+        variant = ri.variant_vcf_to_rad(locus, position, ref, [alternative], '01', library_opts)
         assert locus.seq.startswith(variant.ref, variant.pos)
-        assert (len(variant.ref), len(variant.alt)) == (len(ref), len(alternative))
-        assert not variant.cut_variant
+        assert (len(variant.ref), len(variant.alts[0])) == (len(ref), len(alternative))
+        assert variant.cut_variants == [False]
 
 
 def test_filter_variants(seq, loci_dict, library_opts, tmp_path):
@@ -127,8 +136,8 @@ def test_filter_variants(seq, loci_dict, library_opts, tmp_path):
     write_master_vcf(tmp_path / 'ri_master.vcf.gz', variants)
     positions = ri.create_rad_pos_set_dict(loci_dict)
     found = ri.filter_rad_variants(loci_dict, positions, str(tmp_path), {'chr1' : ri.Chromosome('chr1', seq)}, library_opts)
-    assert [ (v.type, v.cut_variant, v.geno) for v in found[negative.id] ] \
+    assert [ (v.type, v.cut_variants[0], v.geno) for v in found[negative.id] ] \
         == [('deletion', False, '1000'), ('substitution', False, '0110'), ('substitution', True, '0110')]
-    assert [ (v.type, v.cut_variant) for v in found[positive.id] ] == [('substitution', True), ('substitution', False)]
+    assert [ (v.type, v.cut_variants[0]) for v in found[positive.id] ] == [('substitution', True), ('substitution', False)]
     write_master_vcf(tmp_path / 'ri_master.vcf.gz', variants, chrom='chr2')
     assert ri.filter_rad_variants(loci_dict, positions, str(tmp_path), {'chr1' : ri.Chromosome('chr1', seq)}, library_opts) == {}

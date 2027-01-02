@@ -101,6 +101,26 @@ def read_simulated_variants(variants_dir : str, chrom : str):
         sys.exit(f"Error: There are several files with the simulated variants of '{chrom}' in {variants_dir}: {', '.join(f'{chrom}.{suffix}' for suffix in found)}. Keep only one.")
     return readers[found[0]](f'{variants_dir}/{chrom}.{found[0]}')
 
+def remove_unused_alleles(alts : list, genotypes : str) -> tuple:
+    '''
+    Remove the alternative alleles that no sample has, and number the others again. They come from
+    sites with several mutations: after A > C > G, the samples can have only A and G.
+    Args:
+        alts :      (list) Alternative alleles
+        genotypes : (str) Genotypes of all the samples in the VCF, e.g., 0|2<tab>0|0
+    Returns:
+        alts :      (list) Alternative alleles of the samples
+        genotypes : (str) Genotypes with the new numbers, e.g., 0|1<tab>0|0
+    '''
+    samples = genotypes.split('\t')
+    used = { sample[i] for sample in samples for i in (0, 2) }
+    kept = [ n for n in range(1, len(alts) + 1) if str(n) in used ]
+    if len(kept) == len(alts):
+        return alts, genotypes
+    numbers = { str(n) : str(i) for i, n in enumerate(kept, start=1) }
+    samples = [ numbers.get(sample[0], sample[0]) + sample[1] + numbers.get(sample[2], sample[2]) + sample[3:] for sample in samples ]
+    return [ alts[n-1] for n in kept ], '\t'.join(samples)
+
 def merge_vcf(
         genome_dict : dict,
         msp_vcf_dir : str,
@@ -111,8 +131,10 @@ def merge_vcf(
     Merge the simulated variants of all the chromosomes into `ri_master.vcf.gz`. They can be tree
     sequences or VCFs, with the same results. Removes the variants that:
         - overlap with a previous indel, i.e., inside a deletion or in the base after an indel
-        - have three or more alleles
+        - have three or more alleles, if they include indels or do not match the genome. This does
+          not happen in the simulated variants, only in VCFs from other sources
         - are at positions where the genome is not A, C, G, or T
+    Alternative alleles that no sample has are also removed.
     The simulated variants already have the alleles of the genome. In VCFs from other sources,
     the alleles are replaced if they do not match the genome.
     Args:
@@ -133,6 +155,7 @@ def merge_vcf(
     sites_seen = 0
     sites_kept = 0
     n_multiallelic = 0
+    n_unsupported = 0
     n_replaced = 0
     n_overlaps = 0
     n_indels = 0
@@ -162,15 +185,21 @@ def merge_vcf(
                 if pos <= overlap_end:
                     n_overlaps += 1
                     continue
-                # TODO: Keep the sites with three or more alleles. The rest of the code only supports two.
-                if ',' in fields[4]:
+                alts = fields[4].split(',')
+                if len(alts) > 1:
+                    alts, fields[9] = remove_unused_alleles(alts, fields[9])
+                    fields[4] = ','.join(alts) or '.'
+                matches = seq.startswith(fields[3], pos) and all( set(alt) <= set('ACGT') for alt in alts )
+                if len(alts) > 1:
+                    if not matches or any( len(allele) != 1 for allele in (fields[3], *alts) ):
+                        n_unsupported += 1
+                        continue
                     n_multiallelic += 1
-                    continue
                 # If the alleles are not from this genome, determine new ones
-                if not (seq.startswith(fields[3], pos) and set(fields[4]) <= set('ACGT')):
+                elif not matches:
                     fields[3], fields[4] = mutation_opts.mutate(pos, seq)
                     n_replaced += 1
-                if len(fields[3]) > 1 or len(fields[4]) > 1:
+                if len(alts) == 1 and (len(fields[3]) > 1 or len(fields[4]) > 1):
                     overlap_end = pos + len(fields[3])
                     n_indels += 1
                 # FIXME: These are not in the log
@@ -181,10 +210,12 @@ def merge_vcf(
     # Report to logs
     print(f'    Read {sites_seen:,} total variants across {len(genome_dict):,} chromosomes.', flush=True)
     print(f'    Kept {sites_kept:,} total variants in the merged VCF, including {n_indels:,} indels.', flush=True)
+    if n_multiallelic > 0:
+        print(f'    {n_multiallelic:,} of the kept variants have three or more alleles.', flush=True)
     if n_overlaps > 0:
         print(f'    Removed {n_overlaps:,} variants that overlapped with indels.', flush=True)
-    if n_multiallelic > 0:
-        print(f'    Removed {n_multiallelic:,} variants with three or more alleles.', flush=True)
+    if n_unsupported > 0:
+        print(f'    Removed {n_unsupported:,} variants with three or more alleles that had indels, or did not match the genome.', flush=True)
     if n_replaced > 0:
         print(f'    Replaced the alleles of {n_replaced:,} variants that did not match the genome.', flush=True)
 
@@ -218,29 +249,33 @@ class RADVariant:
     '''
     Variant in a RAD locus, in the orientation of the locus.
     Attributes:
-        loc :         (str) Locus ID
-        pos :         (int) Position in the sequence of the locus (0-based). It can be outside of
-                      the sequence, e.g., in the part of the cutsite that is not in the locus
-        ref :         (str) Reference allele
-        alt :         (str) Alternative allele
-        geno :        (str) Genotypes, with two characters per sample: 0110 is 0|1 and 1|0
-        type :        (str) `substitution`, `deletion`, or `insertion`
-        cut_variant : (bool) True if the variant alters the main cutsite
+        loc :          (str) Locus ID
+        pos :          (int) Position in the sequence of the locus (0-based). It can be outside of
+                       the sequence, e.g., in the part of the cutsite that is not in the locus
+        ref :          (str) Reference allele
+        alts :         (list) Alternative alleles. There can be several only in substitutions
+        geno :         (str) Genotypes, with two characters per sample: 0120 is 0|1 and 2|0. 0 is the
+                       reference allele, 1 is the first alternative allele, 2 is the second, etc.
+        type :         (str) `substitution`, `deletion`, or `insertion`
+        cut_variants : (list) For each alternative allele, True if it alters the main cutsite
     '''
-    def __init__(self, locus_id, position_bp, ref_allele, alt_allele, genotypes, cut_var=False):
+    def __init__(self, locus_id : str, position_bp : int, ref_allele : str, alt_alleles : list, genotypes : str, cut_variants : list=None):
+        assert type(alt_alleles) == list and len(alt_alleles) > 0
+        assert len(alt_alleles) == 1 or { len(alt) for alt in alt_alleles } == {len(ref_allele)}, 'several alternative alleles are only supported in substitutions'
         self.loc = locus_id
         self.pos = position_bp
         self.ref = ref_allele
-        self.alt = alt_allele
+        self.alts = alt_alleles
         self.geno = genotypes
         self.type = None
-        if len(self.ref) == len(self.alt):
+        if len(self.ref) == len(self.alts[0]):
             self.type = 'substitution'
         elif len(self.ref) > 1:
             self.type = 'deletion'
-        elif len(self.alt) > 1:
+        elif len(self.alts[0]) > 1:
             self.type = 'insertion'
-        self.cut_variant = cut_var
+        self.cut_variants = [False] * len(alt_alleles) if cut_variants is None else cut_variants
+        assert len(self.cut_variants) == len(self.alts)
     def get_genotype(self, sample_i : int, allele_n : int) -> int:
         '''
         Allele of one of the two copies of a sample.
@@ -248,14 +283,15 @@ class RADVariant:
             sample_i : (int) Index of the sample
             allele_n : (int) Copy, 0 or 1
         Returns:
-            genotype : (int) 0 for the reference allele, or 1 for the alternative
+            genotype : (int) 0 for the reference allele, 1 for the first alternative, etc.
         '''
         assert allele_n in [0, 1]
         genotype = int(self.geno[ (sample_i * 2) + allele_n ])
-        assert genotype in [0, 1]
+        assert genotype <= len(self.alts)
         return genotype
     def __str__(self):
-        return f'{self.loc}\t{self.pos}\t{self.ref}\t{self.alt}\t{self.geno}\t{self.cut_variant}'
+        fields = (self.loc, self.pos, self.ref, ','.join(self.alts), self.geno, ','.join(map(str, self.cut_variants)))
+        return '\t'.join(map(str, fields))
 
 def is_in_cutsite(vcf_pos : int, vcf_ref : str, vcf_alt : str, cut_start : int, cut_end : int) -> bool:
     '''
@@ -340,7 +376,7 @@ def variant_vcf_to_rad(
         rad_locus : ReferenceRADLocus,
         vcf_pos : int,
         vcf_ref : str,
-        vcf_alt : str,
+        vcf_alts : list,
         vcf_genotype_str : str,
         library_opts : LibraryOptions=LibraryOptions()) -> RADVariant:
     '''
@@ -351,7 +387,7 @@ def variant_vcf_to_rad(
         rad_locus :        (ReferenceRADLocus) Locus with the variant
         vcf_pos :          (int) Position in the chromosome. 0-based, unlike in the VCF
         vcf_ref :          (str) Reference allele
-        vcf_alt :          (str) Alternative allele
+        vcf_alts :         (list) Alternative alleles
         vcf_genotype_str : (str) Genotypes, with two characters per sample
         library_opts :     (LibraryOptions) Library options
     Returns:
@@ -362,12 +398,12 @@ def variant_vcf_to_rad(
     if rad_locus.dir == 'positive':
         column = vcf_pos - rad_locus.sta
         ref_al = vcf_ref
-        alt_al = vcf_alt
-    elif len(vcf_ref) == len(vcf_alt):
+        alt_als = list(vcf_alts)
+    elif len(vcf_ref) == len(vcf_alts[0]):
         # FIXME: Wrong position if the alleles have several bases, since this is the first of them in the chromosome
         column = rad_locus.end - vcf_pos
         ref_al = rev_comp(vcf_ref)
-        alt_al = rev_comp(vcf_alt)
+        alt_als = [ rev_comp(alt) for alt in vcf_alts ]
     else:
         # Indels start with the base before the change. In the opposite strand,
         # this is the base that follows the change in the reference.
@@ -375,11 +411,11 @@ def variant_vcf_to_rad(
         # Indels with this base outside the locus only matter if they alter the cutsite
         anchor = rad_locus.seq[column] if 0 <= column < len(rad_locus.seq) else 'N'
         ref_al = anchor + rev_comp(vcf_ref[1:])
-        alt_al = anchor + rev_comp(vcf_alt[1:])
-    # Find the variants that alter the main cutsite
+        alt_als = [ anchor + rev_comp(alt[1:]) for alt in vcf_alts ]
+    # Find the alleles that alter the main cutsite
     cut_end = rad_locus.cut + len(library_opts.renz_1.cutsite)
-    cut_var = is_in_cutsite(vcf_pos, vcf_ref, vcf_alt, rad_locus.cut, cut_end)
-    return RADVariant(rad_locus.id, column, ref_al, alt_al, vcf_genotype_str, cut_var=cut_var)
+    cut_variants = [ is_in_cutsite(vcf_pos, vcf_ref, alt, rad_locus.cut, cut_end) for alt in vcf_alts ]
+    return RADVariant(rad_locus.id, column, ref_al, alt_als, vcf_genotype_str, cut_variants)
 
 def get_sample_indexes(popmap_file : str, vcf_file : str) -> dict:
     '''
@@ -444,7 +480,7 @@ def filter_rad_variants(
             fields = line.strip('\n').split('\t')
             chrom = fields[0]
             pos = int(fields[1]) - 1 # 0-based
-            ref, alt = fields[3:5]
+            ref, alts = fields[3], fields[4].split(',')
             if chrom not in pos_set_dict:
                 continue
             # Find all the loci with any of the positions of the variant. Deletions have several.
@@ -457,7 +493,11 @@ def filter_rad_variants(
             genotypes = ''.join( genotype[0] + genotype[2] for genotype in fields[9:] )
             for locus_id in sorted(loci):
                 locus = loci_dict[chrom][locus_id]
-                variant = move_indel_from_cutsite(locus, pos, ref, alt, genome_dict[chrom].seq, len(library_opts.renz_1.cutsite))
-                variant = variant_vcf_to_rad(locus, *variant, genotypes, library_opts)
+                locus_pos, locus_ref, locus_alts = pos, ref, alts
+                # Variants with several alternative alleles are always substitutions
+                if len(alts) == 1:
+                    locus_pos, locus_ref, alt = move_indel_from_cutsite(locus, pos, ref, alts[0], genome_dict[chrom].seq, len(library_opts.renz_1.cutsite))
+                    locus_alts = [alt]
+                variant = variant_vcf_to_rad(locus, locus_pos, locus_ref, locus_alts, genotypes, library_opts)
                 rad_variants_dict.setdefault(locus.id, []).append(variant)
     return rad_variants_dict

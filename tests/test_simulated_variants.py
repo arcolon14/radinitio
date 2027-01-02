@@ -100,10 +100,46 @@ def test_merge_replaces_other_alleles(tmp_path, capsys):
     assert 'Replaced the alleles of 3 variants' in capsys.readouterr().out
 
 
-def test_merge_removes_multiallelic_sites(tmp_path, capsys):
-    '''For now. RADinitio will support them later.'''
-    assert merge(tmp_path, 'ACGT', [(1, 'A', 'G,T'), (2, 'C', 'T')], indel_prob=0) == [(2, 'C', 'T')]
-    assert 'Removed 1 variants with three or more alleles' in capsys.readouterr().out
+def test_remove_unused_alleles():
+    assert ri.remove_unused_alleles(['C', 'G'], '0|2\t1|0') == (['C', 'G'], '0|2\t1|0')
+    assert ri.remove_unused_alleles(['C', 'G'], '0|2\t2|0') == (['G'], '0|1\t1|0')
+    assert ri.remove_unused_alleles(['C', 'G', 'T'], '0/3:9\t.|2') == (['G', 'T'], '0/2:9\t.|1')
+    # No sample has the reference allele
+    assert ri.remove_unused_alleles(['C', 'G'], '1|2\t2|2') == (['C', 'G'], '1|2\t2|2')
+
+
+def test_merge_keeps_multiallelic_sites(tmp_path, capsys):
+    '''
+    The merged VCF has the same alleles as the tree sequence, in every copy of every site, and
+    only the alleles of the samples.
+    '''
+    seq = random_sequence(100_000, seed=4)
+    ts, _ = simulate_variants(tmp_path, seq, 5e-6, indel_prob=0)
+    ri.merge_vcf({'chr1' : ri.Chromosome('chr1', seq)}, str(tmp_path), str(tmp_path / 'merged'), seed=1)
+    records = read_vcf(tmp_path / 'merged/ri_master.vcf.gz')
+    assert len(records) == ts.num_sites
+    n_alleles, n_unused = [], 0
+    for record, variant in zip(records, ts.variants()):
+        alleles = [record[3], *record[4].split(',')]
+        copies = [ alleles[int(genotype[i])] for genotype in record[9:] for i in (0, 2) ]
+        assert copies == [ variant.alleles[genotype] for genotype in variant.genotypes ]
+        assert alleles[0] == seq[int(record[1])-1] and set(alleles[1:]) == set(copies) - {alleles[0]}
+        n_alleles.append(len(alleles))
+        n_unused += len(alleles) < len(variant.alleles)
+    assert n_alleles.count(3) > 100 and n_alleles.count(4) > 0 and n_unused > 10
+    assert f'{n_alleles.count(3) + n_alleles.count(4):,} of the kept variants have three or more alleles' in capsys.readouterr().out
+
+
+def test_merge_of_multiallelic_sites_from_other_sources(tmp_path, capsys):
+    '''The only genotype is 0|1, so the second alternative allele is always removed.'''
+    assert merge(tmp_path, 'ACGT', [(1, 'A', 'G,T'), (2, 'C', 'T')], indel_prob=0) == [(1, 'A', 'G'), (2, 'C', 'T')]
+    with gzip.open(tmp_path / 'chr1.vcf.gz', 'wt') as vcf:
+        vcf.write('#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tone\n')
+        for position, ref, alts in ((1, 'A', 'C,G'), (2, 'C', 'CT,G'), (3, 'A', 'C,T'), (4, 'T', 'A,*')):
+            vcf.write(f'1\t{position}\t.\t{ref}\t{alts}\t.\tPASS\t.\tGT\t2|1\n')
+    ri.merge_vcf({'chr1' : ri.Chromosome('chr1', 'ACGT')}, str(tmp_path), str(tmp_path / 'merged'))
+    assert [ record[3:5] for record in read_vcf(tmp_path / 'merged/ri_master.vcf.gz') ] == [['A', 'C,G']]
+    assert 'Removed 3 variants with three or more alleles that had indels, or did not match' in capsys.readouterr().out
 
 
 def test_merge_removes_overlaps_with_indels(tmp_path, capsys):

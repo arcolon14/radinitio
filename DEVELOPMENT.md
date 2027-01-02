@@ -2,7 +2,7 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status (2027-01-01):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is done, except for sites with three or more alleles, which are postponed (section 8).
+**Status (2027-01-01):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is also done (section 8).
 
 **Next:** fix the problems found in the review, in the order of section 11. Groups 1 to 5 are done. The remaining small fixes (group 7) are next. The weights for the incomplete digestion (group 6) need to be discussed first.
 
@@ -49,7 +49,7 @@ Next, in this order:
 
 Not scheduled yet:
 
-- [ ] Sites with three or more alleles (section 8, step 4)
+- [ ] VCF of the RAD loci (section 9)
 - [ ] New enzymes and protocols, in this order (section 9): ambiguous cutsites, custom enzymes, and other RADseq protocols. To decide: before or after 1.3.0.
 
 ## 2. Known bugs
@@ -146,7 +146,7 @@ Results barely change up to 12 cycles. PCR duplicate rates do not change.
 
 ### Decisions
 
-- **Sites with three or more alleles** will be kept (Angel, 2026-12-27). RADinitio must support them in step 4 of the `msprime` update (section 8), which is postponed.
+- **Sites with three or more alleles** are kept (Angel, 2026-12-27), since step 4 of the `msprime` update (section 8).
 - **Incomplete digestion in ddRAD** is intended: loci with an earlier second cutsite are kept (Angel, 2026-12-27). Giving more weight to the first cutsite is still to be discussed (section 9).
 - **Loci with some Ns** are kept and simulated, up to the proportion in `--lib-max-prop-n` (Angel, 2027-01-01). Their Ns are also in the alleles and the reads.
 - **PHRED scores** are fixed at 37 on purpose (Angel, 2026-12-27). Modelling them is a low priority (section 11).
@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 435 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 447 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -248,7 +248,7 @@ Later:
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
 | [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `add_names_to_trees`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
-| [x] | `variants.py` | `RADVariant`, `read_trees`, `read_vcf`, `read_simulated_variants`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants` |
+| [x] | `variants.py` | `RADVariant`, `read_trees`, `read_vcf`, `read_simulated_variants`, `remove_unused_alleles`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
@@ -310,7 +310,7 @@ Tested with `msprime` 1.4.5:
 | Equivalence | Number of sites, diversity, and Fst match the old function (400 replicates of 20 kb, default model) |
 | Speed | Similar: 1.7 s and 1.8 s for 9 Mb |
 | Variants at the same position | Solved: mutations are placed on whole bases, with one record per position |
-| Sites with three alleles | 110 of 34,741 sites with default options. They will be kept, but RADinitio only supports two alleles for now. |
+| Sites with three alleles | 110 of 34,741 sites with default options. They are kept (step 4). |
 | Sites without variation in the samples | 10 of 34,741 sites; these must be removed |
 | REF from the genome | Possible, see below |
 | Substitution models | `JC69` matches `equal`, and `HKY(kappa=0.5)` matches `tv`. `HKY(kappa=2)` matches the corrected `ts` (bug 8). `GTR`, `F84`, and custom matrices are also available. |
@@ -403,19 +403,20 @@ Limitation: `demography.yaml` is not saved for models with growth in their oldes
 
 `merge_vcf` still chooses the alleles if they do not match the genome, for VCFs made by users with other programs.
 
-**Temporary:** `merge_vcf` removes the sites with three or more alleles, and reports their number (12 to 23 of about 4,650 in three test runs). Step 4 will keep them.
+**Step 4. Sites with three or more alleles** (done, 2027-01-01)
 
-**Step 4. Sites with three or more alleles** (postponed until other parts of the code are updated)
+- [x] Leave out alleles that no sample has (`remove_unused_alleles`). After A > C > G, the samples can have only A and G.
+- [x] `merge_vcf`: write all the alternative alleles in the `ALT` column
+- [x] `RADVariant`: store a list of alternative alleles (`alts`), and if each of them alters the cutsite (`cut_variants`). `get_genotype` returns the number of the allele.
+- [x] `filter_rad_variants` and `variant_vcf_to_rad`: convert all the alleles in negative loci
+- [x] `create_allele`: use the alternative allele given by the genotype
+- [x] Test the genotypes against the tree sequence, and the alleles against the genome in both strands
 
-- [ ] Leave out alleles that no sample has. After A > C > G, the VCF can list C even if no sample has it.
-- [ ] `merge_vcf`: write all the alternative alleles in the `ALT` column
-- [ ] `filter_rad_variants`: read genotypes with any allele number, not only `0` and `1`
-- [ ] `RADVariant`: store a list of alternative alleles. `get_genotype` only accepts `0` and `1`.
-- [ ] `variant_vcf_to_rad`: convert all the alleles in negative loci, and find those that alter the cutsite
-- [ ] `create_allele`: use the alternative allele given by the genotype
-- [ ] Test alleles with two different variants at the same position
+The simulated sites with three or more alleles are always substitutions, since indels are simulated separately. In VCFs from other programs, those with indels, or that do not match the genome, are still removed and reported.
 
-Until then, these sites are removed (see step 3). If 1.3.0 is released before this step, keep the note about it in the changelog.
+`RADVariant` has one object per site, instead of one per alternative allele, to be able to write a VCF of the loci (section 9).
+
+Checked with two genomes of 1.5 Mb and a mutation rate of 7e-7: 10,808 sites were added to 280,565, and the others did not change. Of these, 9,390 have three or more alleles in the samples, and 1,418 only have two. All the alleles that changed are in loci with added sites. With the default rate, 0.4% of the sites have three alleles for 20 individuals, and 0.6% for 200.
 
 **Step 5. Indels** (done)
 
@@ -470,7 +471,7 @@ Angel, 2026-12-27:
 - `--mut-kappa` sets the transition bias. The `--mut-subs-model` options stay, and `equal` is still the default.
 - Variants that overlap with indels are still removed.
 - Tree sequences are the default output of the simulations, and VCFs are an option (2027-01-01).
-- Sites with three or more alleles will be kept, but step 4 is postponed until other parts of the code are updated.
+- Sites with three or more alleles are kept.
 
 ## 9. Other TODOs
 
@@ -481,6 +482,11 @@ Requested by Angel:
   - Names of sampled populations can only have ASCII letters and numbers, and up to 20 characters, so the sample names always have three fields separated by `_`. Names that only differ in case are rejected, since macOS would use the same files for both. Checked in `check_population_names` (`population.py`).
   - `PopulationOptions.get_sample_names` is the only function that makes the names. They are saved in the tree sequences (or VCFs) of each chromosome, and `merge_vcf` copies them, so `rename_vcf_samples` was removed.
   - The random seed of each sample depends on its name, so the reads of a given seed changed. Variants and genotypes did not.
+- [ ] **VCF of the RAD loci** (2027-01-01), with the variants in each locus and the dropped alleles. The old `extract_rad_loci.py` wrote one (in `old/`).
+  - Old format: one row per site in each locus, with the locus ID as the chromosome, the position in the locus, and the position in the genome in the `INFO` column. Loci with variants in the cutsite had a `<DEL>` row with the dropped copies, and the other variants had `*` as the allele of these copies.
+  - It must be written after the alleles are made, since ddRAD alleles can also be dropped when they lose their second cutsite
+  - To decide: mark the dropped alleles as `*` or as missing (`.`), and use positions in the locus or in the genome. Proposal: the same as in the old format.
+
 - [ ] **Incomplete digestion in ddRAD** (2026-12-27, to discuss). Loci with an earlier second cutsite are kept on purpose, since real datasets have fragments from incomplete digestions. The first cutsite should be sampled more often than the others.
   - Now, `sample_a_template` (`sequencing.py`) chooses any of the cutsites in the insert size range with the same probability. Cutsites before the range are ignored, so these loci have the same coverage as those without them.
   - Possible model: each cutsite is cut with a probability `e` (digestion efficiency). A fragment ends at the first cutsite with probability `e`, at the second with `e(1-e)`, and at the number `k` with `e(1-e)^(k-1)`. The count includes the cutsites before the range, which make fragments that are too short.
@@ -643,7 +649,7 @@ All of these errors say which file is wrong, the FASTA or the chromosome list, a
 
 - [x] Chromosome IDs with a `/` fail with `FileNotFoundError`, since the ID is the name of the VCF
 - [x] The VCFs of each chromosome (`--sim-out-fmt vcf`) have `1` as the ID of the chromosome, and a length that is 1 bp too long. Left as is: both come from the `write_vcf()` function of `tskit`. `ri_master.vcf.gz` is correct.
-- [ ] The diversity in the log includes the variants that `merge_vcf` removes: sites with three or more alleles, and those that overlap with indels
+- [ ] The diversity in the log includes the variants that `merge_vcf` removes because they overlap with indels
 - [ ] Very high mutation rates can take too long, without a message. In Python, a rate of 2 for 2 kb did not finish in 20 s. The command line only rejects rates of 1 or more. Add a warning, or a lower limit.
 - [ ] Add a warning if there are more sampled individuals than the population size
 - [ ] No message when an old `msprime.simulate()` model has an odd number of sequences, or when the recombination rate is an integer, such as `0`. `PopulationOptions` accepts decimals as the number of individuals.

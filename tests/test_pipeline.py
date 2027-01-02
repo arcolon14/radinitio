@@ -106,7 +106,7 @@ def test_alleles_can_be_rebuilt(run, strand):
     test_alleles.py) or at the far end of the locus, and those with two variants at the
     same position (see the open questions in DEVELOPMENT.md).
     '''
-    compared = with_variants = 0
+    compared = with_variants = several = 0
     wrong = []
     site_len = len(run.library_opts.renz_1.cutsite)
     for locus in [ l for l in run.loci if l.dir == strand ]:
@@ -115,7 +115,12 @@ def test_alleles_can_be_rebuilt(run, strand):
         nearby = [ v for v in run.variants[locus.chrom] if min(cut, locus.sta) - 50 <= v[0] <= max(cut + site_len, locus.end) + 50 ]
         for sample_i, sample in enumerate(run.samples):
             for allele in (0, 1):
-                carried = [ v for v in nearby if v[3][sample_i * 2 + allele] == '1' ]
+                carried = []
+                for position, ref, alts, genotypes in nearby:
+                    genotype = int(genotypes[sample_i * 2 + allele])
+                    if genotype > 0:
+                        carried.append((position, ref, alts.split(',')[genotype-1], genotypes))
+                        several += ',' in alts
                 if len({ v[0] for v in carried }) < len(carried):
                     continue
                 indels = [ v for v in carried if len(v[1]) != len(v[2]) ]
@@ -131,7 +136,7 @@ def test_alleles_can_be_rebuilt(run, strand):
                 with_variants += expected != locus.seq
                 if run.alleles[sample].get((locus.id, allele)) != (None if dropped else expected):
                     wrong.append((sample, locus.id, allele))
-    assert compared > 50 and with_variants > 50
+    assert compared > 50 and with_variants > 50 and several > 10, several
     assert not wrong, f'{len(wrong)} of {compared} alleles are wrong, e.g., {wrong[:3]}'
 
 

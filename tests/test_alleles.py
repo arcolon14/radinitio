@@ -94,10 +94,32 @@ def test_ddrad_second_cutsite_loss_drops_allele(seq, ddrad, tmp_path, strand):
     assert (0, strand, CARRIER) not in alleles
 
 
+@pytest.mark.parametrize('distance', [0, 2, 50, 900], ids=['cutsite', 'cutsite_2', 'near', 'far'])
+@pytest.mark.parametrize('strand', STRANDS)
+def test_three_alternative_alleles(seq, sdrad, tmp_path, strand, distance):
+    '''Each copy has its own allele. All of them alter the cutsite if the variant is there.'''
+    position = CUT + distance if strand == 'positive' or distance < 6 else CUT - distance
+    ref = seq[position]
+    alts = [ base for base in 'TGCA' if base != ref ]
+    loci, alleles = alleles_from_variants(seq, [(position, ref, ','.join(alts), '0231')], sdrad, tmp_path)
+    for (sample, allele), genotype in zip([(0, 0), (0, 1), (1, 0), (1, 1)], (0, 2, 3, 1)):
+        carried = [(position, ref, alts[genotype-1], '')] if genotype > 0 else []
+        expected = expected_allele(seq, loci[strand], carried) if genotype == 0 or distance >= 6 else None
+        assert alleles.get((sample, strand, allele)) == expected
+
+
+def test_alleles_that_alter_the_cutsite(sdrad):
+    '''Only the copies with these alleles are dropped.'''
+    seq = sdrad.renz_1.remainder + 'ACGTACGT'
+    variant = ri.RADVariant('t1p', 5, seq[5], ['C', 'G'], '0120', [False, True])
+    dropped = [ ri.create_allele(seq, [variant], allele, sample, sdrad)[2] for sample in (0, 1) for allele in (0, 1) ]
+    assert dropped == [False, False, True, False]
+
+
 def test_dropped_alleles(sdrad):
     '''Losing the main cutsite, by a variant or by the sequence.'''
     seq = sdrad.renz_1.remainder + 'ACGTACGT'
-    cut = ri.RADVariant('t1p', 1, 'A', 'C', '01', cut_var=True)
+    cut = ri.RADVariant('t1p', 1, 'A', ['C'], '01', [True])
     assert ri.create_allele(seq, [cut], 0, 0, sdrad) == (seq, '1000M', False)
     assert ri.create_allele(seq, [cut], 1, 0, sdrad)[2]
     assert ri.create_allele('C' + seq, [], 0, 0, sdrad)[2]
@@ -107,11 +129,11 @@ def test_variants_at_the_ends(sdrad):
     '''Variants outside of the locus are ignored, and deletions stop at its end.'''
     seq = sdrad.renz_1.remainder + 'ACGTACGT'
     n = len(seq)
-    outside = [ ri.RADVariant('t1p', position, 'A', 'C', '11') for position in (-1, n) ]
+    outside = [ ri.RADVariant('t1p', position, 'A', ['C'], '11') for position in (-1, n) ]
     assert ri.create_allele(seq, outside, 0, 0, sdrad)[0] == seq
-    deletion = ri.RADVariant('t1p', n - 3, 'CGTTT', 'C', '11')
+    deletion = ri.RADVariant('t1p', n - 3, 'CGTTT', ['C'], '11')
     assert ri.create_allele(seq, [deletion], 0, 0, sdrad)[0] == seq[:-2]
-    insertion = ri.RADVariant('t1p', n - 1, 'T', 'TGG', '11')
+    insertion = ri.RADVariant('t1p', n - 1, 'T', ['TGG'], '11')
     assert ri.create_allele(seq, [insertion], 0, 0, sdrad)[0] == seq + 'GG'
 
 
@@ -128,8 +150,8 @@ def test_allele_files(sdrad, tmp_path, with_log):
     '''Files of each sample, and table of dropped alleles.'''
     seq = sdrad.renz_1.remainder + 'ACGTACGT'
     loci = {'chr1' : { name : ri.ReferenceRADLocus(name, 'chr1', 0, 1, len(seq), seq) for name in ('t1p', 't2p') }}
-    variants = {'t1p' : [ri.RADVariant('t1p', 0, 'A', 'C', '0100', cut_var=True)],
-                't2p' : [ri.RADVariant('t2p', 6, 'C', 'G', '1001')]}
+    variants = {'t1p' : [ri.RADVariant('t1p', 0, 'A', ['C'], '0100', [True])],
+                't2p' : [ri.RADVariant('t2p', 6, 'C', ['G'], '1001')]}
     (tmp_path / 'popmap.tsv').write_text('one\tpop0\ntwo\tpop1\n')
     vcf = write_vcf_header(tmp_path, ['one', 'two'])
     log = gzip.open(tmp_path / 'dropped.gz', 'wt') if with_log else None
@@ -213,7 +235,7 @@ def test_indels_at_the_cutsite(tmp_path, enzyme, before, after):
             for locus in loci:
                 moved = ri.move_indel_from_cutsite(locus, position, ref, alt, seq, len(cutsite))
                 assert seq[:moved[0]] + moved[2] + seq[moved[0]+len(moved[1]):] == mutated
-                variant = ri.variant_vcf_to_rad(locus, *moved, '01', library_opts)
+                variant = ri.variant_vcf_to_rad(locus, *moved[:2], [moved[2]], '01', library_opts)
                 allele, _, discard = ri.create_allele(locus.seq, [variant], 1, 0, library_opts)
                 expected = digest(mutated, len(alt) - len(ref), locus, library_opts.renz_1)
                 assert discard == (expected is None), (position, ref, alt, locus.dir)

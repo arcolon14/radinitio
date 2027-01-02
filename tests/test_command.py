@@ -261,6 +261,6 @@ def test_formats_of_the_variants(genome, tmp_path):
     '''Tree sequences and VCFs give the same results, including variants with three alleles and indels.'''
     options = ('--genome', genome, '--n-seq-indv', 2, '--coverage', 2, '--seed', 1, '--genome-mut-rate', 2e-5, '--mut-indel-prob', 0.1)
     trees, vcf = ( read_outputs(run_command(tmp_path / fmt, *options, '--sim-out-fmt', fmt)) for fmt in ('trees', 'VCF') )
-    assert 'variants with three or more alleles' in trees['radinitio.log']
+    assert 'of the kept variants have three or more alleles' in trees['radinitio.log']
     assert trees.pop('msprime_variants/chr1.trees.tsz') and vcf.pop('msprime_variants/chr1.vcf.gz')
     assert trees == vcf
