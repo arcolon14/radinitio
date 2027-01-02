@@ -25,6 +25,7 @@ Small functions used by all the other modules.
 import collections
 import datetime
 import importlib.metadata
+import sys
 
 import decoratio
 import msprime
@@ -55,6 +56,18 @@ def date() -> str:
         date : (str) Date, as YYYYMMDD
     '''
     return datetime.datetime.now().strftime('%Y%m%d')
+
+def check_option(is_valid : bool, message : str) -> None:
+    '''
+    Exit with an error if the value of an option is not valid.
+    Args:
+        is_valid : (bool) Result of the check
+        message :  (str) Description of the problem
+    Returns:
+        None
+    '''
+    if not is_valid:
+        sys.exit(f'Error: {message}')
 
 def print_dependencies() -> None:
     '''

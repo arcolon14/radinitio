@@ -111,7 +111,7 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 `-g`, `--genome` : (*str*) Path to reference genome (fasta file, may be gzipped). **Required**
 
-`-o`, `--out-dir` : (*str*) Path to an output directory where all files will be written. **Required**
+`-o`, `--out-dir` : (*str*) Path to an output directory where all files will be written. It cannot have the results of a previous run. **Required**
 
 #### Input genome options
 
@@ -679,7 +679,7 @@ radinitio --make-library-seq \                 # Simulate and sequence a library
     --enz PstI \                               # Use the PstI enzyme as the main (rare) cutter
     --enz2 MspI \                              # Use the MspI enzyme as the secondary (common) cutter
     --min-insert 250 \                         # Minimum insert size of 250 bp
-    --min-insert 450                           # Maximum insert size of 450 bp
+    --max-insert 450 \                         # Maximum insert size of 450 bp
     --pcr-model inheff \                       # Inherited efficiency amplification model
     --pcr-cycles 9 \                           # Amplify for 9 PCR cycles
     --coverage 30 \                            # Sequence to 30x coverage
@@ -689,19 +689,21 @@ radinitio --make-library-seq \                 # Simulate and sequence a library
 
 ### Reproducible simulations
 
-By default, each **RADinitio** run uses a different random seed, which is reported in the `radinitio.log` file:
+By default, each **RADinitio** run uses a different random seed. The command and the seed are reported in the `radinitio.log` file:
 
 ```sh
+Command: radinitio --simulate-all --genome ./genome/reference.fa.gz --chromosomes ./genome/chrom.list --out-dir ./simulations/
+
 Random seed: 2718281828
 ```
 
-To repeat a simulation, provide the same seed using `--seed`, along with the same inputs and options:
+To repeat a simulation, provide the same seed using `--seed`, along with the same inputs and options, and a different output directory:
 
 ```sh
 radinitio --simulate-all \
     --genome ./genome/reference.fa.gz \
     --chromosomes ./genome/chrom.list \
-    --out-dir ./simulations/ \
+    --out-dir ./simulations_repeat/ \
     --seed 2718281828
 ```
 
@@ -988,6 +990,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: Indels are now simulated separately from substitutions, over the same genealogies. The files in `msprime_vcfs/` now include them. The log reports the number of indels, and of variants removed because they overlap with one.
 * Feature: Added the `--mut-kappa` option to set the kappa (transition/transversion bias) of the substitution model. The `equal`, `ts`, and `tv` models are the same as a kappa of 1, 2, and 0.5.
 * Feature: Updated the population simulations to the current **msprime** functions, which replace the deprecated `msprime.simulate()`. Version 1.3.4 or higher is now required. Scripts can define the population with the new `PopulationOptions()` and `island_model()`, and the previous arguments still work.
+* Feature: The command used for each run is now reported in the log.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.
@@ -1002,6 +1005,10 @@ If you have any questions or are encountering any problems when running **RADini
 * Bug Fix: The insert size range of ddRAD libraries now includes the remainder of the second cutsite. Previously, inserts could be longer than the maximum by a few bp, e.g., 3 bp with MspI.
 * Bug Fix: Runs without any retained RAD loci now report it in the log, and stop with a clear error if there is a library to simulate. Previously, they failed with a `KeyError`.
 * Bug Fix: RADinitio now stops with a clear error if there are problems in the input files: chromosomes in the list (`--chromosomes`) that are not in the genome, IDs that start with `>`, and repeated, empty, or missing sequences in the FASTA. Previously, some of these were ignored. Errors are now also written to the log.
+* Bug Fix: RADinitio now stops if the output directory has the results of a previous run. Previously, it erased the log of that run, including its random seed, before failing.
+* Bug Fix: PCR options without a PCR model (`--pcr-model`), or that do not apply to the selected one, now stop with an error. Previously, they were ignored, although the log reported them.
+* Bug Fix: Options that are not valid now stop with a clear error, including a coverage of 0 or less, and a wrong `--make-pop-sim-dir`. Options that a pipeline stage does not use have a warning.
+* Bug Fix: sdRAD libraries with a mean insert size close to the read length are no longer rejected, e.g., 200 bp with reads of 150 bp.
 * Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
 * Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
 * Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.

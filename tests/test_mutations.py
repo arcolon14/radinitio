@@ -44,6 +44,16 @@ def test_any_kappa_is_accepted():
         msprime.sim_mutations(ts, rate=0, model=ri.MutationModel(kappa=kappa).substitution_model())
 
 
+@pytest.mark.parametrize('options, message', [
+    (dict(substitution_matrix='other'), 'Substitution model .* equal, ts, tv'),
+    (dict(indel_prob=0.3), 'Probability of indels'),
+    (dict(ins_del_ratio=-1), 'Insertion/deletion ratio'),
+])
+def test_wrong_options(options, message):
+    with pytest.raises(SystemExit, match='^Error: ' + message):
+        ri.MutationModel(**options)
+
+
 @pytest.mark.parametrize('kappa', [0, -1, float('nan'), float('inf')])
 def test_wrong_kappa(kappa):
     with pytest.raises(SystemExit, match='must be larger than 0'):

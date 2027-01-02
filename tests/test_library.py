@@ -35,22 +35,40 @@ def test_error_probabilities():
 
 
 @pytest.mark.parametrize('options, message', [
-    (dict(library_type='other'),                  'Library types'),
+    (dict(library_type='other'),                  'Library type'),
+    (dict(coverage=0),                            'Coverage'),
+    (dict(read_len=1, barcode_len=0),             'Read length'),
+    (dict(insert_sigma=0),                        'standard deviation .* greater than 0'),
+    (dict(insert_min=400, insert_max=300),        'smaller than the maximum'),
+    (dict(library_type='ddRAD', insert_mu=200),   'Minimum insert size .126. must be greater than read length'),
+    (dict(insert_mu=950),                         'Maximum insert size'),
     (dict(insert_mu=1000),                        'Insert size mean .* smaller than base locus'),
     (dict(insert_mu=150),                         'Insert size mean .* greater than read length'),
-    (dict(insert_min=200),                        'both min-insert and max-insert'),
-    (dict(insert_max=500),                        'both min-insert and max-insert'),
+    (dict(insert_min=200),                        'must be used together'),
+    (dict(insert_max=500),                        'must be used together'),
     (dict(insert_min=100, insert_max=500),        'Minimum insert size'),
-    (dict(insert_min=200, insert_max=1000),       'Insert size max'),
+    (dict(insert_min=200, insert_max=1000),       'Maximum insert size'),
     (dict(max_n_prop=1),                          'proportion of Ns'),
-    (dict(min_distance=999),                      'inter-locus'),
+    (dict(min_distance=999),                      'distance between loci'),
     (dict(barcode_len=150),                       'Barcode 1'),
-    (dict(barcode2_len=150),                      'Barcode 2'),
-    (dict(ierr=0.02),                             "3'-end error"),
+    (dict(barcode2_len=150),                      'Barcode 2 length .150.'),
+    (dict(barcode_len=-1),                        'Barcode 1'),
+    (dict(ferr=1.0),                              "at the 3' end"),
+    (dict(ierr=0.02),                             "cannot be smaller than at the 5' end"),
+    (dict(output_format='bam'),                   'fasta or fastq'),
 ])
 def test_wrong_options(options, message):
-    with pytest.raises(AssertionError, match=message):
+    with pytest.raises(SystemExit, match='^Error: .*' + message):
         ri.LibraryOptions(**options)
+
+
+def test_insert_sizes_close_to_the_read_length():
+    '''In sdRAD, the inserts are only longer than the reads. The range from the mean and stdev does not matter.'''
+    library_opts = ri.LibraryOptions(insert_mu=200, read_len=150)
+    sizes = [ ri.sample_a_template([('t0p:one:a1 cig=1000M', 'A' * 1000)], library_opts)[1] for _ in range(500) ]
+    assert min(sizes) >= 150 and max(sizes) > 200
+    # With a range, the default mean does not matter
+    assert ri.LibraryOptions(read_len=400, insert_min=450, insert_max=700).ins_mu == 575
 
 
 def test_log():

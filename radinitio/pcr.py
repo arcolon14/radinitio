@@ -31,6 +31,7 @@ from scipy.stats import binom, poisson
 
 from .library import LibraryOptions
 from .rng import seed_task
+from .utils import check_option
 
 # The distributions of the amplified clone sizes are lists, with the probability of each size class.
 # Classes have a constant width in a logarithmic scale: class `log_a` has the sizes from `base ** log_a`
@@ -333,41 +334,35 @@ def check_input_pcrmodel_parameters(
     Returns:
         model : (str or None) Description of the model, or None if there is no PCR
     '''
-    # FIXME: The other PCR options are ignored without a warning, e.g., the number of cycles
+    # The other PCR options are ignored. The `radinitio` command checks that they are not used.
     if pcr_main_model is None:
         return None
     pcr_main_model = pcr_main_model.lower()
-    assert pcr_main_model in {'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'}, f"Error: {pcr_main_model} is an invalid PCR model. Allowed models are: lognormal, logskewnormal, inheff, inheffbeta."
+    check_option(pcr_main_model in {'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'}, f"PCR model ({pcr_main_model}) must be one of: lognormal, logskewnormal, inheff, inheffbeta.")
     model = pcr_main_model
     # Check parameters for the lognormal and logskewnormal
     if pcr_main_model in {'lognormal', 'logskewnormal'}:
         # FIXME: Without a standard deviation, decoratio fails later with an unclear error. Same for the skew, and for the mean in inheff.
         if log_normal_sd is not None:
-            assert type(log_normal_sd) is float, f"Error: {log_normal_sd} is invalid lognormal stdev. Must be a float."
-            assert log_normal_sd > 0.0, f"Error: {log_normal_sd} is invalid lognormal stdev. Must be > 0.0."
+            check_option(0 < log_normal_sd < math.inf, f"Standard deviation of the lognormal PCR models ({log_normal_sd}) must be greater than 0.")
             model += f':{log_normal_sd}'
         if pcr_main_model == 'logskewnormal':
             if log_normal_skew is not None:
-                assert type(log_normal_skew) in {int, float}, f"Error: {log_normal_skew} is invalid lognormal skew. Value must be an int or float."
-                assert log_normal_sd is not None, "Error: If providing a lognormal skew, lognormal stdev must also be specified."
+                check_option(math.isfinite(log_normal_skew), f"Skew of the logskewnormal PCR model ({log_normal_skew}) must be a number.")
+                check_option(log_normal_sd is not None, "The skew of the logskewnormal PCR model also needs the standard deviation.")
                 model += f':{log_normal_skew}'
     # Check parameters for the inheff models
     elif pcr_main_model in {'inheff', 'inheffbeta'}:
-        if pcr_cycles is not None:
-            assert type(pcr_cycles) is int, f"Error: {pcr_cycles} is invalid PCR cycle number. Value must be an integer."
-            assert 1 <= pcr_cycles <= 50, f"Error: {pcr_cycles} is invalid number of PCR cycles. Value must be between 1-50."
-            model += f':{pcr_cycles}'
-        else:
-            sys.exit("Error: If using inheff and inheffbeta models, PCR cycles must not be None")
+        check_option(pcr_cycles is not None, "The inheff and inheffbeta PCR models need the number of PCR cycles (--pcr-cycles).")
+        check_option(type(pcr_cycles) is int and 1 <= pcr_cycles <= 50, f"Number of PCR cycles ({pcr_cycles}) must be an integer between 1 and 50.")
+        model += f':{pcr_cycles}'
         if inheff_mean is not None:
-            assert inheff_sd is not None, 'Error: If providing InhEff mean, InEff stdev must also be specified.'
-            assert type(inheff_mean) is float, f"Error: {inheff_mean} is invalid InhEff mean. Value must be a float."
-            assert 0.0 < inheff_mean < 1.0, f"Error: {inheff_mean} is invalid InhEff mean. Value must be greater than 0, smaller than 1."
+            check_option(inheff_sd is not None, 'The mean of the inheff PCR models also needs the standard deviation.')
+            check_option(0 < inheff_mean < 1, f"Mean of the inheff PCR models ({inheff_mean}) must be greater than 0, and smaller than 1.")
             model += f':{inheff_mean}'
         if inheff_sd is not None:
-            assert inheff_mean is not None, 'Error: If providing InhEff stdev, InEff mean must also be specified.'
-            assert type(inheff_sd) is float, f"Error: {inheff_sd} is invalid InhEff stdev. Value must be a float."
-            assert 0.0 < inheff_sd < 1.0, f"Error: {inheff_sd} is invalid InhEff stdev. Value must be greater than 0, smaller than 1."
+            check_option(inheff_mean is not None, 'The standard deviation of the inheff PCR models also needs the mean.')
+            check_option(0 < inheff_sd < 1, f"Standard deviation of the inheff PCR models ({inheff_sd}) must be greater than 0, and smaller than 1.")
             model += f':{inheff_sd}'
     return model
 
@@ -406,11 +401,9 @@ class PCRDups:
                  library_opts=LibraryOptions(),
                  seed=None):
         assert isinstance(library_opts, LibraryOptions)
-        assert type(deco_ratio) is float
-        assert 1e-4 <= deco_ratio <= 1e4, f"Error: {deco_ratio} is an invalid Depth/Complexity ratio. Value must be between 1e-4 to 1e4 (for stability reasons)."
+        check_option(1e-4 <= deco_ratio <= 1e4, f"Depth/complexity ratio ({deco_ratio}) must be between 0.0001 and 10000.")
         assert type(base) is float
-        assert type(pol_error) is float
-        assert 0 <= pol_error < 1, f"Error: {pol_error} is invalid value for PCR error rate. Must be: 0 <= value < 1."
+        check_option(0 <= pol_error < 1, f"Probability of PCR errors ({pol_error}) must be 0 or more, and smaller than 1.")
         self.ampl_model = check_input_pcrmodel_parameters(pcr_main_model, pcr_cycles, log_normal_sd, log_normal_skew, inheff_mean, inheff_sd)
         self.pcr_cyc = pcr_cycles
         self.ratio = deco_ratio

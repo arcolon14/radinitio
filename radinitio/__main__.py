@@ -21,6 +21,7 @@ import argparse
 import math
 import os
 import secrets
+import shlex
 import sys
 
 import radinitio as ri
@@ -28,7 +29,7 @@ import radinitio as ri
 PROG = sys.argv[0]
 VERSION = ri.__version__
 
-usage = f'''raditio version {VERSION}
+usage = f'''RADinitio version {VERSION}
 
 radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
     [(demographic model options)] [(library options)] [(pcr options)] [(advanced options)]
@@ -43,6 +44,7 @@ Pipeline stages (these options are mutually exclusive):
 Input/Output files:
     -g, --genome:         Path to reference genome (fasta file, may be gzipped).  (Required)
     -o, --out-dir:        Path to an output directory where all files will be written.
+                          It cannot have the results of a previous run.
                           (Required)
 
 Input genome options
@@ -164,6 +166,93 @@ class CopyDemographies(argparse.Action):
 # Options of the island model, and their default values
 ISLAND_OPTIONS = { 'n_pops' : 2, 'pop_eff_size' : 5e3, 'pop_mig_rate' : 0.001, 'pop_growth_rate' : 0.0 }
 
+# PCR models that use each option
+PCR_MODELS = ('lognormal', 'logskewnormal', 'inheff', 'inheffbeta')
+PCR_OPTIONS = {
+    'pcr_cycles' :         ('inheff', 'inheffbeta'),
+    'pcr_inheff_mean' :    ('inheff', 'inheffbeta'),
+    'pcr_inheff_sd' :      ('inheff', 'inheffbeta'),
+    'pcr_lognormal_sd' :   ('lognormal', 'logskewnormal'),
+    'pcr_lognormal_skew' : ('logskewnormal',),
+    'pcr_deco_ratio' :     PCR_MODELS,
+    'pcr_pol_error' :      PCR_MODELS }
+
+# Options that some of the stages do not use
+POPULATION_OPTIONS = (
+    *ISLAND_OPTIONS, 'n_seq_indv', 'samples', 'demography', 'genome_rec_rate', 'genome_mut_rate',
+    'mut_indel_prob', 'mut_ins_del_ratio', 'mut_subs_model', 'mut_kappa')
+LIBRARY_OPTIONS = (
+    'library_type', 'enz', 'enz2', 'insert_mean', 'insert_stdev', 'min_insert', 'max_insert', 'coverage',
+    'read_length', 'read_out_fmt', 'lib_bar1_len', 'lib_bar2_len', 'lib_5_error', 'lib_3_error',
+    'lib_min_dist', 'lib_base_len', 'lib_max_prop_n')
+UNUSED_OPTIONS = {
+    'simulate' :         (),
+    'make_population' :  (*LIBRARY_OPTIONS, 'pcr_model', *PCR_OPTIONS),
+    'make_library_seq' : POPULATION_OPTIONS,
+    'tally_rad_loci' :   (*POPULATION_OPTIONS, 'pcr_model', *PCR_OPTIONS) }
+
+# Files and directories with the results of a run. The log is not one of them, since runs that stop
+# due to an error in the options or the input files only have a log.
+RESULTS = ('msprime_vcfs', 'ref_loci_vars', 'rad_alleles', 'rad_reads', 'popmap.tsv', 'demography.yaml', 'sequenced_clone_distrib.tsv')
+
+def option_name(dest : str) -> str:
+    '''
+    Name of an option in the command line.
+    Args:
+        dest : (str) Name in the code, e.g., `pcr_cycles`
+    Returns:
+        name : (str) Name in the command line, e.g., `--pcr-cycles`
+    '''
+    return f"--{dest.replace('_', '-')}"
+
+def check_pcr_options(pcr_model : str, given : set) -> None:
+    '''
+    Exit if there are PCR options without a PCR model, or that the model does not use.
+    Args:
+        pcr_model : (str or None) PCR model
+        given :     (set) Options in the command line
+    Returns:
+        None
+    '''
+    for option, models in PCR_OPTIONS.items():
+        if option not in given or pcr_model in models:
+            continue
+        if pcr_model is None:
+            sys.exit(f'Error: {option_name(option)} needs a PCR model. Select one with --pcr-model: {", ".join(models)}.')
+        sys.exit(f'Error: {option_name(option)} does not apply to the {pcr_model} PCR model. It is used by: {", ".join(models)}.')
+
+def check_population_dir(pop_dir : str, out_dir : str) -> None:
+    '''
+    Exit if the directory with the population, for `--make-library-seq`, is not valid.
+    Args:
+        pop_dir : (str or None) Path to the output directory of a previous run
+        out_dir : (str) Path to the output directory of this run
+    Returns:
+        None
+    '''
+    if pop_dir is None:
+        sys.exit('Error: --make-library-seq needs a population. Use --make-pop-sim-dir with the output directory of a --make-population run.')
+    if not os.path.isdir(pop_dir):
+        sys.exit(f"Error: '{pop_dir}': directory of the population (--make-pop-sim-dir) does not exist.")
+    if os.path.realpath(pop_dir) == os.path.realpath(out_dir):
+        sys.exit('Error: --out-dir and --make-pop-sim-dir must be different directories.')
+    missing = [ name for name in ('popmap.tsv', 'ref_loci_vars/ri_master.vcf.gz') if not os.path.exists(f'{pop_dir}/{name}') ]
+    if len(missing) > 0:
+        sys.exit(f"Error: '{pop_dir}' (--make-pop-sim-dir) does not have a simulated population. Files not found: {', '.join(missing)}")
+
+def check_previous_results(out_dir : str) -> None:
+    '''
+    Exit if the output directory has the results of a previous run, so that they are not replaced.
+    Args:
+        out_dir : (str) Path to the output directory
+    Returns:
+        None
+    '''
+    found = [ name for name in RESULTS if os.path.exists(f'{out_dir}/{name}') ]
+    if len(found) > 0:
+        sys.exit(f"Error: '{out_dir}' already has the results of a previous run, which will not be replaced: {', '.join(found)}\n"
+                  '    Use a different output directory.')
+
 def get_population_opts(args : argparse.Namespace) -> ri.PopulationOptions:
     '''
     Make the options of the populations, from an island model or from a demography file.
@@ -259,7 +348,8 @@ def parse_args() -> argparse.Namespace:
     '''
     Read and check the command-line options. Stops the program if they are not valid.
     Returns:
-        args : (Namespace) Command-line options, with their default values
+        args : (Namespace) Command-line options, with their default values. It also has the name of
+               the stage (`pipeline`), and the options that it does not use (`unused`)
     '''
     p = argparse.ArgumentParser(prog=PROG)
     s = p.add_mutually_exclusive_group() # For the different pipeline stages
@@ -288,10 +378,10 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(      '--make-pop-sim-dir', default=None)
     p.add_argument(      '--seed',             type=seed_value, default=None)
     p.add_argument('-V', '--version',          action='version', version=f'radinitio version {VERSION}\n')
-    p.add_argument('-j', '--min-insert',       default=None)
-    p.add_argument('-x', '--max-insert',       default=None)
+    p.add_argument('-j', '--min-insert',       type=int, default=None)
+    p.add_argument('-x', '--max-insert',       type=int, default=None)
     p.add_argument('-c', '--pcr-model',        default=None, choices=[None, 'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'])
-    p.add_argument('-y', '--pcr-cycles',       default=None)
+    p.add_argument('-y', '--pcr-cycles',       type=int, default=None)
     p.add_argument(      '--pcr-deco-ratio',   type=float, default=0.1)
     p.add_argument(      '--pcr-lognormal-sd', type=float, default=0.2)
     p.add_argument(      '--pcr-lognormal-skew', type=float, default=-1)
@@ -319,13 +409,23 @@ def parse_args() -> argparse.Namespace:
     p.format_help = p.format_usage
 
     args = p.parse_args()
+    # Read them again without the default values, to know which ones are in the command line
+    for action in p._actions:
+        action.default = argparse.SUPPRESS
+    given = set(vars(p.parse_args()))
+
     args.out_dir = args.out_dir.rstrip('/')
+    args.pipeline = 'simulate'
+    for pipeline in ('make_population', 'make_library_seq', 'tally_rad_loci'):
+        if getattr(args, pipeline):
+            args.pipeline = pipeline
+    args.unused = [ option_name(option) for option in UNUSED_OPTIONS[args.pipeline] if option in given ]
     # The options of the island model do not apply to other models
     for option, default in ISLAND_OPTIONS.items():
         if getattr(args, option) is None:
             setattr(args, option, default)
         elif args.demography != 'island':
-            sys.exit(f"Error: --{option.replace('_', '-')} only applies to the island model. For other models, "
+            sys.exit(f"Error: {option_name(option)} only applies to the island model. For other models, "
                       "set the parameters in the demography file.")
     if args.n_seq_indv is None:
         args.n_seq_indv = 10
@@ -337,22 +437,23 @@ def parse_args() -> argparse.Namespace:
         sys.exit('Error: --mut-kappa and --mut-subs-model cannot be used together.')
     if args.mut_kappa is not None and not (math.isfinite(args.mut_kappa) and args.mut_kappa > 0):
         sys.exit(f'Error: --mut-kappa ({args.mut_kappa}) must be larger than 0.')
-    if not os.path.exists(args.genome):
+    if not 0 <= args.genome_rec_rate < 1:
+        sys.exit(f'Error: --genome-rec-rate ({args.genome_rec_rate:g}) must be 0 or more, and smaller than 1.')
+    check_pcr_options(args.pcr_model, given)
+    if not os.path.isfile(args.genome):
         sys.exit(f"Error: '{args.genome}' not found")
-    if not os.path.exists(args.out_dir):
+    if not os.path.isdir(args.out_dir):
         sys.exit(f"Error: '{args.out_dir}': output directory does not exist.")
+    if args.pipeline == 'make_library_seq':
+        check_population_dir(args.make_pop_sim_dir, args.out_dir)
+    elif args.make_pop_sim_dir is not None:
+        sys.exit('Error: --make-pop-sim-dir is only used with --make-library-seq.')
+    check_previous_results(args.out_dir)
     if args.chromosomes is not None:
         if not os.path.exists(args.chromosomes):
             sys.exit(f"Error: '{args.chromosomes}' not found")
     if args.seed is None:
         args.seed = secrets.randbelow(2**32)
-    # FIXME: These fail with an unclear error if they are not integers. Use `type=int` in the options above.
-    if args.min_insert is not None:
-        args.min_insert = int(args.min_insert)
-    if args.max_insert is not None:
-        args.max_insert = int(args.max_insert)
-    if args.pcr_cycles is not None:
-        args.pcr_cycles = int(args.pcr_cycles)
     return args
 
 def main() -> None:
@@ -365,18 +466,16 @@ def main() -> None:
     sys_stdout_bak = sys.stdout
     try:
         args = parse_args()
-        if args.make_population:
-            pipeline = 'make_population'
-        elif args.tally_rad_loci:
-            pipeline = 'tally_rad_loci'
-        elif args.make_library_seq:
-            pipeline = 'make_library_seq'
-        else:
-            pipeline = 'simulate'
-        # FIXME: This erases the log of a previous run in the same directory, and then the new run fails
+        pipeline = args.pipeline
+        # This only replaces the log of a run that stopped before having any results
         sys.stdout = open(f'{args.out_dir}/radinitio.log', 'w')
         print(f'RADinitio version {VERSION}', flush=True)
         print(f'radinitio.{pipeline} started on {ri.now()}.\n', flush=True)
+        print(f'Command: {shlex.join(["radinitio", *sys.argv[1:]])}\n', flush=True)
+        if len(args.unused) > 0:
+            message = f'Warning: --{pipeline.replace("_", "-")} does not use these options: {", ".join(args.unused)}'
+            print(f'{message}\n', flush=True)
+            print(message, file=sys.stderr)
         ri.print_dependencies()
         # Tallying loci does not use random numbers
         if pipeline != 'tally_rad_loci':
@@ -405,8 +504,6 @@ def main() -> None:
         elif pipeline == 'tally_rad_loci':
             ri.tally_rad_loci(library_opts=library_opts, **options)
         elif pipeline == 'make_library_seq':
-            if args.make_pop_sim_dir is None:
-                sys.exit('Need to specify `make_populations` directory when simulating library & sequencing')
             ri.make_library_seq(
                 make_pop_sim_dir=args.make_pop_sim_dir,
                 library_opts=library_opts,
@@ -431,6 +528,8 @@ def main() -> None:
             print(f'\n{error.code}', flush=True)
         raise
     finally:
+        if sys.stdout is not sys_stdout_bak:
+            sys.stdout.close()
         sys.stdout = sys_stdout_bak
 
 if __name__ == '__main__':

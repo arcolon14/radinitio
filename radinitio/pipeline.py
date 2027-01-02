@@ -35,7 +35,6 @@ from .pcr import PCRDups
 from .population import (
     PopulationOptions, get_population_options, print_msp_params, save_demography, sim_all_chromosomes, write_popmap)
 from .sequencing import sequence_library
-from .utils import __version__, now, print_dependencies
 from .variants import create_rad_pos_set_dict, filter_rad_variants, merge_vcf
 
 # The four stages of the pipeline are `simulate()`, `make_population()`, `make_library_seq()`, and
@@ -68,7 +67,7 @@ def set_recombination_rates(genome_dict : dict, chrom_recomb_rates) -> None:
     Returns:
         None
     '''
-    assert type(chrom_recomb_rates) in [dict, float]
+    assert isinstance(chrom_recomb_rates, (dict, float, int))
     for chrom in genome_dict:
         if type(chrom_recomb_rates) == dict:
             assert chrom in chrom_recomb_rates
@@ -179,8 +178,6 @@ def simulate(
     assert isinstance(pcr_opts, PCRDups)
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
-    for name in ['msprime_vcfs', 'ref_loci_vars', 'rad_alleles', 'rad_reads']:
-        os.mkdir(f'{out_dir}/{name}')
 
     print_target_sequences(chromosomes, min_seq_len)
     print_msp_params(population_opts, sys.stdout)
@@ -190,6 +187,9 @@ def simulate(
 
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
     set_recombination_rates(genome_dict, chrom_recomb_rates)
+    # After the input files are checked, so that the run can be repeated if there is an error in them
+    for name in ['msprime_vcfs', 'ref_loci_vars', 'rad_alleles', 'rad_reads']:
+        os.mkdir(f'{out_dir}/{name}')
     simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed)
     simulate_library(out_dir, genome_dict, f'{out_dir}/ref_loci_vars', f'{out_dir}/popmap.tsv',
                      library_opts, mutation_opts, pcr_opts, seed)
@@ -216,8 +216,6 @@ def make_population(
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
     out_dir = out_dir.rstrip('/')
-    for name in ['msprime_vcfs', 'ref_loci_vars']:
-        os.mkdir(f'{out_dir}/{name}')
 
     print_target_sequences(chromosomes, min_seq_len)
     print_msp_params(population_opts, sys.stdout)
@@ -225,6 +223,9 @@ def make_population(
 
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
     set_recombination_rates(genome_dict, chrom_recomb_rates)
+    # After the input files are checked, so that the run can be repeated if there is an error in them
+    for name in ['msprime_vcfs', 'ref_loci_vars']:
+        os.mkdir(f'{out_dir}/{name}')
     simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed)
 
 def tally_rad_loci(
@@ -235,7 +236,7 @@ def tally_rad_loci(
         min_seq_len = 0):
     '''
     Only find the RAD loci of the genome, and report the number with each status
-    (`--tally-rad-loci`). Unlike the other stages, this function opens the log.
+    (`--tally-rad-loci`).
     Args:
         out_dir :      (str) Path to the output directory. It must exist
         genome_fa :    (str) Path to the genome (FASTA, can be gzipped)
@@ -248,21 +249,12 @@ def tally_rad_loci(
     assert isinstance(library_opts, LibraryOptions)
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
-    reference_dir = f'{out_dir}/ref_loci_vars'
-    if not os.path.exists(reference_dir):
-        os.mkdir(reference_dir)
 
-    # FIXME: From Python, everything printed after calling this function also goes to the log. The
-    # `radinitio` command opens the log too, so it is opened twice.
-    sys.stdout = open(f'{out_dir}/radinitio.log', 'w')
-    print(f'RADinitio version {__version__}', flush=True)
-    print(f'radinitio.tally_rad_loci started on {now()}.\n', flush=True)
-    print_dependencies()
     print_target_sequences(chromosomes, min_seq_len)
     print(f'\n{library_opts}', flush=True)
 
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
-    extract_reference_rad_loci(genome_dict, reference_dir, library_opts)
+    extract_reference_rad_loci(genome_dict, f'{out_dir}/ref_loci_vars', library_opts)
 
 def make_library_seq(
         out_dir,
@@ -297,12 +289,13 @@ def make_library_seq(
     assert os.path.exists(f'{genome_vcf_dir}/ri_master.vcf.gz')
     popmap_file = f'{make_pop_sim_dir}/popmap.tsv'
     assert os.path.exists(popmap_file)
-    for name in ['ref_loci_vars', 'rad_alleles', 'rad_reads']:
-        os.mkdir(f'{out_dir}/{name}')
 
     print_target_sequences(chromosomes, min_seq_len)
     print(f'\n{library_opts}', flush=True)
     print(f'\n{pcr_opts}', flush=True)
 
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
+    # After the input files are checked, so that the run can be repeated if there is an error in them
+    for name in ['ref_loci_vars', 'rad_alleles', 'rad_reads']:
+        os.mkdir(f'{out_dir}/{name}')
     simulate_library(out_dir, genome_dict, genome_vcf_dir, popmap_file, library_opts, mutation_opts, pcr_opts, seed)

@@ -151,7 +151,7 @@ def run_command(out_dir, *options):
 def read_outputs(out_dir):
     '''
     Returns { file : contents }, uncompressed. Leaves out what changes between identical
-    runs: the date and version in the VCF header, and the version, times, and paths in the log.
+    runs: the date and version in the VCF header, and the version, times, command, and paths in the log.
     '''
     outputs = {}
     for path in sorted(out_dir.rglob('*')):
@@ -162,7 +162,7 @@ def read_outputs(out_dir):
         if path.name == 'ri_master.vcf.gz':
             skip = ('##fileDate=', '##source=')
         elif path.name == 'radinitio.log':
-            skip = ('RADinitio version', 'radinitio.')
+            skip = ('RADinitio version', 'radinitio.', 'Command: ')
             text = text.replace(str(out_dir), 'OUT_DIR')
         else:
             skip = ()

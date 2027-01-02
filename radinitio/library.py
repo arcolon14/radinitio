@@ -25,6 +25,7 @@ Library preparation and sequencing options.
 import numpy as np
 
 from .enzymes import RestrictionEnzyme
+from .utils import check_option
 
 class LibraryOptions:
     '''
@@ -86,18 +87,12 @@ class LibraryOptions:
                  base_locus_length=1000,
                  max_n_prop=0.10,
                  output_format='fasta'):
-        # Check inputs
-        assert (library_type.lower() in ['sdrad', 'ddrad']), "Library types must be: sdRAD and ddRAD."
-        assert (insert_mu < base_locus_length), f"Insert size mean ({insert_mu}) must be smaller than base locus length ({base_locus_length:,})."
-        assert (insert_mu > read_len), f"Insert size mean ({insert_mu}) must be greater than read length ({read_len})."
-        if insert_max is not None:
-            assert (insert_max < base_locus_length), f"Insert size max ({insert_max}) must be smaller than base locus length ({base_locus_length:,})."
-            assert insert_min is not None, "Error: must specify both min-insert and max-insert options."
-        if insert_min is not None:
-            assert insert_max is not None, "Error: must specify both min-insert and max-insert options."
-        assert 0 <= max_n_prop < 1.0, f"Max proportion of Ns in reference sequence must be >= 0 and < 1."
-        assert min_distance >= base_locus_length, f"Min inter-locus ({min_distance}) distance must be >= than base locus length ({base_locus_length:,})."
-        # General library options
+        # General library options. An enzyme that is not available also stops the run.
+        check_option(library_type.lower() in ['sdrad', 'ddrad'], f"Library type ({library_type}) must be sdRAD or ddRAD.")
+        check_option(coverage > 0, f"Coverage ({coverage}) must be greater than 0.")
+        check_option(read_len >= 2, f"Read length ({read_len}) must be 2 bp or more.")
+        check_option(0 <= max_n_prop < 1, f"Maximum proportion of Ns ({max_n_prop}) must be 0 or more, and smaller than 1.")
+        check_option(min_distance >= base_locus_length, f"Minimum distance between loci ({min_distance:,}) must be at least the base locus length ({base_locus_length:,}).")
         self.type = library_type.lower()
         self.renz_1 = RestrictionEnzyme(renz_1)
         self.renz_2 = RestrictionEnzyme(renz_2)
@@ -107,29 +102,39 @@ class LibraryOptions:
         self.base_len = base_locus_length
         self.max_n_prop = max_n_prop
         # Insert sizes
-        self.ins_mu = insert_mu
-        self.ins_sig = insert_sigma
-        # Without a range, calculate it from the size distribution: mean -/+ (2x st.dev)
-        self.ins_min = int(insert_mu - (insert_sigma * 2)) if insert_min is None else insert_min
-        self.ins_max = int(insert_mu + (insert_sigma * 2)) if insert_max is None else insert_max
-        assert (self.ins_min > self.rlen), f"Minimum insert size ({self.ins_min}) must be greater than read length ({self.rlen})."
-        assert self.ins_max < self.base_len, f"Maximum insert size ({self.ins_max}) must be smaller than base locus length ({self.base_len})."
-        assert self.ins_min < self.ins_max
-        # With a range, calculate the mean and stdev from it
-        if insert_min is not None and insert_max is not None:
+        has_range = insert_min is not None
+        check_option(has_range == (insert_max is not None), "The minimum and maximum insert sizes must be used together.")
+        if has_range:
+            # Calculate the mean and stdev from the range
+            check_option(insert_min < insert_max, f"Minimum insert size ({insert_min}) must be smaller than the maximum ({insert_max}).")
+            self.ins_min = insert_min
+            self.ins_max = insert_max
             self.ins_mu  = int((self.ins_min+self.ins_max)/2)
             self.ins_sig = int((self.ins_max-self.ins_mu)/2)
+        else:
+            # Calculate the range from the size distribution: mean -/+ (2x st.dev)
+            check_option(insert_sigma > 0, f"Insert size standard deviation ({insert_sigma}) must be greater than 0.")
+            self.ins_mu = insert_mu
+            self.ins_sig = insert_sigma
+            self.ins_min = int(insert_mu - (insert_sigma * 2))
+            self.ins_max = int(insert_mu + (insert_sigma * 2))
+        check_option(self.ins_mu > self.rlen, f"Insert size mean ({self.ins_mu}) must be greater than read length ({self.rlen}).")
+        check_option(self.ins_mu < self.base_len, f"Insert size mean ({self.ins_mu}) must be smaller than base locus length ({self.base_len:,}).")
+        # In sdRAD, the calculated minimum is not used. Inserts shorter than the reads are sampled again.
+        if has_range or self.type == 'ddrad':
+            check_option(self.ins_min > self.rlen, f"Minimum insert size ({self.ins_min}) must be greater than read length ({self.rlen}).")
+        check_option(self.ins_max < self.base_len, f"Maximum insert size ({self.ins_max}) must be smaller than base locus length ({self.base_len:,}).")
         # Barcodes
-        assert barcode_len < self.rlen, f"Barcode 1 length ({barcode_len}) must be smaller than read length ({self.rlen})"
-        assert barcode2_len < self.rlen, f"Barcode 2 length ({barcode_len}) must be smaller than read length ({self.rlen})"
+        check_option(0 <= barcode_len < self.rlen, f"Barcode 1 length ({barcode_len}) must be 0 or more, and smaller than read length ({self.rlen}).")
+        check_option(0 <= barcode2_len < self.rlen, f"Barcode 2 length ({barcode2_len}) must be 0 or more, and smaller than read length ({self.rlen}).")
         self.bar_len = barcode_len
         self.bar2_len = barcode2_len
         self.fw_len = self.rlen - self.bar_len
         self.rv_len = self.rlen - self.bar2_len
         # Sequencing error parameters
-        assert 0.0 <= ierr < 1.0, f"Probability of error at the 5' end ({ierr}) must be between 0 and 1"
-        assert 0.0 <= ferr < 1.0, f"Probability of error at the 3' end ({ferr}) must be between 0 and 1"
-        assert ferr >= ierr, f"3'-end error ({ferr}) but be higher than 5'-end error."
+        check_option(0 <= ierr < 1, f"Probability of error at the 5' end ({ierr}) must be 0 or more, and smaller than 1.")
+        check_option(0 <= ferr < 1, f"Probability of error at the 3' end ({ferr}) must be 0 or more, and smaller than 1.")
+        check_option(ferr >= ierr, f"Probability of error at the 3' end ({ferr}) cannot be smaller than at the 5' end ({ierr}).")
         self.ierr = ierr
         self.ferr = ferr
         # The error probability increases linearly from the 5' to the 3' end
@@ -140,7 +145,7 @@ class LibraryOptions:
                 ], dtype=np.int64) )
         # Format for the output reads
         output_format = output_format.lower()
-        assert output_format in ['fasta', 'fastq']
+        check_option(output_format in ['fasta', 'fastq'], f"Format of the reads ({output_format}) must be fasta or fastq.")
         self.out_fmt = output_format
     def ins_len(self) -> int:
         '''Sample a random insert size from the size distribution, in bp. Used in sdRAD.'''

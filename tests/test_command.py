@@ -92,10 +92,59 @@ def test_options_reach_the_simulation(genome, tmp_path):
     (['--mut-kappa', '2', '--mut-subs-model', 'ts'], 'cannot be used together'),
     (['--samples', 'pop0=1', '--n-seq-indv', '2'], 'cannot be used together'),
     (['--demography', 'founder', '--n-pops', '3'], 'only applies to the island model'),
+    (['--pcr-cycles', '12'], '--pcr-cycles needs a PCR model.*: inheff, inheffbeta'),
+    (['--pcr-deco-ratio', '0.1'], '--pcr-deco-ratio needs a PCR model'),
+    (['--pcr-model', 'lognormal', '--pcr-cycles', '12'], '--pcr-cycles does not apply to the lognormal'),
+    (['--pcr-model', 'lognormal', '--pcr-lognormal-skew', '1'], 'does not apply'),
+    (['--pcr-model', 'inheff', '--pcr-cycles', '12', '--pcr-lognormal-sd', '0.2'], 'does not apply'),
+    (['--make-pop-sim-dir', '.'], 'only used with --make-library-seq'),
+    (['--genome-rec-rate', '-1'], 'must be 0 or more'),
 ])
 def test_invalid_options(genome, tmp_path, options, message):
     with pytest.raises(SystemExit, match=message):
         parse(genome, tmp_path, *options)
+
+
+@pytest.mark.parametrize('option', ['--pcr-cycles', '--min-insert', '--max-insert'])
+def test_options_that_are_not_integers(genome, tmp_path, capsys, option):
+    with pytest.raises(SystemExit):
+        parse(genome, tmp_path, option, '12.5')
+    assert f"{option}: invalid int value: '12.5'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('name', ['ref_loci_vars', 'popmap.tsv'])
+def test_previous_results_are_kept(genome, tmp_path, name):
+    '''The run stops before replacing the log.'''
+    (tmp_path / 'radinitio.log').write_text('Random seed: 5\n')
+    (tmp_path / name).mkdir()
+    argv = ['radinitio', '--genome', str(genome), '--out-dir', str(tmp_path)]
+    with mock.patch.object(sys, 'argv', argv), pytest.raises(SystemExit, match=f'already has the results of a previous run.*: {name}'):
+        command.main()
+    assert (tmp_path / 'radinitio.log').read_text() == 'Random seed: 5\n'
+
+
+def test_run_again_after_an_input_error(genome, tmp_path):
+    '''Errors in the input files do not leave any results, so the same directory can be used.'''
+    path = tmp_path / 'chromosomes.txt'
+    path.write_text('missing\n')
+    out_dir = tmp_path / 'out'
+    options = ('--genome', genome, '--chromosomes', path, '--n-seq-indv', 1, '--coverage', 1, '--seed', 1)
+    with pytest.raises(SystemExit, match='not in the genome'):
+        run_command(out_dir, *options)
+    assert [ file.name for file in out_dir.iterdir() ] == ['radinitio.log']
+    path.write_text('chr1\n')
+    with mock.patch.object(sys, 'argv', ['radinitio', '--out-dir', str(out_dir), *map(str, options)]):
+        command.main()
+    assert 'completed' in (out_dir / 'radinitio.log').read_text()
+
+
+def test_command_in_the_log(genome, tmp_path, capsys):
+    '''With quotes if needed. Options that are not used by the stage have a warning.'''
+    out_dir = run_command(tmp_path / 'my out', '--genome', genome, '--tally-rad-loci', '--n-pops', 3, '--seed', 1)
+    log = (out_dir / 'radinitio.log').read_text()
+    assert f"Command: radinitio --out-dir '{out_dir}' --genome {genome} --tally-rad-loci --n-pops 3 --seed 1\n" in log
+    message = 'Warning: --tally-rad-loci does not use these options: --n-pops\n'
+    assert message in log and message in capsys.readouterr().err
 
 
 def test_missing_paths(genome, tmp_path):
@@ -148,8 +197,15 @@ def test_input_errors_are_in_the_log(genome, tmp_path, capsys):
 
 
 def test_library_needs_a_population(genome, tmp_path):
-    with pytest.raises(SystemExit, match='Need to specify'):
+    with pytest.raises(SystemExit, match='needs a population'):
         run_command(tmp_path / 'out', '--genome', genome, '--make-library-seq')
+    (tmp_path / 'population').mkdir()
+    for name, message in (('other', 'does not exist'), ('population', 'not found: popmap.tsv, ref_loci_vars'), ('out2', 'different directories')):
+        out_dir = tmp_path / 'out2'
+        if out_dir.exists():
+            out_dir.rmdir()
+        with pytest.raises(SystemExit, match=message):
+            run_command(out_dir, '--genome', genome, '--make-library-seq', '--make-pop-sim-dir', tmp_path / name)
 
 
 def test_recombination_rates():

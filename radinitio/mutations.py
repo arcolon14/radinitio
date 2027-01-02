@@ -29,6 +29,8 @@ import sys
 import msprime
 import numpy as np
 
+from .utils import check_option
+
 # Kappa of each substitution model: how much more likely a transition (A<>G, C<>T) is than each transversion
 substitution_kappas = {
     'equal' : 1.0,  # Equal probability across all states
@@ -93,17 +95,16 @@ class MutationModel:
             ins_del_ratio = 1.0,
             indel_model = default_indel_model,
             kappa = None ):
-        assert substitution_matrix in substitution_matrices, "Subsitution matrices must be in ['equal', 'ts', 'tv']"
-        assert 0.0 <= indel_prob <= 0.25, f"Probability of indels ({indel_prob}) must be between 0.0 and 0.25"
-        assert 0.0 <= ins_del_ratio, f"Insertion/deletion ratio ({ins_del_ratio}) must be greater than 0."
+        check_option(substitution_matrix in substitution_matrices, f"Substitution model ({substitution_matrix}) must be one of: {', '.join(substitution_matrices)}.")
+        check_option(0 <= indel_prob <= 0.25, f"Probability of indels ({indel_prob}) must be between 0 and 0.25.")
+        check_option(0 <= ins_del_ratio < math.inf, f"Insertion/deletion ratio ({ins_del_ratio}) must be 0 or more.")
         self.indel_p = indel_prob
         self.ins_del_ratio = ins_del_ratio
         self.indel_s = indel_model
         self.subs = substitution_matrix
         self.kappa = substitution_kappas[substitution_matrix]
         if kappa is not None:
-            if not (math.isfinite(kappa) and kappa > 0):
-                sys.exit(f'Error: Kappa ({kappa}) must be larger than 0.')
+            check_option(0 < kappa < math.inf, f'Kappa ({kappa}) must be larger than 0.')
             self.subs = 'custom'
             self.kappa = float(kappa)
         self.sub_mat = get_substitution_matrix(self.kappa)
@@ -188,7 +189,7 @@ class MutationModel:
         return chrom_sequence[variant_position:variant_position + size + 1], ref
     def __str__(self):
         return f'''Mutation options:
-    substution model:        {self.subs}
+    substitution model:      {self.subs}
     ts/tv kappa:             {self.kappa:.6g}
     indel probability:       {self.indel_p:.6g}
     insert/deletion ratio:   {self.ins_del_ratio:.6g}'''

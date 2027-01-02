@@ -4,7 +4,7 @@ Working plan for version 1.3.0, developed on the `dev` branch. Update this file 
 
 **Status (2027-01-01):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is done, except for sites with three or more alleles, which are postponed (section 8).
 
-**Next:** fix the problems found in the review, in the order of section 11. Groups 1 (reads), 3 (loci), and 4 (input genome) are done. Group 5 (command line and log) is next. Group 2 (samples) is postponed, to work on the bugs first (Angel, 2027-01-01).
+**Next:** fix the problems found in the review, in the order of section 11. Groups 1 (reads), 3 (loci), 4 (input genome), and 5 (command line and log) are done. Group 2 (samples) is postponed, to work on the bugs first (Angel, 2027-01-01).
 
 ## Contents
 
@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 375 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 404 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -553,7 +553,7 @@ Before 1.3.0, since the results are wrong or information is lost without an erro
 2. [ ] Samples (`alleles.py`, `variants.py`, `population.py`): find the genotypes by name, with the new sample names (section 9)
 3. [x] Loci (`loci.py`): loci with Ns, no kept loci, ddRAD loci near the start of a chromosome, and the insert size range. Overlapping cutsites will be done with the ambiguous ones (section 9).
 4. [x] Input genome (`genome.py`): missing or repeated chromosomes, empty sequences, and `chr1,chr2`
-5. [ ] Command line and log: do not erase the log of a previous run, ignored PCR options, add the command to the log, clear errors for options that are not valid, and typos
+5. [x] Command line and log: do not erase the log of a previous run, ignored PCR options, add the command to the log, clear errors for options that are not valid, and typos
 
 If there is time, or in a later version:
 
@@ -599,20 +599,20 @@ All of these errors say which file is wrong, the FASTA or the chromosome list, a
 
 ### Future fixes: `library.py`
 
-- [ ] In sdRAD libraries, the insert size range (mean -/+ 2 standard deviations) is checked but not used. This rejects valid options: a mean of 200 bp with reads of 150 bp stops with `Minimum insert size (126) must be greater than read length`.
-- [ ] A coverage of 0 or less is accepted. The run finishes without errors, and without any reads.
-- [ ] A read length of 1 fails with `ZeroDivisionError`
-- [ ] The error for a long second barcode shows the length of the first one
-- [ ] No message if the standard deviation of the insert size is 0 or less. Typo in the message for the 3' error (`but be higher`).
+- [x] In sdRAD libraries, the insert size range (mean -/+ 2 standard deviations) is checked but not used. This rejects valid options: a mean of 200 bp with reads of 150 bp stops with `Minimum insert size (126) must be greater than read length`.
+- [x] A coverage of 0 or less is accepted. The run finishes without errors, and without any reads.
+- [x] A read length of 1 fails with `ZeroDivisionError`
+- [x] The error for a long second barcode shows the length of the first one
+- [x] No message if the standard deviation of the insert size is 0 or less. Typo in the message for the 3' error (`but be higher`).
 - [ ] Sequencing error rates under 1e-6 are rounded down to 0
 - [ ] Decide: should `--min-insert` and `--max-insert` limit the insert sizes in sdRAD? Now, they are only used to calculate the mean and standard deviation, so some inserts are outside this range.
 
 ### Future fixes: `mutations.py`
 
 - [ ] `MutationModel.random_mutation`: decide what to do with bases other than `A`, `C`, `G`, and `T` (comment in the code from 2019)
-- [ ] Typos: `substution model` in the log, and `Subsitution matrices` in an error
+- [x] Typos: `substution model` in the log, and `Subsitution matrices` in an error
 - [ ] Deletions next to a region with Ns can include some of them, e.g., REF `GTNN` and ALT `G`
-- [ ] The message for a wrong insertion/deletion ratio says that it must be greater than 0, but 0 is valid (only deletions)
+- [x] The message for a wrong insertion/deletion ratio says that it must be greater than 0, but 0 is valid (only deletions)
 
 ### Future fixes: `demography.py`, `population.py`
 
@@ -699,11 +699,11 @@ To decide:
 
 ### Future fixes: `pcr.py`
 
-- [ ] **PCR options are ignored without a warning if there is no `--pcr-model`.** With only `--pcr-cycles 12`, there is no PCR, although the log says `PCR cycles: 12`. Stop with an error, or choose a default model.
-- [ ] Options of the other models are also ignored, e.g., the number of cycles with `lognormal`. The log still reports the cycles.
+- [x] **PCR options are ignored without a warning if there is no `--pcr-model`.** With only `--pcr-cycles 12`, there is no PCR, although the log says `PCR cycles: 12`. Stop with an error, or choose a default model.
+- [x] Options of the other models are also ignored, e.g., the number of cycles with `lognormal`. The log still reports the cycles.
 - [ ] In Python, `PCRDups` without the standard deviation (`lognormal`), the skew (`logskewnormal`), or the mean and standard deviation (`inheff`) fails with an unclear `TypeError`. The command line has default values for them: use the same here.
-- [ ] In Python, integers are not accepted for the ratio, or for the standard deviations
-- [ ] Typo in two error messages: `InEff`, instead of `InhEff`
+- [x] In Python, integers are not accepted for the ratio, or for the standard deviations
+- [x] Typo in two error messages: `InEff`, instead of `InhEff`
 
 ### Future fixes: `sequencing.py`
 
@@ -728,15 +728,15 @@ Improvements:
 
 ### Future fixes: `pipeline.py`, `__main__.py`
 
-- [ ] **A new run in the same directory erases the log of the previous one**, including its random seed, and then fails with `FileExistsError`. Check the output directory before opening the log. This is also the case if `--make-library-seq` is given the directory of the population as its output.
+- [x] **A new run in the same directory erases the log of the previous one**, including its random seed, and then fails with `FileExistsError`. Check the output directory before opening the log. This is also the case if `--make-library-seq` is given the directory of the population as its output.
 - [x] Runs that do not simulate anything, e.g., if none of the chromosomes are found, end as `completed`, without an error
-- [ ] `--make-library-seq` ignores the options of the population, such as `--n-pops`, without a warning
-- [ ] `tally_rad_loci` opens the log by itself. From Python, everything printed afterwards also goes to the log.
-- [ ] `--pcr-cycles`, `--min-insert`, and `--max-insert` fail with a `ValueError` if they are not integers. Use `type=int`.
-- [ ] A wrong `--make-pop-sim-dir` fails with an empty `AssertionError`
-- [ ] In Python, the recombination rate cannot be an integer (0)
-- [ ] Typo: `raditio version` in the help
-- [ ] Add the command to the log, to be able to repeat a run
+- [x] `--make-library-seq` ignores the options of the population, such as `--n-pops`, without a warning
+- [x] `tally_rad_loci` opens the log by itself. From Python, everything printed afterwards also goes to the log.
+- [x] `--pcr-cycles`, `--min-insert`, and `--max-insert` fail with a `ValueError` if they are not integers. Use `type=int`.
+- [x] A wrong `--make-pop-sim-dir` fails with an empty `AssertionError`
+- [x] In Python, the recombination rate cannot be an integer (0)
+- [x] Typo: `raditio version` in the help
+- [x] Add the command to the log, to be able to repeat a run
 
 ### Future fixes: `cigar.py`, `dropout.py`
 
@@ -749,4 +749,4 @@ Low priority, since they are not used. They will be reviewed again when they are
 
 ### Future fixes: all modules
 
-- [ ] Options that are not valid stop with an `AssertionError` and a traceback. Use the same clear errors as in the demographic options.
+- [x] Options that are not valid stop with an `AssertionError` and a traceback. Use the same clear errors as in the demographic options.
