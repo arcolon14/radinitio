@@ -141,8 +141,8 @@ def def_rad_tag(
         start_bp = end_bp - library_opts.base_len + 1
     if library_opts.type == 'sdrad':
         return RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type)
-    # In ddRAD, find the second cutsites
-    seq = chrom_sequence[start_bp:end_bp+1]
+    # In ddRAD, find the second cutsites. Near the start of the chromosome, the sequence is shorter.
+    seq = chrom_sequence[max(0, start_bp):end_bp+1]
     if direction == 'negative':
         seq = rev_comp(seq)
     enz_2 = library_opts.renz_2
@@ -154,8 +154,7 @@ def def_rad_tag(
         if direction == 'positive':
             end_bp = start_bp + library_opts.ins_max - 1
         else:
-            # FIXME: This should be calculated from the end, i.e., end_bp - ins_max + 1
-            start_bp = start_bp - library_opts.ins_max - 1
+            start_bp = end_bp - library_opts.ins_max + 1
         return RADTag(chrom_id, cut_position, start_bp, end_bp, direction, library_opts.type, no_cuts=True)
     if direction == 'positive':
         end_bp = start_bp + max(dd_cuts) + len(enz_2.cutsite) - 1
@@ -212,10 +211,10 @@ def find_loci(
     Find the RAD loci of one chromosome. Each cutsite has two loci, one in each direction.
     The status of a locus is one of:
         kept :          Kept for the next steps
-        rm_chrom_end :  Too close to one of the ends of the chromosome
+        rm_chrom_end :  Goes past one of the ends of the chromosome
         rm_no_dd_cuts : In ddRAD, none of the second cutsites are in the insert size range
         rm_too_close :  Too close to a locus of another cutsite
-        rm_excess_Ns :  Too many Ns. This replaces any of the others
+        rm_excess_Ns :  Too many Ns, and no other reason to be removed
     In ddRAD, loci without any second cutsites are not counted.
     Args:
         chrom_name :      (str) Chromosome ID
@@ -240,19 +239,16 @@ def find_loci(
                 continue
             status = 'kept'
             # Negative loci can start before the chromosome, and positive loci can end after it
-            if direction == 'negative' and rad_tag.end < library_opts.base_len:
-                status = 'rm_chrom_end'
-            elif direction == 'positive' and rad_tag.end+1 >= len(chrom_sequence):
+            if rad_tag.sta < 0 or rad_tag.end >= len(chrom_sequence):
                 status = 'rm_chrom_end'
             elif rad_tag.nocuts:
                 status = 'rm_no_dd_cuts'
             elif is_too_close(rad_tag, i, raw_cuts, chrom_sequence, library_opts):
                 status = 'rm_too_close'
-            # Check if they have too many Ns
-            tag_seq = chrom_sequence[ rad_tag.sta : rad_tag.end + 1 ]
-            tag_len = library_opts.base_len if library_opts.type == 'sdrad' else len(tag_seq)
-            if tag_seq.upper().count('N') > tag_len * library_opts.max_n_prop:
-                status = 'rm_excess_Ns'
+            else:
+                tag_seq = chrom_sequence[ rad_tag.sta : rad_tag.end + 1 ]
+                if tag_seq.upper().count('N') > len(tag_seq) * library_opts.max_n_prop:
+                    status = 'rm_excess_Ns'
             if status == 'kept':
                 kept_tags.append(rad_tag)
             if log_f is not None:
@@ -281,6 +277,9 @@ def report_locus_stats(locus_stat_dict : dict, out_dir : str='.', library_opts :
         # No dd cut
         if no_dd_cut > 0:
             print(f'    Note: an additional {no_dd_cut:,} loci were found outside the target insert size range.', flush=True)
+    if total == 0:
+        print('    Retained 0 loci for downstream analysis.', flush=True)
+        return
     # Too close to the ends
     rm_chrom_end = locus_stat_dict.get('rm_chrom_end', 0)
     if rm_chrom_end > 0:
@@ -288,7 +287,7 @@ def report_locus_stats(locus_stat_dict : dict, out_dir : str='.', library_opts :
     # Excess Ns in sequence
     rm_excess_ns = locus_stat_dict.get('rm_excess_Ns', 0)
     if rm_excess_ns > 0:
-        print(f'    Removed {rm_excess_ns:,} loci ({rm_excess_ns/total:.1%}) containing excess (>{library_opts.max_n_prop:.1%}) of Ns in sequence.')
+        print(f'    Removed {rm_excess_ns:,} loci ({rm_excess_ns/total:.1%}) containing excess (>{library_opts.max_n_prop:.1%}) of Ns in sequence.', flush=True)
     # Too close
     rm_too_close = locus_stat_dict.get('rm_too_close', 0)
     if rm_too_close > 0:
@@ -331,7 +330,7 @@ def extract_reference_rad_loci(genome_dict : dict, out_dir : str, library_opts :
             assert isinstance(chromosome, Chromosome)
             tag_dict[chrom], locus_stat_dict = find_loci(chrom, chromosome.seq, locus_stat_dict, library_opts, log_f=stats_log)
     # Extract their sequences. The number in the IDs is padded with zeroes.
-    pad = len(str(locus_stat_dict['kept']))
+    pad = len(str(locus_stat_dict.get('kept', 0)))
     loc_num = -1
     loci_dict = dict()
     with gzip.open(f'{out_dir}/reference_rad_loci.fa.gz', 'wt') as fa_f:
@@ -343,9 +342,6 @@ def extract_reference_rad_loci(genome_dict : dict, out_dir : str, library_opts :
                 seq = chromosome.seq[ tag.sta : tag.end + 1 ]
                 if tag.dir == 'negative':
                     seq = rev_comp(seq)
-                # FIXME: Loci with any Ns are removed here, but they are reported as kept
-                if 'N' in seq:
-                    continue
                 locus_id = f't{loc_num:0{pad}d}{tag.dir[0]}'
                 chrom_loci[locus_id] = ReferenceRADLocus(
                     locus_id, chrom, tag.cut, tag.sta, tag.end, seq,

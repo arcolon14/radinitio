@@ -130,9 +130,10 @@ def simulate_library(
     '''
     rad_alleles_dir = f'{out_dir}/rad_alleles'
     ref_loci_dict = extract_reference_rad_loci(genome_dict, f'{out_dir}/ref_loci_vars', library_opts)
-    if len(ref_loci_dict) == 0:
-        print('No RAD loci retained.')
-        return
+    if not any(ref_loci_dict.values()):
+        message = 'Error: No RAD loci were retained, so there is nothing to sequence. Check the enzymes, the insert sizes, and the length of the sequences.'
+        print(f'\n{message}', flush=True)
+        sys.exit(message)
     print('\nFiltering RAD variants...', flush=True)
     loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
     rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, genome_vcf_dir, library_opts)

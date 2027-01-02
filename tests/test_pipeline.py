@@ -55,6 +55,9 @@ def run(request, tmp_path_factory):
         seq = random_sequence(40000, seed=10+i, avoid=[site])
         for position in range(2500, 38000, 2500):
             seq = plant(seq, position, site)
+        # Few enough Ns to keep the loci at both sides of a cutsite
+        for position in (5150, 4820):
+            seq = plant(seq, position, 'N' * 20)
         genome[chrom] = seq
     out_dir = tmp_path_factory.mktemp(library_type)
     write_fasta(out_dir / 'genome.fa.gz', genome)
@@ -72,6 +75,19 @@ def run(request, tmp_path_factory):
         mutation_opts=ri.MutationModel(indel_prob=0.2),
         seed=1)
     return Run(run_dir, genome, library_opts)
+
+
+def test_loci_with_ns_are_simulated(run):
+    '''The Ns of the reference are also in the alleles.'''
+    loci = [ locus for locus in run.loci if 'N' in locus.seq ]
+    assert { locus.dir for locus in loci } == {'positive', 'negative'}
+    for locus in loci:
+        assert locus.seq.count('N') == 20
+        for sample_i, sample in enumerate(run.samples):
+            for allele_i in range(2):
+                allele = run.alleles[sample].get((locus.id, allele_i))
+                assert allele is not None or (sample, locus.id, allele_i) in run.dropped_log
+                assert allele is None or 'N' in allele
 
 
 def test_reference_alleles_match_genome(run):

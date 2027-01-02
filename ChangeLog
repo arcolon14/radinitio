@@ -16,6 +16,9 @@ RADinitio 1.3.0 - Unreleased
     Bug Fix: Sequencing errors in the reverse reads now increase towards the 3' end, as in the forward reads. Previously, they were more frequent at the start of the reverse reads. This affected previous releases, but not the total number of errors.
     Bug Fix: The bases after a barcode now have the sequencing error rate of their position in the whole read, and PCR errors are only added to the bases that are sequenced.
     Bug Fix: Each allele now has half of the coverage of a locus. Previously, one allele was not counted in samples with an odd number of them, so samples with a single allele had no reads. In FASTQ format, samples without alleles no longer stop the run.
+    Bug Fix: RAD loci with some Ns are now simulated, up to the proportion set with `--lib-max-prop-n`. Previously, all loci with Ns were removed, although the log reported them as retained. Their Ns are also in the alleles and reads.
+    Bug Fix: ddRAD loci near the start of a sequence are no longer removed if they fit in it.
+    Bug Fix: Runs without any retained RAD loci now report it in the log, and stop with a clear error if there is a library to simulate. Previously, they failed with a `KeyError`.
     Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
     Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
     Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.

@@ -122,6 +122,22 @@ def test_stages(genome, tmp_path, stage, name, directories):
     assert ('Random seed: 1' in log) == (name != 'tally_rad_loci')
 
 
+@pytest.mark.parametrize('stage', ['--tally-rad-loci', '--simulate-all'])
+def test_genome_without_loci(tmp_path, stage):
+    '''The tally reports 0 loci. The library stops with a clear error, which is also in the log.'''
+    genome = tmp_path / 'genome.fa.gz'
+    write_fasta(genome, {'chr1' : random_sequence(5000, seed=1, avoid=['GAATTC'])})
+    args = (tmp_path / 'out', '--genome', genome, '--enz', 'EcoRI', '--n-seq-indv', 1, '--seed', 1, stage)
+    if stage == '--tally-rad-loci':
+        run_command(*args)
+    else:
+        with pytest.raises(SystemExit, match='No RAD loci were retained'):
+            run_command(*args)
+    log = (tmp_path / 'out/radinitio.log').read_text()
+    assert 'Retained 0 loci' in log
+    assert ('Error: No RAD loci were retained' in log) == (stage == '--simulate-all')
+
+
 def test_library_needs_a_population(genome, tmp_path):
     with pytest.raises(SystemExit, match='Need to specify'):
         run_command(tmp_path / 'out', '--genome', genome, '--make-library-seq')

@@ -2,6 +2,7 @@
 Finding RAD loci in the genome.
 '''
 import gzip
+import random
 
 import pytest
 
@@ -78,11 +79,69 @@ def test_loci_too_close(tmp_path, distance, expected, library):
     assert status == {(3000, 'neg') : 'kept', (3000, 'pos') : expected, (other, 'neg') : expected, (other, 'pos') : 'kept'}
 
 
-def test_loci_with_many_ns(tmp_path):
-    '''The default maximum is 10%.'''
-    loci, status = extract(tmp_path, make_sequence(6000, (3000, SITE), (3500, 'N' * 101)))
-    assert status == {(3000, 'neg') : 'kept', (3000, 'pos') : 'rm_excess_Ns'}
-    assert [ locus.dir for locus in loci ] == ['negative']
+@pytest.mark.parametrize('n_ns, options, expected', [
+    (100, {}, 'kept'), (101, {}, 'rm_excess_Ns'), (200, {'max_n_prop' : 0.2}, 'kept'),
+    (0, {'max_n_prop' : 0}, 'kept'), (1, {'max_n_prop' : 0}, 'rm_excess_Ns')])
+def test_loci_with_ns(tmp_path, n_ns, options, expected):
+    '''Loci with Ns are kept, up to the maximum proportion. The default is 10%.'''
+    loci, status = extract(tmp_path, make_sequence(6000, (3000, SITE), (3500, 'N' * n_ns)), **options)
+    assert status == {(3000, 'neg') : 'kept', (3000, 'pos') : expected}
+    assert [ locus.dir for locus in loci ] == ['negative', 'positive'][:1 + (expected == 'kept')]
+    if expected == 'kept':
+        assert loci[1].seq.count('N') == n_ns
+
+
+def test_ns_do_not_replace_other_reasons(tmp_path):
+    _, status = extract(tmp_path, make_sequence(6000, (900, SITE), (100, 'N' * 300)))
+    assert status == {(900, 'neg') : 'rm_chrom_end', (900, 'pos') : 'kept'}
+
+
+@pytest.mark.parametrize('first, expected', [(995, 'kept'), (994, 'rm_chrom_end')])
+def test_sdrad_loci_that_just_fit(tmp_path, first, expected):
+    '''At both ends of the chromosome. The locus starts with the last 5 bp of the cutsite.'''
+    seq = make_sequence(4000, (first, SITE))
+    for strand, sequence in (('neg', seq), ('pos', ri.rev_comp(seq))):
+        _, status = extract(tmp_path, sequence)
+        cut = first if strand == 'neg' else 4000 - first - 6
+        assert status[(cut, strand)] == expected
+
+
+def test_ddrad_loci_near_the_ends(tmp_path):
+    '''Loci are kept if their second cutsite is in the chromosome, at either end.'''
+    seq = make_sequence(3000, (600, SITE), (250, SITE_2), (1000, SITE_2))
+    for strand, sequence in (('negative', seq), ('positive', ri.rev_comp(seq))):
+        loci, status = extract(tmp_path, sequence, library_type='ddRAD')
+        assert list(status.values()) == ['kept', 'kept']
+        locus = [ locus for locus in loci if locus.dir == strand ][0]
+        assert locus.seq == ri.rev_comp(seq[250:605])
+
+
+@pytest.mark.parametrize('library', ['sdRAD', 'ddRAD'])
+def test_both_strands_have_the_same_loci(tmp_path, library):
+    '''Loci of random sequences, and of their reverse complement.'''
+    rng = random.Random(1)
+    library_opts = ri.LibraryOptions(library_type=library, renz_1='EcoRI', renz_2='MseI')
+    n_kept = 0
+    for i in range(60):
+        seq = random_sequence(12000, seed=i, avoid=[SITE])
+        for position in sorted(rng.sample(range(0, 11990, 10), 8)):
+            seq = plant(seq, position, SITE)
+        seq = plant(seq, rng.randrange(11800), 'N' * 120)
+        loci = [ { (tag.dir, tag.sta, tag.end) for tag in ri.find_loci('chr1', s, {}, library_opts)[0] } for s in (seq, ri.rev_comp(seq)) ]
+        opposite = {'positive' : 'negative', 'negative' : 'positive'}
+        assert loci[0] == { (opposite[strand], 11999 - end, 11999 - sta) for strand, sta, end in loci[1] }
+        n_kept += len(loci[0])
+    assert n_kept > 50
+
+
+@pytest.mark.parametrize('position', [None, 10])
+def test_no_loci(tmp_path, capsys, position):
+    '''Without cutsites, or if all the loci are removed.'''
+    motifs = [] if position is None else [(position, SITE)]
+    loci, status = extract(tmp_path, make_sequence(900, *motifs))
+    assert loci == []
+    assert set(status.values()) == (set() if position is None else {'rm_chrom_end'})
+    assert 'Retained 0 loci' in capsys.readouterr().out
 
 
 def test_ddrad_loci(tmp_path, capsys):
