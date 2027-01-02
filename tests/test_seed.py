@@ -36,7 +36,7 @@ def test_same_seed_gives_same_output(genome, seed_1, tmp_path):
 def test_different_seeds_give_different_output(genome, seed_1, tmp_path):
     other = read_outputs(run_command(tmp_path / 'run', '--genome', genome, '--seed', 2, *OPTIONS, *PCR))
     for name, contents in read_outputs(seed_1).items():
-        if name.startswith(('msprime_vcfs/', 'rad_reads/')) or name.endswith(('ri_master.vcf.gz', 'sequenced_clone_distrib.tsv')):
+        if name.startswith(('msprime_variants/', 'rad_reads/')) or name.endswith(('ri_master.vcf.gz', 'sequenced_clone_distrib.tsv')):
             assert contents != other[name], name
 
 

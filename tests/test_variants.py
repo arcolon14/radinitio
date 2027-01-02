@@ -3,7 +3,9 @@ Variants of the merged VCF, in the coordinates of the RAD loci.
 '''
 import gzip
 
+import msprime
 import pytest
+import tszip
 
 import radinitio as ri
 from helpers import plant, random_sequence, write_master_vcf
@@ -44,6 +46,40 @@ def test_merge_several_chromosomes(tmp_path):
     assert [ line.split('\t')[9:] for line in lines if line.startswith('#CHROM') ] == [['one']]
     assert [ line for line in lines if line.startswith('##contig') ] == [ f'##contig=<ID={chrom},length=10>' for chrom in 'abc' ]
     assert [ line.split('\t')[:2] for line in lines if not line.startswith('#') ] == [['a', '9'], ['b', '9'], ['c', '1']]
+
+
+def test_read_trees(tmp_path):
+    '''Same records as the VCF of the same variants. The names are also in the file.'''
+    options = ri.island_model(n_seq_indv=3, mutation_rate=2e-5)
+    chromosome = ri.Chromosome('chr1', random_sequence(5000, seed=1))
+    chromosome.rec = 3e-8
+    for name in ('chr1.trees.tsz', 'chr1.trees', 'chr1.vcf.gz'):
+        ri.sim_one_chromosome(options, chromosome, tmp_path / name, 1, ri.MutationModel(indel_prob=0.1))
+    trees, vcf = list(ri.read_trees(str(tmp_path / 'chr1.trees.tsz'))), list(ri.read_vcf(str(tmp_path / 'chr1.vcf.gz')))
+    assert trees[0] == vcf[0] == [ name for name, _ in options.get_sample_names() ]
+    assert len(trees) > 100 and any( ',' in record[4] for record in trees[1:] )
+    # The chromosome is not in the records
+    assert [ record[1:] for record in trees[1:] ] == [ record[1:] for record in vcf[1:] ]
+    # The compressed file is smaller, and has the same contents
+    tree_seq = tszip.load(tmp_path / 'chr1.trees.tsz')
+    assert tree_seq.equals(tszip.load(tmp_path / 'chr1.trees'), ignore_timestamps=True)
+    assert (tmp_path / 'chr1.trees.tsz').stat().st_size < (tmp_path / 'chr1.trees').stat().st_size / 2
+    assert tree_seq.metadata == {'chromosome' : 'chr1'}
+    assert tree_seq.individual(5).metadata == {'name' : 'ri_pop2_3'}
+
+
+def test_wrong_simulated_variants(tmp_path):
+    with pytest.raises(SystemExit, match="variants of 'chr1' are not in .*chr1.trees.tsz or chr1.vcf.gz"):
+        ri.read_simulated_variants(str(tmp_path), 'chr1')
+    path = str(tmp_path / 'chr1.trees')
+    for ploidy, message in ((2, 'do not have a name'), (1, 'must be diploid')):
+        msprime.sim_ancestry(2, ploidy=ploidy, random_seed=1).dump(path)
+        with pytest.raises(SystemExit, match=message):
+            list(ri.read_simulated_variants(str(tmp_path), 'chr1'))
+    # It is not clear which one to use
+    (tmp_path / 'chr1.vcf.gz').touch()
+    with pytest.raises(SystemExit, match='several files .* chr1.trees, chr1.vcf.gz. Keep only one'):
+        ri.read_simulated_variants(str(tmp_path), 'chr1')
 
 
 def test_positions_of_loci(loci_dict):

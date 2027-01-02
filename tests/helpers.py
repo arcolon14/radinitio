@@ -10,6 +10,8 @@ import random
 import sys
 from unittest import mock
 
+import tszip
+
 import radinitio as ri
 import radinitio.__main__
 
@@ -148,22 +150,36 @@ def run_command(out_dir, *options):
     return out_dir
 
 
+def trees_to_text(path):
+    '''Contents of a tree sequence, without the provenances, which have dates.'''
+    tables = tszip.load(path).dump_tables()
+    tables.provenances.clear()
+    lines = [ f'{tables.sequence_length} {tables.metadata}' ]
+    for name, table in tables.table_name_map.items():
+        lines.append(name)
+        lines += [ f'{column} {list(values)}' for column, values in sorted(table.asdict().items()) if column != 'metadata_schema' ]
+    return '\n'.join(lines)
+
+
 def read_outputs(out_dir):
     '''
     Returns { file : contents }, uncompressed. Leaves out what changes between identical
     runs: the date and version in the VCF header, and the version, times, command,
-    paths, and versions of Python and demes in the log.
+    paths, and versions of Python, tszip, and demes in the log.
     '''
     outputs = {}
     for path in sorted(out_dir.rglob('*')):
         if not path.is_file():
+            continue
+        if path.name.endswith('.trees.tsz'):
+            outputs[path.relative_to(out_dir).as_posix()] = trees_to_text(path)
             continue
         with (gzip.open if path.suffix == '.gz' else open)(path, 'rt') as fh:
             text = fh.read()
         if path.name == 'ri_master.vcf.gz':
             skip = ('##fileDate=', '##source=')
         elif path.name == 'radinitio.log':
-            skip = ('RADinitio version', 'radinitio.', 'Command: ', '    python: ', '    demes: ')
+            skip = ('RADinitio version', 'radinitio.', 'Command: ', '    python: ', '    tszip: ', '    demes: ')
             text = text.replace(str(out_dir), 'OUT_DIR')
         else:
             skip = ()

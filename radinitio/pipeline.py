@@ -75,33 +75,38 @@ def set_recombination_rates(genome_dict : dict, chrom_recomb_rates) -> None:
         else:
             genome_dict[chrom].rec = chrom_recomb_rates
 
+# Output directory with the variants of each chromosome, for each format
+VARIANTS_DIR = 'msprime_variants'
+
 def simulate_variants(
         out_dir : str,
         genome_dict : dict,
         population_opts : PopulationOptions,
         mutation_opts : MutationModel,
-        seed : int) -> None:
+        seed : int,
+        sim_out_fmt : str='trees') -> None:
     '''
     Simulate the variants of all the chromosomes, and save them with the population map and the
     demographic model.
     Args:
-        out_dir :         (str) Path to the output directory. Its `msprime_vcfs` and `ref_loci_vars`
-                          directories must exist
+        out_dir :         (str) Path to the output directory. Its `msprime_variants` and
+                          `ref_loci_vars` directories must exist
         genome_dict :     (dict) Chromosome objects, by their ID
         population_opts : (PopulationOptions) Options of the populations
         mutation_opts :   (MutationModel) Model for the mutations
         seed :            (int or None) Main seed of the run
+        sim_out_fmt :     (str) Format of the variants of each chromosome: `trees` or `vcf`
     Returns:
         None
     '''
-    msprime_vcf_dir = f'{out_dir}/msprime_vcfs'
+    variants_dir = f'{out_dir}/{VARIANTS_DIR}'
     print('\nSimulating chromosomes with msprime...', flush=True)
-    sim_all_chromosomes(population_opts, genome_dict, msprime_vcf_dir, seed, mutation_opts)
+    sim_all_chromosomes(population_opts, genome_dict, variants_dir, seed, mutation_opts, sim_out_fmt)
     print('\nWriting the popmap.tsv...', flush=True)
     write_popmap(f'{out_dir}/popmap.tsv', population_opts)
     save_demography(population_opts, f'{out_dir}/demography.yaml')
-    print('\nMerging msprime VCFs and generating variants...', flush=True)
-    merge_vcf(genome_dict, msprime_vcf_dir, f'{out_dir}/ref_loci_vars', mutation_opts, seed)
+    print('\nMerging the variants of all the chromosomes...', flush=True)
+    merge_vcf(genome_dict, variants_dir, f'{out_dir}/ref_loci_vars', mutation_opts, seed)
 
 def simulate_library(
         out_dir : str,
@@ -152,7 +157,8 @@ def simulate(
         mutation_opts = MutationModel(),
         pcr_opts = PCRDups(),
         min_seq_len = 0,
-        seed = None):
+        seed = None,
+        sim_out_fmt = 'trees'):
     '''
     Run the whole pipeline: simulate the variants of a population, and then prepare and sequence a
     RAD library. This is the default of the `radinitio` command (`--simulate-all`).
@@ -169,6 +175,8 @@ def simulate(
         pcr_opts :              (PCRDups) Model for the PCR duplicates and errors
         min_seq_len :           (int) Minimum length of the sequences, in bp
         seed :                  (int) Main seed of the run. If None, the results are not repeatable
+        sim_out_fmt :           (str) Format of the simulated variants of each chromosome: `trees` (tree
+                                sequences) or `vcf`
     Returns:
         None
     '''
@@ -188,9 +196,9 @@ def simulate(
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
     set_recombination_rates(genome_dict, chrom_recomb_rates)
     # After the input files are checked, so that the run can be repeated if there is an error in them
-    for name in ['msprime_vcfs', 'ref_loci_vars', 'rad_alleles', 'rad_reads']:
+    for name in [VARIANTS_DIR, 'ref_loci_vars', 'rad_alleles', 'rad_reads']:
         os.mkdir(f'{out_dir}/{name}')
-    simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed)
+    simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed, sim_out_fmt)
     simulate_library(out_dir, genome_dict, f'{out_dir}/ref_loci_vars', f'{out_dir}/popmap.tsv',
                      library_opts, mutation_opts, pcr_opts, seed)
 
@@ -202,7 +210,8 @@ def make_population(
         msprime_simulate_args,
         mutation_opts = MutationModel(),
         min_seq_len = 0,
-        seed = None):
+        seed = None,
+        sim_out_fmt = 'trees'):
     '''
     Run only the first part of the pipeline: simulate the variants of a population
     (`--make-population`). The output can be used in several runs of `make_library_seq()`.
@@ -224,9 +233,9 @@ def make_population(
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
     set_recombination_rates(genome_dict, chrom_recomb_rates)
     # After the input files are checked, so that the run can be repeated if there is an error in them
-    for name in ['msprime_vcfs', 'ref_loci_vars']:
+    for name in [VARIANTS_DIR, 'ref_loci_vars']:
         os.mkdir(f'{out_dir}/{name}')
-    simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed)
+    simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed, sim_out_fmt)
 
 def tally_rad_loci(
         out_dir,

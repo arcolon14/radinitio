@@ -35,12 +35,16 @@ import msprime
 import numpy as np
 import scipy as sc
 import tskit
+import tszip
 
 # The version is only set in `pyproject.toml`. It is unknown if RADinitio is not installed.
 try:
     __version__ = importlib.metadata.version('radinitio')
 except Exception:
     __version__ = 'unknown'
+
+# Compression of the reads and variants. The default level (9) is several times slower, for slightly smaller files
+GZIP_LEVEL = 6
 
 # Complement of each base, for `str.translate()`. The complement of any other character is N.
 complement_table = collections.defaultdict(lambda: 'N', str.maketrans('ACGT', 'TGCA'))
@@ -106,6 +110,7 @@ def print_dependencies() -> None:
     python:                  {platform.python_version()}
     msprime:                 {msprime.__version__}
     tskit:                   {tskit.__version__}
+    tszip:                   {tszip.__version__}
     demes:                   {demes.__version__}
     decoratio:               {decoratio.__version__}
     numpy:                   {np.__version__}

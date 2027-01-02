@@ -12,7 +12,7 @@ import pytest
 
 import radinitio as ri
 import radinitio.__main__ as command
-from helpers import plant, random_sequence, run_command, write_fasta
+from helpers import plant, random_sequence, read_outputs, run_command, write_fasta
 
 README = Path(__file__).parent.parent / 'README.md'
 
@@ -156,9 +156,9 @@ def test_missing_paths(genome, tmp_path):
 
 
 @pytest.mark.parametrize('stage, name, directories', [
-    ('--make-population', 'make_population', ['msprime_vcfs', 'ref_loci_vars']),
+    ('--make-population', 'make_population', ['msprime_variants', 'ref_loci_vars']),
     ('--tally-rad-loci', 'tally_rad_loci', ['ref_loci_vars']),
-    ('--simulate-all', 'simulate', ['msprime_vcfs', 'rad_alleles', 'rad_reads', 'ref_loci_vars']),
+    ('--simulate-all', 'simulate', ['msprime_variants', 'rad_alleles', 'rad_reads', 'ref_loci_vars']),
 ])
 def test_stages(genome, tmp_path, stage, name, directories):
     '''Each stage makes its own files, reports to the log, and restores the output of the program.'''
@@ -255,3 +255,12 @@ def test_edited_popmap(genome, tmp_path):
     with pytest.raises(SystemExit, match='are not in the variants file'):
         run_command(tmp_path / 'renamed', *options)
     assert [ path.name for path in (tmp_path / 'renamed').iterdir() ] == ['radinitio.log']
+
+
+def test_formats_of_the_variants(genome, tmp_path):
+    '''Tree sequences and VCFs give the same results, including variants with three alleles and indels.'''
+    options = ('--genome', genome, '--n-seq-indv', 2, '--coverage', 2, '--seed', 1, '--genome-mut-rate', 2e-5, '--mut-indel-prob', 0.1)
+    trees, vcf = ( read_outputs(run_command(tmp_path / fmt, *options, '--sim-out-fmt', fmt)) for fmt in ('trees', 'VCF') )
+    assert 'variants with three or more alleles' in trees['radinitio.log']
+    assert trees.pop('msprime_variants/chr1.trees.tsz') and vcf.pop('msprime_variants/chr1.vcf.gz')
+    assert trees == vcf

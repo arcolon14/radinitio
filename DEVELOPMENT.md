@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 432 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 435 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -246,9 +246,9 @@ Later:
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `join_ids`, `fix_genome_bases` |
 | [x] | `demography.py` | `load_demography`, `check_demography`, `get_reachable_populations`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
-| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
+| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `add_names_to_trees`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
-| [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants` |
+| [x] | `variants.py` | `RADVariant`, `read_trees`, `read_vcf`, `read_simulated_variants`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
@@ -427,6 +427,32 @@ Until then, these sites are removed (see step 3). If 1.3.0 is released before th
 
 VCFs made with other programs can now include their own indels, if the alleles match the genome. For variants that do not match it, `merge_vcf` still chooses new alleles, including indels.
 
+**Tree sequences as the default output** (done)
+
+- [x] Save the simulated variants of each chromosome as tree sequences, with the sample names and the chromosome ID
+- [x] `--sim-out-fmt vcf`: save VCFs instead
+- [x] Use a single directory for both formats, `msprime_variants/`
+- [x] Compress the tree sequences with `tszip` (`chr1.trees.tsz`). `tszip.load()` opens them, and also files that are not compressed.
+- [x] `read_simulated_variants` finds the format of each chromosome, and stops if there are several files, so `merge_vcf` works with both
+- [x] Test that the other results are the same with both formats
+
+The reasons are that tree sequences keep the genealogies, and have sites with any number of alleles, which helps with step 4. The downstream code still reads `ri_master.vcf.gz`.
+
+File sizes in MB, with the default model:
+
+| Simulation | VCF, uncompressed | VCF, gzipped | Trees | Trees, gzipped | Trees, `tszip` |
+|---|---|---|---|---|---|
+| 10 Mb, 20 individuals | 13.3 | 1.4 | 11.5 | 4.0 | 2.9 |
+| 20 Mb, 20 individuals | - | 2.8 | 23.3 | 8.1 | 6.0 |
+| 10 Mb, 200 individuals | - | 7.1 | 18.8 | 6.7 | 4.9 |
+| 1 Mb, 2,000 individuals | 195.8 | 7.3 | 3.1 | 1.0 | 0.8 |
+
+Compressed trees are larger than gzipped VCFs with few samples, smaller with about 200, and much smaller with thousands.
+
+`tszip` was chosen over gzip (Angel, 2027-01-01). It is the standard tool for these files, which are about 25% smaller, and its reader opens them directly. It is slower, and adds seven packages to the installation.
+
+`tszip` fills short columns up to the chunk size, 8 million values by default. RADinitio uses chunks of 65,536 values (`chunk_size`, which needs `tszip` 0.3.0). The files have about the same size. For 20 Mb and 20 individuals, writing took 5 s instead of 16 s, and the peak memory was 417 MB instead of 839 MB. For a 10 kb sequence, it took 0.1 s instead of 1.7 s, which matters in genomes with many small scaffolds.
+
 **Later**
 
 - [ ] Option to use the `SMCK` approximation for large chromosomes, after more tests
@@ -443,6 +469,7 @@ Angel, 2026-12-27:
 - `SMCK` will be an option, not the default.
 - `--mut-kappa` sets the transition bias. The `--mut-subs-model` options stay, and `equal` is still the default.
 - Variants that overlap with indels are still removed.
+- Tree sequences are the default output of the simulations, and VCFs are an option (2027-01-01).
 - Sites with three or more alleles will be kept, but step 4 is postponed until other parts of the code are updated.
 
 ## 9. Other TODOs
@@ -452,7 +479,7 @@ Requested by Angel:
 - [x] **New sample names** (2027-01-01): `ri_<population>_<number>`, e.g., `ri_pop1_01` or `ri_founder_01`
   - The numbers start from 1 in each population, and are padded to the length of the largest one. The default populations are `pop1`, `pop2`, etc.
   - Names of sampled populations can only have ASCII letters and numbers, and up to 20 characters, so the sample names always have three fields separated by `_`. Names that only differ in case are rejected, since macOS would use the same files for both. Checked in `check_population_names` (`population.py`).
-  - `PopulationOptions.get_sample_names` is the only function that makes the names. They are written by `msprime` to the files in `msprime_vcfs/`, and `merge_vcf` copies them, so `rename_vcf_samples` was removed.
+  - `PopulationOptions.get_sample_names` is the only function that makes the names. They are saved in the tree sequences (or VCFs) of each chromosome, and `merge_vcf` copies them, so `rename_vcf_samples` was removed.
   - The random seed of each sample depends on its name, so the reads of a given seed changed. Variants and genotypes did not.
 - [ ] **Incomplete digestion in ddRAD** (2026-12-27, to discuss). Loci with an earlier second cutsite are kept on purpose, since real datasets have fragments from incomplete digestions. The first cutsite should be sampled more often than the others.
   - Now, `sample_a_template` (`sequencing.py`) chooses any of the cutsites in the insert size range with the same probability. Cutsites before the range are ignored, so these loci have the same coverage as those without them.
@@ -556,7 +583,7 @@ Before 1.3.0, since the results are wrong or information is lost without an erro
 If there is time, or in a later version:
 
 6. [ ] Weights for the incomplete digestion in ddRAD (section 9). Discuss first.
-7. [ ] Remaining small fixes: cutsite indels (done), enzyme names (done), `oops` messages (done), headers in `msprime_vcfs/` (to be discussed separately), warnings, and Python-only errors
+7. [ ] Remaining small fixes: cutsite indels (done), enzyme names (done), `oops` messages (done), headers of the VCFs of each chromosome (left as is), warnings, and Python-only errors
 8. [ ] Decide if VCFs from other programs are supported
 
 Low priority: PHRED scores, `cigar.py` (with the new CIGARs), and `dropout.py`.
@@ -615,7 +642,7 @@ All of these errors say which file is wrong, the FASTA or the chromosome list, a
 ### Future fixes: `demography.py`, `population.py`
 
 - [x] Chromosome IDs with a `/` fail with `FileNotFoundError`, since the ID is the name of the VCF
-- [ ] The files in `msprime_vcfs/` have `1` as the ID of the chromosome, and a length that is 1 bp too long. `ri_master.vcf.gz` is correct.
+- [x] The VCFs of each chromosome (`--sim-out-fmt vcf`) have `1` as the ID of the chromosome, and a length that is 1 bp too long. Left as is: both come from the `write_vcf()` function of `tskit`. `ri_master.vcf.gz` is correct.
 - [ ] The diversity in the log includes the variants that `merge_vcf` removes: sites with three or more alleles, and those that overlap with indels
 - [ ] Very high mutation rates can take too long, without a message. In Python, a rate of 2 for 2 kb did not finish in 20 s. The command line only rejects rates of 1 or more. Add a warning, or a lower limit.
 - [ ] Add a warning if there are more sampled individuals than the population size

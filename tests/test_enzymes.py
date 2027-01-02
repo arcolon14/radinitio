@@ -58,7 +58,7 @@ def test_dates_and_dependencies(capsys):
     assert re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d', ri.now())
     assert re.fullmatch(r'\d{8}', ri.date())
     ri.print_dependencies()
-    assert re.fullmatch(r'Dependency versions:\n(    \w+: +\S+\n){7}\n', capsys.readouterr().out)
+    assert re.fullmatch(r'Dependency versions:\n(    \w+: +\S+\n){8}\n', capsys.readouterr().out)
 
 
 def test_directories(tmp_path):

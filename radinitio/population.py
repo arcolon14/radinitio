@@ -32,11 +32,13 @@ import demes
 import msprime
 import numpy as np
 import tskit
+import tszip
 
 from .demography import check_demography, get_present_populations, load_demography
 from .genome import Chromosome, join_ids
 from .mutations import MutationModel
 from .rng import derive_seed, seed_task
+from .utils import GZIP_LEVEL
 
 # Populations have shorter names than this, since they are part of the names of the samples and files
 MAX_POP_NAME_LENGTH = 20
@@ -493,18 +495,39 @@ def add_indels(
     tables.compute_mutation_parents()
     return tables.tree_sequence()
 
+def add_names_to_trees(tree_seq : tskit.TreeSequence, sample_names : list, chrom_name : str) -> tskit.TreeSequence:
+    '''
+    Add the names of the samples and the chromosome to a tree sequence, as metadata, so that they
+    are in its file: `tree_seq.individual(0).metadata['name']` and `tree_seq.metadata['chromosome']`.
+    Args:
+        tree_seq :     (tskit.TreeSequence) Simulated genealogies and variants
+        sample_names : (list) Name of each individual
+        chrom_name :   (str) Chromosome ID
+    Returns:
+        tree_seq : (tskit.TreeSequence) Same genealogies and variants, with the names
+    '''
+    assert len(sample_names) == tree_seq.num_individuals
+    tables = tree_seq.dump_tables()
+    schema = tskit.MetadataSchema.permissive_json()
+    tables.individuals.metadata_schema = schema
+    tables.individuals.packset_metadata([ schema.validate_and_encode_row({'name' : name}) for name in sample_names ])
+    tables.metadata_schema = schema
+    tables.metadata = {'chromosome' : chrom_name}
+    return tables.tree_sequence()
+
 def sim_one_chromosome(
         population_opts,
         chromosome : Chromosome,
-        vcf_path : str,
+        out_path : str,
         seed : int=None,
         mutation_opts : MutationModel=MutationModel()) -> tskit.TreeSequence:
     '''
-    Simulate the variants of one chromosome, and write them to a VCF.
+    Simulate the variants of one chromosome, and write them to a file.
     Args:
         population_opts : (PopulationOptions or dict) Options of the populations
         chromosome :      (Chromosome) Chromosome, including its recombination rate
-        vcf_path :        (str) Path to the output VCF (gzipped)
+        out_path :        (str) Path to the output file. It is a tree sequence if it ends in `.trees.tsz`
+                          (or `.trees`, not compressed), and a gzipped VCF otherwise
         seed :            (int or None) Main seed of the run. It is not used if the population
                           options have their own seed
         mutation_opts :   (MutationModel) Model for the substitutions and indels
@@ -537,10 +560,19 @@ def sim_one_chromosome(
         seed_task(seed, 'indel_alleles', chromosome.id)
         tree_seq = add_indels(tree_seq, chromosome.seq, indel_rate, mutation_opts, indel_seed)
     tree_seq = remove_invariant_sites(tree_seq)
+    sample_names = [ sample for sample, _ in population_opts.get_sample_names() ]
+    tree_seq = add_names_to_trees(tree_seq, sample_names, chromosome.id)
+    if str(out_path).endswith('.trees.tsz'):
+        # Short columns are filled up to the chunk size. The default, 8 million values, is slower
+        # and uses more memory, and the files are not smaller
+        tszip.compress(tree_seq, out_path, chunk_size=2**16)
+        return tree_seq
+    if str(out_path).endswith('.trees'):
+        tree_seq.dump(out_path)
+        return tree_seq
     # Convert into the 1-based positions of the VCF
     vcf_positions = lambda positions: np.asarray(positions).astype(int) + 1
-    sample_names = [ sample for sample, _ in population_opts.get_sample_names() ]
-    with gzip.open(vcf_path, 'wt') as vcf_file:
+    with gzip.open(out_path, 'wt', compresslevel=GZIP_LEVEL) as vcf_file:
         tree_seq.write_vcf(vcf_file, position_transform=vcf_positions, individual_names=sample_names)
     return tree_seq
 
@@ -614,26 +646,29 @@ def sim_all_chromosomes(
         genome_dict : dict,
         out_dir : str,
         seed : int=None,
-        mutation_opts : MutationModel=MutationModel()) -> PopulationDiversity:
+        mutation_opts : MutationModel=MutationModel(),
+        out_fmt : str='trees') -> PopulationDiversity:
     '''
     Simulate the variants of all the chromosomes, and print the diversity of the populations.
     Args:
         population_opts : (PopulationOptions or dict) Options of the populations
         genome_dict :     (dict) Genome sequences: { chromosome ID : Chromosome object }
-        out_dir :         (str) Path to an existing directory, for one VCF per chromosome
+        out_dir :         (str) Path to an existing directory, for one file per chromosome
         seed :            (int or None) Main seed of the run
         mutation_opts :   (MutationModel) Model for the substitutions and indels
+        out_fmt :         (str) Format of the files: `trees` (tree sequences) or `vcf`
     Returns:
         diversity : (PopulationDiversity) Diversity of the simulated populations
     '''
     population_opts = get_population_options(population_opts)
     assert os.path.isdir(out_dir)
+    suffix = {'trees' : 'trees.tsz', 'vcf' : 'vcf.gz'}[out_fmt]
     diversity = PopulationDiversity(population_opts)
     for chrom_name in sorted(genome_dict):
         print(f'    {chrom_name}...', flush=True)
         chromosome = genome_dict[chrom_name]
-        vcf_path = f'{out_dir.rstrip("/")}/{chrom_name}.vcf.gz'
-        tree_seq = sim_one_chromosome(population_opts, chromosome, vcf_path, seed, mutation_opts)
+        out_path = f'{out_dir.rstrip("/")}/{chrom_name}.{suffix}'
+        tree_seq = sim_one_chromosome(population_opts, chromosome, out_path, seed, mutation_opts)
         diversity.add(tree_seq, chromosome.len - chromosome.seq.count('N'))
     print(f'\n{diversity}', flush=True)
     return diversity

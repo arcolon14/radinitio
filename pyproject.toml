@@ -26,6 +26,7 @@ dependencies = [
     "demes",
     "msprime>=1.3.4",
     "tskit",
+    "tszip>=0.3.0",
 ]
 
 [project.optional-dependencies]

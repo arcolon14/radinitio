@@ -58,7 +58,7 @@ The **RADinitio** source code is available on [GitHub](https://github.com/arcolo
 * `scipy` ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2); <https://scipy.org/>)
 * `numpy` ([Harris et al. 2020](https://doi.org/10.1038/s41586-020-2649-2); <https://numpy.org/>)
 
-Running the `pip` installation, from both PyPI or the the direct installation will take care of all dependencies, including **msprime**, **decoratio**, **scipy**, **numpy**.
+Running the `pip` installation, from both PyPI or the the direct installation will take care of all dependencies, including **msprime**, **tszip**, **decoratio**, **scipy**, **numpy**.
 
 ## RADinitio manual
 
@@ -214,6 +214,8 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 `--mut-subs-model` : (*str*) MutationModel: Substitution Model, equal probability among all substitutions (`equal`), transitions are 2x more likely (`ts`), or transversions are 2x more likely (`tv`). (default = `equal`)
 
 `--mut-kappa` : (*float*) MutationModel: Kappa of the substitution model, i.e., how much more likely a transition (A<>G, C<>T) is than each transversion. A value of 4 generates two transitions for each transversion. Replaces `--mut-subs-model`, in which kappa is 1 (`equal`), 2 (`ts`), or 0.5 (`tv`). (default = `None`)
+
+`--sim-out-fmt` : (*str*) Format of the simulated variants of each chromosome: tree sequences (`trees`), which include the genealogies of the samples, or `vcf`. It does not change the other results. (default = `trees`)
 
 `--pcr-pol-error` : (*float*) PCRDups: Probability of PCR errors, based on the error rate of the Phusion HF polymerase. (default = 4.4e-7)
 
@@ -637,7 +639,7 @@ radinitio --make-population \            # Simulate the population only
 
 This mode will generate four main outputs (see description of outputs below):
 
-1. An `msprime_vcfs/` directory with the raw simulated variants for each individual sequence
+1. An `msprime_variants/` directory with the raw simulated genealogies and variants for each individual sequence
 2. A genome-wide VCF containing the combined sequences from all simulated chromosomes (`ref_loci_vars/ri_master.vcf.gz`)
 3. A population map file (`popmap.tsv`) containing the ID of each individual and assignment to a given population.
 4. The demographic model (`demography.yaml`), which can be used in other runs with `--demography`.
@@ -767,13 +769,13 @@ $ ls *
 output_directory:
 demography.yaml  popmap.tsv  radinitio.log  sequenced_clone_distrib.tsv
 
-output_directory/msprime_vcfs:
-chr1.vcf.gz   chr7.vcf.gz  chr13.vcf.gz  chr19.vcf.gz
-chr2.vcf.gz   chr8.vcf.gz  chr14.vcf.gz  chr20.vcf.gz
-chr3.vcf.gz   chr9.vcf.gz  chr15.vcf.gz  chr21.vcf.gz
-chr4.vcf.gz  chr10.vcf.gz  chr16.vcf.gz  chr22.vcf.gz
-chr5.vcf.gz  chr11.vcf.gz  chr17.vcf.gz  chr23.vcf.gz
-chr6.vcf.gz  chr12.vcf.gz  chr18.vcf.gz  chr24.vcf.gz
+output_directory/msprime_variants:
+chr1.trees.tsz   chr7.trees.tsz   chr13.trees.tsz  chr19.trees.tsz
+chr2.trees.tsz   chr8.trees.tsz   chr14.trees.tsz  chr20.trees.tsz
+chr3.trees.tsz   chr9.trees.tsz   chr15.trees.tsz  chr21.trees.tsz
+chr4.trees.tsz   chr10.trees.tsz  chr16.trees.tsz  chr22.trees.tsz
+chr5.trees.tsz   chr11.trees.tsz  chr17.trees.tsz  chr23.trees.tsz
+chr6.trees.tsz   chr12.trees.tsz  chr18.trees.tsz  chr24.trees.tsz
 
 output_directory/rad_alleles:
 ri_pop1_01.alleles.fa.gz    ri_pop2_01.alleles.fa.gz
@@ -872,9 +874,22 @@ Here, the `clone_size` describes the number of molecules in a clone. A clone siz
 
 The `radinitio.log` file is generated in the top level output directory. It contains information about the **RADinitio** version, a time stamp of the current run, as well as information on the different stages of the program.
 
-### Msprime VCFs
+### Msprime variants directory
 
-The `msprime_vcfs/` directory containing the genetic variants simulated by **msprime** (derived from the [`tskit.TreeSequence.write_vcf()`](https://tskit.dev/tskit/docs/stable/python-api.html#tskit.TreeSequence.write_vcf) function) for each individual chromosome.
+The `msprime_variants/` directory contains the genealogies and genetic variants simulated by **msprime** for each individual chromosome, as compressed [tree sequences](https://tskit.dev/tutorials/what_is.html). These include all the simulated variants, before some of them are removed from the genomic VCF. The files can be analyzed in Python with **tskit**, which is installed with **RADinitio**:
+
+```python
+import tszip
+
+ts = tszip.load('output_directory/msprime_variants/chr1.trees.tsz')
+ts.metadata['chromosome']            # Chromosome ID
+ts.individual(0).metadata['name']    # Sample ID, e.g., ri_pop1_01
+ts.diversity()                       # Nucleotide diversity
+```
+
+The files are compressed with [**tszip**](https://tskit.dev/tszip/docs/stable/), which is also installed with **RADinitio**. To use them with programs that only read `.trees` files, decompress them with `tszip -d chr1.trees.tsz`. The positions in these files start from 0, instead of 1 as in a VCF.
+
+With `--sim-out-fmt vcf`, the directory has VCFs instead (e.g., `chr1.vcf.gz`), made with the [`write_vcf()`](https://tskit.dev/tskit/docs/stable/python-api.html#tskit.TreeSequence.write_vcf) function of **tskit**. These files do not have the genealogies. The ID of the chromosome is always `1`, the default of this function, and the length in the header is 1 bp longer. The genomic VCF has the correct values. The other results are the same with both formats.
 
 ### Reference loci/vars directory
 
@@ -991,12 +1006,13 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: Added the `--seed` option to generate reproducible simulations. The seed of each run is reported in the log.
 * Feature: The `radinitio` command now always runs with the Python installation it was installed into, instead of the first `python3` in the `PATH`.
 * Feature: Added custom demographic models with `--demography`, which uses files in the `demes` format or one of the five examples provided, and `--samples` to select the number of individuals per population. The diversity and Fst of the simulated populations are reported in the log, and the model is saved in `demography.yaml`.
-* Feature: The alleles of the simulated variants now come from **msprime**, using the bases of the reference genome and the selected substitution model. The files in `msprime_vcfs/` now have these alleles, instead of `0` and `1`. Variants with three or more alleles are removed for now.
-* Feature: Indels are now simulated separately from substitutions, over the same genealogies. The files in `msprime_vcfs/` now include them. The log reports the number of indels, and of variants removed because they overlap with one.
+* Feature: The alleles of the simulated variants now come from **msprime**, using the bases of the reference genome and the selected substitution model. The simulated variants of each chromosome now have these alleles, instead of `0` and `1`. Variants with three or more alleles are removed for now.
+* Feature: Indels are now simulated separately from substitutions, over the same genealogies. The simulated variants of each chromosome now include them. The log reports the number of indels, and of variants removed because they overlap with one.
 * Feature: Added the `--mut-kappa` option to set the kappa (transition/transversion bias) of the substitution model. The `equal`, `ts`, and `tv` models are the same as a kappa of 1, 2, and 0.5.
 * Feature: Updated the population simulations to the current **msprime** functions, which replace the deprecated `msprime.simulate()`. Version 1.3.4 or higher is now required. Scripts can define the population with the new `PopulationOptions()` and `island_model()`, and the previous arguments still work.
 * Feature: The command used for each run is now reported in the log.
 * Feature: The samples are now named after their population, e.g., `ri_pop1_01`, instead of `msp_00`. The default populations are now `pop1`, `pop2`, etc., so `pop1` is now the first population instead of the second. Names of sampled populations can only have letters and numbers, and up to 20 characters. Scripts that look for `msp_` need to be updated.
+* Feature: The simulated variants of each chromosome are now saved as compressed tree sequences by default (e.g., `chr1.trees.tsz`). These also have the genealogies, and can be opened with `tszip.load()` and analyzed with `tskit`. This adds `tszip` to the dependencies. Use `--sim-out-fmt vcf` to save VCFs, as before. The directory is now `msprime_variants/`, instead of `msprime_vcfs/`, for both formats. The other results are the same.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.
@@ -1021,6 +1037,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
 * Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.
 * Other: Reads are now written faster, with a lower compression level. The files are slightly larger.
+* Other: The simulated variants are now written faster, with a lower compression level in the VCF files.
 * Other: The log now includes the versions of Python, `tskit`, and `demes`.
 * Other: The log now shows the position of the cut of enzymes with a 3' overhang, e.g., `CCTGCA/GG` for SbfI instead of `CC/TGCAGG`. The loci and reads were already correct. Also fixed the name of HindIII.
 

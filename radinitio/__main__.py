@@ -140,6 +140,8 @@ Advanced options (can be left default for the majority of cases):
     --mut-kappa:          MutationModel: How much more likely a transition is than each
                           transversion. Replaces --mut-subs-model, in which kappa is 1 (equal),
                           2 (ts), or 0.5 (tv).  (default = None)
+    --sim-out-fmt:        Format of the simulated variants of each chromosome: tree sequences
+                          (trees), which include the genealogies, or VCF.  (default = 'trees')
     --pcr-pol-error:      PCRDups: Probability of PCR errors.  (default = 4.4e-7)
 '''
 
@@ -180,7 +182,8 @@ PCR_OPTIONS = {
 # Options that some of the stages do not use
 POPULATION_OPTIONS = (
     *ISLAND_OPTIONS, 'n_seq_indv', 'samples', 'demography', 'genome_rec_rate', 'genome_mut_rate',
-    'mut_indel_prob', 'mut_ins_del_ratio', 'mut_subs_model', 'mut_kappa')
+    'mut_indel_prob', 'mut_ins_del_ratio', 'mut_subs_model', 'mut_kappa',
+    'sim_out_fmt')
 LIBRARY_OPTIONS = (
     'library_type', 'enz', 'enz2', 'insert_mean', 'insert_stdev', 'min_insert', 'max_insert', 'coverage',
     'read_length', 'read_out_fmt', 'lib_bar1_len', 'lib_bar2_len', 'lib_5_error', 'lib_3_error',
@@ -193,7 +196,8 @@ UNUSED_OPTIONS = {
 
 # Files and directories with the results of a run. The log is not one of them, since runs that stop
 # due to an error in the options or the input files only have a log.
-RESULTS = ('msprime_vcfs', 'ref_loci_vars', 'rad_alleles', 'rad_reads', 'popmap.tsv', 'demography.yaml', 'sequenced_clone_distrib.tsv')
+# `msprime_vcfs` is from versions before 1.3.0
+RESULTS = ('msprime_variants', 'msprime_vcfs', 'ref_loci_vars', 'rad_alleles', 'rad_reads', 'popmap.tsv', 'demography.yaml', 'sequenced_clone_distrib.tsv')
 
 def option_name(dest : str) -> str:
     '''
@@ -399,6 +403,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(      '--mut-ins-del-ratio',type=float, default=1.0)
     p.add_argument(      '--mut-subs-model',   type=str, default=None, choices=['equal', 'ts', 'tv'])
     p.add_argument(      '--mut-kappa',        type=float, default=None)
+    p.add_argument(      '--sim-out-fmt',      type=str.lower, default='trees', choices=['trees', 'vcf'])
     p.add_argument(      '--genome-rec-rate',  type=float, default=3e-8)
     p.add_argument(      '--genome-mut-rate',  type=float, default=7e-8)
     p.add_argument(      '--pop-mig-rate',     type=float, default=None)
@@ -497,6 +502,7 @@ def main() -> None:
         if pipeline == 'make_population':
             ri.make_population(
                 chrom_recomb_rates=args.genome_rec_rate,
+                sim_out_fmt=args.sim_out_fmt,
                 msprime_simulate_args=get_population_opts(args),
                 mutation_opts=mutation_opts,
                 seed=args.seed,
@@ -514,6 +520,7 @@ def main() -> None:
         else:
             ri.simulate(
                 chrom_recomb_rates=args.genome_rec_rate,
+                sim_out_fmt=args.sim_out_fmt,
                 msprime_simulate_args=get_population_opts(args),
                 library_opts=library_opts,
                 mutation_opts=mutation_opts,

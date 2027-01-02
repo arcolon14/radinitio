@@ -23,7 +23,11 @@ Merge the simulated variants and find those in RAD loci.
 #
 
 import gzip
+import os
 import sys
+
+import numpy as np
+import tszip
 
 from .genome import Chromosome, join_ids
 from .library import LibraryOptions
@@ -31,7 +35,71 @@ from .loci import ReferenceRADLocus
 from .mutations import MutationModel
 from .population import read_popmap_samples
 from .rng import seed_task
-from .utils import __version__, date, make_out_dir, rev_comp
+from .utils import GZIP_LEVEL, __version__, date, make_out_dir, rev_comp
+
+def read_trees(path : str):
+    '''
+    Read the variants of a tree sequence file, made by `sim_one_chromosome()`, as in a VCF.
+    Args:
+        path : (str) Path to the file
+    Yields:
+        First, the names of the samples: (list). Then, for each variant, the columns of the VCF:
+        (list) with the first nine, and the genotypes of all the samples in a single string
+    '''
+    # It also reads files that are not compressed
+    tree_seq = tszip.load(path)
+    names, nodes = [], []
+    for individual in tree_seq.individuals():
+        # The names are missing in files from other programs
+        names.append((individual.metadata or {}).get('name') if isinstance(individual.metadata, dict) else None)
+        if len(individual.nodes) != 2:
+            sys.exit(f'Error in the simulated variants ({path}): the individuals must be diploid.')
+        nodes.extend(individual.nodes)
+    if len(names) == 0 or None in names:
+        sys.exit(f'Error in the simulated variants ({path}): the individuals do not have a name in their metadata.')
+    yield names
+    # Text of the genotypes of a variant, e.g., 0|1<tab>0|0
+    text = np.full(2 * len(nodes), ord('|'), dtype=np.uint8)
+    text[3::4] = ord('\t')
+    for variant in tree_seq.variants(samples=nodes):
+        text[::2] = variant.genotypes + ord('0')
+        ref, *alts = variant.alleles
+        # The positions of the trees are 0-based
+        yield ['', str(int(variant.site.position) + 1), str(variant.site.id), ref, ','.join(alts) or '.', '.', 'PASS', '.', 'GT', text[:-1].tobytes().decode()]
+
+def read_vcf(path : str):
+    '''
+    Read the variants of a VCF.
+    Args:
+        path : (str) Path to the file (gzipped)
+    Yields:
+        Same as in `read_trees()`
+    '''
+    with gzip.open(path, 'rt') as vcf:
+        for line in vcf:
+            if line.startswith('#CHROM'):
+                yield line.rstrip('\n').split('\t')[9:]
+            elif not line.startswith('#'):
+                # The genotypes are not split, since there can be many samples
+                yield line.rstrip('\n').split('\t', 9)
+
+def read_simulated_variants(variants_dir : str, chrom : str):
+    '''
+    Read the variants of a chromosome, from either a tree sequence (`.trees.tsz` or
+    `.trees`) or a VCF (`.vcf.gz`). Exits if there is not exactly one file.
+    Args:
+        variants_dir : (str) Path to the directory with one file per chromosome
+        chrom :        (str) Chromosome ID, which is the name of the file
+    Returns:
+        records : (iterator) Names of the samples, and then the variants. See `read_trees()`
+    '''
+    readers = {'trees.tsz' : read_trees, 'trees' : read_trees, 'vcf.gz' : read_vcf}
+    found = [ suffix for suffix in readers if os.path.exists(f'{variants_dir}/{chrom}.{suffix}') ]
+    if len(found) == 0:
+        sys.exit(f"Error: The simulated variants of '{chrom}' are not in {variants_dir}. There must be a {chrom}.trees.tsz or {chrom}.vcf.gz file.")
+    if len(found) > 1:
+        sys.exit(f"Error: There are several files with the simulated variants of '{chrom}' in {variants_dir}: {', '.join(f'{chrom}.{suffix}' for suffix in found)}. Keep only one.")
+    return readers[found[0]](f'{variants_dir}/{chrom}.{found[0]}')
 
 def merge_vcf(
         genome_dict : dict,
@@ -40,7 +108,8 @@ def merge_vcf(
         mutation_opts : MutationModel=MutationModel(),
         seed : int=None) -> None:
     '''
-    Merge the VCFs of all the chromosomes into `ri_master.vcf.gz`. Removes the variants that:
+    Merge the simulated variants of all the chromosomes into `ri_master.vcf.gz`. They can be tree
+    sequences or VCFs, with the same results. Removes the variants that:
         - overlap with a previous indel, i.e., inside a deletion or in the base after an indel
         - have three or more alleles
         - are at positions where the genome is not A, C, G, or T
@@ -48,7 +117,7 @@ def merge_vcf(
     the alleles are replaced if they do not match the genome.
     Args:
         genome_dict :   (dict) Chromosome objects, by their ID
-        msp_vcf_dir :   (str) Path to the directory with one VCF per chromosome
+        msp_vcf_dir :   (str) Path to the directory with one file per chromosome
         out_dir :       (str) Path to the output directory. Created if it does not exist
         mutation_opts : (MutationModel) Model used to replace alleles
         seed :          (int) Main seed of the run. If None, the random state is not changed
@@ -67,7 +136,7 @@ def merge_vcf(
     n_replaced = 0
     n_overlaps = 0
     n_indels = 0
-    with gzip.open(f'{out_dir}/ri_master.vcf.gz', 'wt') as out_f:
+    with gzip.open(f'{out_dir}/ri_master.vcf.gz', 'wt', compresslevel=GZIP_LEVEL) as out_f:
         out_f.write(f'##fileformat=VCFv4.2\n##fileDate={date()}\n##source=RADinitio version {__version__} - radinitio.merge_vcf()\n##FILTER=<ID=PASS,Description="All filters passed">\n')
         for chrom in sorted(genome_dict):
             out_f.write(f'##contig=<ID={chrom},length={genome_dict[chrom].len}>\n')
@@ -78,41 +147,39 @@ def merge_vcf(
             seq = genome_dict[chrom].seq
             # Last position that overlaps with the previous indel
             overlap_end = -1
-            with gzip.open(f'{msp_vcf_dir}/{chrom}.vcf.gz', 'rt') as msp_vcf:
-                for line in msp_vcf:
-                    if line.startswith('#'):
-                        # The samples are the same in all the chromosomes
-                        if line.startswith('#CHROM') and chr_i == 0:
-                            out_f.write(line)
-                        continue
-                    sites_seen += 1
-                    fields = line.strip('\n').split('\t')
-                    pos = int(fields[1]) - 1 # 0-based
-                    # FIXME: Variants after the end of the chromosome are ignored without a warning
-                    if pos >= len(seq):
-                        break
-                    fields[0] = chrom
-                    if pos <= overlap_end:
-                        n_overlaps += 1
-                        continue
-                    # TODO: Keep the sites with three or more alleles. The rest of the code only supports two.
-                    if ',' in fields[4]:
-                        n_multiallelic += 1
-                        continue
-                    # If the alleles are not from this genome, determine new ones
-                    if not (seq.startswith(fields[3], pos) and set(fields[4]) <= set('ACGT')):
-                        fields[3], fields[4] = mutation_opts.mutate(pos, seq)
-                        n_replaced += 1
-                    if len(fields[3]) > 1 or len(fields[4]) > 1:
-                        overlap_end = pos + len(fields[3])
-                        n_indels += 1
-                    # FIXME: These are not in the log
-                    if fields[3] == 'N':
-                        continue
-                    sites_kept += 1
-                    out_f.write('\t'.join(fields)+'\n')
+            records = read_simulated_variants(msp_vcf_dir, chrom)
+            samples = next(records)
+            # The samples are the same in all the chromosomes
+            if chr_i == 0:
+                out_f.write('\t'.join(['#CHROM', 'POS', 'ID', 'REF', 'ALT', 'QUAL', 'FILTER', 'INFO', 'FORMAT', *samples]) + '\n')
+            for fields in records:
+                sites_seen += 1
+                pos = int(fields[1]) - 1 # 0-based
+                # FIXME: Variants after the end of the chromosome are ignored without a warning
+                if pos >= len(seq):
+                    break
+                fields[0] = chrom
+                if pos <= overlap_end:
+                    n_overlaps += 1
+                    continue
+                # TODO: Keep the sites with three or more alleles. The rest of the code only supports two.
+                if ',' in fields[4]:
+                    n_multiallelic += 1
+                    continue
+                # If the alleles are not from this genome, determine new ones
+                if not (seq.startswith(fields[3], pos) and set(fields[4]) <= set('ACGT')):
+                    fields[3], fields[4] = mutation_opts.mutate(pos, seq)
+                    n_replaced += 1
+                if len(fields[3]) > 1 or len(fields[4]) > 1:
+                    overlap_end = pos + len(fields[3])
+                    n_indels += 1
+                # FIXME: These are not in the log
+                if fields[3] == 'N':
+                    continue
+                sites_kept += 1
+                out_f.write('\t'.join(fields)+'\n')
     # Report to logs
-    print(f'    Read {sites_seen:,} total variants across {len(genome_dict):,} simulated VCFs.', flush=True)
+    print(f'    Read {sites_seen:,} total variants across {len(genome_dict):,} chromosomes.', flush=True)
     print(f'    Kept {sites_kept:,} total variants in the merged VCF, including {n_indels:,} indels.', flush=True)
     if n_overlaps > 0:
         print(f'    Removed {n_overlaps:,} variants that overlapped with indels.', flush=True)

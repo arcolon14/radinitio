@@ -34,10 +34,7 @@ from .mutations import MutationModel
 from .pcr import PCRDups
 from .population import read_popmap_samples
 from .rng import seed_task
-from .utils import check_alleles_dir, make_out_dir, rev_comp
-
-# Compression of the reads. The default level (9) is about three times slower, for files 7% smaller
-GZIP_LEVEL = 6
+from .utils import GZIP_LEVEL, check_alleles_dir, make_out_dir, rev_comp
 
 def target_reads(n_alleles : int, coverage : float) -> int:
     '''
