@@ -54,11 +54,14 @@ The **RADinitio** source code is available on [GitHub](https://github.com/arcolo
 **RADinitio** depends on the following non-default Python packages:
 
 * `msprime` ([Kelleher et al. 2016](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1004842); [Baumdicker et al. 2022](https://doi.org/10.1093/genetics/iyab229); <https://tskit.dev/msprime/docs/latest/intro.html>)
+* `tskit` ([Ralph et al. 2020](https://doi.org/10.1534/genetics.120.303253); <https://tskit.dev/tskit/docs/stable/>)
+* `tszip` (<https://tskit.dev/tszip/docs/stable/>)
+* `demes` ([Gower et al. 2022](https://doi.org/10.1093/genetics/iyac131); <https://popsim-consortium.github.io/demes-docs/latest/introduction.html>)
 * `decoratio` ([Rochette et al. 2023](https://doi.org/10.1111/1755-0998.13800); <https://pypi.org/project/decoratio/>)
 * `scipy` ([Virtanen et al. 2020](https://doi.org/10.1038/s41592-019-0686-2); <https://scipy.org/>)
 * `numpy` ([Harris et al. 2020](https://doi.org/10.1038/s41586-020-2649-2); <https://numpy.org/>)
 
-Running the `pip` installation, from both PyPI or the the direct installation will take care of all dependencies, including **msprime**, **tszip**, **decoratio**, **scipy**, **numpy**.
+The `pip` installation, either from PyPI or from a downloaded file, also installs all these dependencies. The versions used in each run are reported in the `radinitio.log` file (see [Reproducible simulations](#reproducible-simulations)).
 
 ## RADinitio manual
 
@@ -70,7 +73,7 @@ A complete version of the **RADinitio** manual including instructions for instal
 
 ### Variant generation and processing
 
-Variants are generated with **msprime** from a user-defined demographic model. Independent simulations are run for different chromosomes/scaffolds present in a user-provided reference genome. The reference alleles are taken from the reference genome, and mutated into alternative alleles using a user-defined model. By default, **RADinitio** simulates using **msprime**'s island models; however, users can simulate more complex models using the Python API.
+Variants are generated with **msprime** from a user-defined demographic model. Independent simulations are run for different chromosomes/scaffolds present in a user-provided reference genome. The reference alleles are taken from the reference genome, and mutated into alternative alleles using a user-defined model. By default, **RADinitio** simulates an island model; however, users can simulate other [demographic models](#demographic-models), either with the `--demography` option or in the Python API.
 
 ### Extraction of RAD alleles
 
@@ -80,7 +83,7 @@ The reference genome is *in silico* digested to obtain a series of reference RAD
 
 Once extracted, the alleles for each sample are randomly sampled to obtain paired-end sequences for each allele template. The alleles are sampled with replacement, proportional to the desired sequencing coverage of the library. Each iteration of the sampling is treated as an independent sequence template that is truncated to a random length sampled from a simulated insert size distribution (or digested with a second enzyme, as is the case with ddRAD). An optional PCR duplicate distribution, as specified using the **decoratio** software, can be applied to the sampling process, resulting in the duplicate sampling of unique template sequences. This process can also introduce random error to the sequence, simulating the generation of PCR errors. Finally, paired end sequences are generated from each template, each with its own unique (simulated) sequencing error.
 
-The corresponding functions for each stage can be run independently. We do provide a wrapper script, `radinitio`, that calls the top-level `radinitio.simulate()` function which runs the pipeline from start to finish. Advanced users can run the pipeline through the Python API, which allows for the generation of more complex demographic models, define finer details of the library preparation process, and run components of the pipeline independently.
+The corresponding functions for each stage can be run independently. We do provide a wrapper script, `radinitio`, that calls the top-level `radinitio.simulate()` function which runs the pipeline from start to finish. Advanced users can run the pipeline through the Python API, which allows them to define finer details of the demographic model and the library preparation process, and to run components of the pipeline independently.
 
 ## Command line interface
 
@@ -103,7 +106,7 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 `--make-population` : Simulate and process variants. Produces genome-wide VCF.
 
-`--make-library-seq` : Simulate and sequence a RAD library. Requires existing `radinitio.make-population` run.
+`--make-library-seq` : Simulate and sequence a RAD library. Requires an existing `--make-population` run.
 
 `--tally-rad-loci` : Calculate the number of kept RAD loci in the genome.
 
@@ -121,7 +124,7 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 #### Demographic model
 
-`--demography` : (*str*) Demographic model: path to a file in **demes** format, or the name of an example (`bottleneck`, `founder`, `island`, `split`, or `stepping_stone`). (default = `island`)
+`--demography` : (*str*) Demographic model: path to a file in **demes** format, or the name of an example (`bottleneck`, `founder`, `island`, `split`, or `stepping_stone`). See [Demographic models](#demographic-models). (default = `island`)
 
 `--samples` : (*str*) Number of individuals sampled from specific populations, e.g., `main=10,founder=5`. Replaces `--n-seq-indv`. (default = `None`)
 
@@ -175,7 +178,7 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 #### make-library-seq()-specific options
 
-`--make-pop-sim-dir` : (*str*) Directory containing a previous `radinitio.make-population` run. Cannot be the same as `out-dir`.
+`--make-pop-sim-dir` : (*str*) Directory containing a previous `--make-population` run. Cannot be the same as `out-dir`.
 
 #### Additional options
 
@@ -225,11 +228,13 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 ## Examples
 
+**NOTE:** The comments (`#`) in the following commands describe each option. Remove them before running the commands, since the shell does not accept comments after a `\`.
+
 ### Getting started
 
 The simplest **RADinitio** simulation requires just the specification of a reference genome fasta (`--genome`) and an output directory (`--out-dir`). The reference sequence (`reference.fa.gz` in this example) is a fasta file containing the genomic sequences of one or more chromosomes/scaffolds. The reference sequences can be at a chromosome-level, or broken into smaller scaffold sequences. The file can be compressed (gzipped) or uncompressed.
 
-Using the default parameters runs the whole simulation pipeline and generates all possible outputs (`--simulate-all`). This will simulate a standard island model for 2 populations, sequencing 10 individuals per population (20 total). The single-digest library will be made with the enzyme *SbfI*, using the default insert size distribution (mean 350 bp and stdev 35bp) and generating 2x150bp reads at 20x coverage.
+Using the default parameters runs the whole simulation pipeline and generates all possible outputs (`--simulate-all`). This will simulate a standard island model for 2 populations, sequencing 10 individuals per population (20 total). The single-digest library will be made with the enzyme *SbfI*, using the default insert size distribution (mean 350 bp and stdev 37bp) and generating 2x150bp reads at 20x coverage.
 
 ```sh
 radinitio --simulate-all \                 # Execute the complete pipeline (--simulate-all default)
@@ -259,7 +264,7 @@ radinitio --simulate-all \                 # Execute the complete pipeline (--si
     --chromosomes ./genome/chrom_list.txt  # Path to the list of the target chromosomes
 ```
 
-In addition to the use of `--chromosomes`, the input sequences can be filtered according to their length using the `--min-seq-len` option. The simulations will be performed only for sequences larger than the specified value. Here, we run the default **RADinitio** simulation, keeping only sequences larger than 1 Mbp.
+In addition to the use of `--chromosomes`, the input sequences can be filtered according to their length using the `--min-seq-len` option. The simulations will be performed only for sequences with at least the specified length. Here, we run the default **RADinitio** simulation, keeping only sequences larger than 1 Mbp.
 
 ```sh
 radinitio --simulate-all \                 # Execute the complete pipeline (--simulate-all default)
@@ -278,7 +283,7 @@ Loading the genome...
 
 ### Modifying the library parameters
 
-**RADinitio** allows the user to specify the parameters of their simulated RADseq library. By default, as done in the previous examples, the software simulates a single-digest RADseq (sdRAD) library, following the protocols published by [Baird et al. (2008)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0003376) and [Etter et al. (2011)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0018561). This library uses the *SbfI* restriction enzyme to generate a library with an insert size distribution of an mean length of 350bp (standard deviation 37bp), coverage of 20x, read length of 150bp (2x150bp paired-end), and no PCR amplification. The default simulation is equivalent to:
+**RADinitio** allows the user to specify the parameters of their simulated RADseq library. By default, as done in the previous examples, the software simulates a single-digest RADseq (sdRAD) library, following the protocols published by [Baird et al. (2008)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0003376) and [Etter et al. (2011)](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0018561). This library uses the *SbfI* restriction enzyme to generate a library with an insert size distribution with a mean length of 350bp (standard deviation 37bp), coverage of 20x, read length of 150bp (2x150bp paired-end), and no PCR amplification. The default simulation is equivalent to:
 
 ```sh
 radinitio --simulate-all \                 # Execute the complete pipeline
@@ -298,7 +303,7 @@ Instead, we can generate a library under completely different parameters. Here, 
 radinitio --simulate-all \                 # Execute the complete pipeline
     --genome ./genome/reference.fa.gz \    # Path to reference genome
     --out-dir ./simulations_ddRAD/ \       # Path to output directory
-    --min-seq-len 10000                    # Only keep reference sequences larger than 10,000 bp
+    --min-seq-len 10000 \                  # Only keep reference sequences larger than 10,000 bp
     --library-type ddRAD \                 # Simulate a double-digest library
     --enz PstI \                           # Use the PstI enzyme as the main (rare) cutter
     --enz2 MspI \                          # Use the MspI enzyme as the secondary (common) cutter
@@ -325,7 +330,7 @@ PCR model options:
     PCR duplicate rate:      0.00%
 ```
 
-We see that there is no PCR amplification model (`None`), and no PCR cycles were applied. Thus, the PCR duplicate rate is 0% (i.e., each individual sequencing reads was sampled from an unique template).
+We see that there is no PCR amplification model (`None`), and no PCR cycles were applied. Thus, the PCR duplicate rate is 0% (i.e., each individual sequencing read was sampled from a unique template).
 
 The simplest way to add PCR duplicates is to select the number of cycles, e.g., `--pcr-cycles 12`. This uses the `inheff` model, described below, with its default parameters.
 
@@ -333,9 +338,9 @@ The user can also choose and apply other PCR models to the downstream data. Sinc
 
 The different PCR models can be specified in `radinitio` using the `--pcr-model` flag. Two main types of models are available, each with two main variants (4 models total). First, the inherited efficiency models described in [Best. et al. (2015)](https://doi.org/10.1038/srep14629). When choosing `--pcr-model inheff` the user controls the amplification probability and noise by controlling the mean (`--pcr-inheff-mean`) and standard deviation (`--pcr-inheff-sd`) of a normal distribution defining the amplification probability of the virtual molecules across a number of PCR amplification cycles (`--pcr-cycles`). A related model, `inheffbeta`, uses a beta distribution for parametrization purposes instead of the normal distribution, and produces similar results. By default, `radinitio` uses 0.7 and 0.1 for the mean and standard deviation of these distributions, respectively.
 
-The second class of amplification models defined the amplification probability based on a log-normal distribution. Both models (`lognormal` and `logskewnormal`) use the standard deviation of the distribution (specified with `--pcr-lognormal-sd`) as the main parameter controlling amplification probability and noise. The `logskewnormal` model uses the skew of the distribution (`--pcr-lognormal-skew`) as an additional parameter. For more information of these models and their specification please check the **decoratio** manuscript ([Rochette et al. 2023](https://doi.org/10.1111/1755-0998.13800)) and documentation (<https://bitbucket.org/rochette/decoratio/src/master/>).
+The second class of amplification models defines the amplification probability based on a log-normal distribution. Both models (`lognormal` and `logskewnormal`) use the standard deviation of the distribution (specified with `--pcr-lognormal-sd`) as the main parameter controlling amplification probability and noise. The `logskewnormal` model uses the skew of the distribution (`--pcr-lognormal-skew`) as an additional parameter. For more information of these models and their specification please check the **decoratio** manuscript ([Rochette et al. 2023](https://doi.org/10.1111/1755-0998.13800)) and documentation (<https://bitbucket.org/rochette/decoratio/src/master/>).
 
-In addition to the amplification model, the other (and more important parameter) controlling the PCR duplicate distribution is the **de**pth/**co**mplexity **ratio**. This value describes the ratio of sequenced molecules (the depth of coverage) to the molecular complexity (the number of unique molecules). In other words, if sequencing at 30x, but the complexity is 10 molecules, the library has a depth/complexity ratio of 3:1. This means that, while it is possible to sequence 30 reads, only 10 of them can have unique information and the remaining 20 reads will be duplicates.`radinitio` users can specify this ratio using the `--pcr-deco-ratio` option. Smaller values (<1) will generally reduce the rate of PCR duplicates seen in the simulated library. See [Rochette et al. (2023)](https://doi.org/10.1111/1755-0998.13800) for further information regarding the depth/complexity ratio.
+In addition to the amplification model, the other (and more important parameter) controlling the PCR duplicate distribution is the **de**pth/**co**mplexity **ratio**. This value describes the ratio of sequenced molecules (the depth of coverage) to the molecular complexity (the number of unique molecules). In other words, if sequencing at 30x, but the complexity is 10 molecules, the library has a depth/complexity ratio of 3:1. This means that, while it is possible to sequence 30 reads, only 10 of them can have unique information and the remaining 20 reads will be duplicates. `radinitio` users can specify this ratio using the `--pcr-deco-ratio` option. Smaller values (<1) will generally reduce the rate of PCR duplicates seen in the simulated library. See [Rochette et al. (2023)](https://doi.org/10.1111/1755-0998.13800) for further information regarding the depth/complexity ratio.
 
 #### Simulating libraries with low/moderate PCR duplicate rate
 
@@ -365,14 +370,14 @@ PCR model options:
     PCR amplification model: inheff:12:0.45:0.2
     PCR cycles:              12
     depth/complexity ratio:  0.1
-    PCR duplicates rate:     17.432%
+    PCR duplicates rate:     17.441%
 ```
 
 This PCR model generated a PCR duplicate rate of 17.4%. We can see a per-clone size breakdown of the frequency of these duplicates (i.e., the proportion of clones with a given number of duplicates) in the `sequenced_clone_distrib.tsv` file. Additionally, the log reports the parameters of the model, including the number of cycles, depth/complexity ratio, and the "model string". This "model string" (`inheff:12:0.45:0.2` in this example) is the definition of the model, as specified by **decoratio**. In this example, the string describes (in order, separated by ":"): 1) the selected model (`inheff`), number of PCR cycles (`12`), mean amplification probability (`0.45`), and the amplification probability standard deviation (`0.2`). Different models used by **RADinitio** have different specifications and model string. See the **decoratio** documentation for additional details on model specifications.
 
 #### Simulating libraries with high PCR duplicate rates
 
-**RADinitio** users can also change the PCR amplification models to simulated RADseq libraries with elevated duplicate rates. While this is something researchers want to avoid in their empirical libraries, experimenting with high PCR duplicates in simulations may be useful (e.g., to observe how the added noise affects the recovery and genotyping of loci and the reconstruction of biological information).
+**RADinitio** users can also change the PCR amplification models to simulate RADseq libraries with elevated duplicate rates. While this is something researchers want to avoid in their empirical libraries, experimenting with high PCR duplicates in simulations may be useful (e.g., to observe how the added noise affects the recovery and genotyping of loci and the reconstruction of biological information).
 
 In this example, we repeat the general library construction process from above (single-digest with *SbfI*, 20x coverage, 2x150bp reads, 350bp insert mean); however, we modify the PCR parameters to 1) increase the noise of the inherited efficiency amplification model , and 2) drastically increase the depth/complexity ratio (from 0.1 to 10).
 
@@ -400,7 +405,7 @@ PCR model options:
     PCR amplification model: inheff:12:0.25:0.5
     PCR cycles:              12
     depth/complexity ratio:  10
-    PCR duplicates rate:     94.019%
+    PCR duplicates rate:     94.018%
 ```
 
 We obtain 94% PCR duplicates! Notice how we didn't change the number of PCR cycles, after all, the individual contribution of the number of cycles to PCR duplicate is negligible (see [Rochette et al. (2023)](https://doi.org/10.1111/1755-0998.13800)). This increase in PCR duplicates is mainly the product of the depth/complexity ratio, as we are sequencing 10x more reads than there are available molecules in the library. This is further exacerbated by the increased noisiness in the PCR amplification. While this is an extreme case, it provides an example of the behavior of the PCR models in **RADinitio** and provides useful guidelines for the monitoring of empirical RADseq experiments when elevated PCR duplicate rates are observed.
@@ -411,9 +416,9 @@ WARNING: Very noisy PCR amplification models can take a long time to run. Simila
 
 The `radinitio` wrapper script simulates a population using an island model from **msprime** ([Kelleher et al. 2016](https://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1004842); [Baumdicker et al. 2022](https://doi.org/10.1093/genetics/iyab229)). By default, this model simulates two populations, each with an effective population size (Ne) of 5,000 individuals. Ten individuals are sampled and sequenced per population, for a total of 20 individuals in the library.
 
-The wrapper script allow the user to modify some parameters of this model. For example, the user can change the number of populations (`--n-pops`), the effective size of the populations (`--pop-eff-size`), and the number of sampled individuals per population (`--n-seq-indv`). Other parameters, e.g., controlling the migration rate (`--pop-mig-rate`), growth rate (`--pop-growth-rate`), and mutation rate (`--genome-mut-rate`), are available in the advanced options.
+The wrapper script allows the user to modify some parameters of this model. For example, the user can change the number of populations (`--n-pops`), the effective size of the populations (`--pop-eff-size`), and the number of sampled individuals per population (`--n-seq-indv`). Other parameters, e.g., controlling the migration rate (`--pop-mig-rate`), growth rate (`--pop-growth-rate`), and mutation rate (`--genome-mut-rate`), are available in the advanced options.
 
-As an example, we can run a new simulation (running the whole pipeline with `--simulate-all`) simulating a new island model with 4 populations, each with an effective population size (Ne) of 2,500 individuals. We sampled 25 individuals per population, for a total of 100 sequenced individuals. We will also increase the total per-population, per-generation immigration rate between these populations to 2.5%. The library is generated with default parameters (e.g., single-digest with *SbfI*, coverage of 20x, read length of 150bp, insert distribution of 350bp, stdev 35bp, no PCR).
+As an example, we can run a new simulation (running the whole pipeline with `--simulate-all`) simulating a new island model with 4 populations, each with an effective population size (Ne) of 2,500 individuals. We sampled 25 individuals per population, for a total of 100 sequenced individuals. We will also increase the total per-population, per-generation immigration rate between these populations to 2.5%. The library is generated with default parameters (e.g., single-digest with *SbfI*, coverage of 20x, read length of 150bp, insert distribution of 350bp, stdev 37bp, no PCR).
 
 ```sh
 radinitio --simulate-all \                 # Execute the complete pipeline
@@ -454,7 +459,7 @@ radinitio --simulate-all \
 
 Here, `--samples` defines the number of individuals sampled from each population. Populations that are not listed are not sampled. Without this option, `--n-seq-indv` individuals are sampled from every population that exists in the present.
 
-To make your own model, copy the examples to a directory, modify one of them, and provide its path. Each file has comments describing what to change. The names of the sampled populations are part of the [sample IDs](#population-map), so they can only have letters and numbers, and up to 20 characters. The population sizes, times, and rates in the examples are only illustrative, and do not describe a real species.
+To make your own model, copy the examples to a directory, modify one of them, and provide its path. Each file has comments describing what to change. The names of the sampled populations are part of the [sample IDs](#population-map), so they can only have letters and numbers, and up to 20 characters. The population sizes, times, and rates in the examples are only illustrative, and do not describe a real species. For more information on each one, see [Demographic models](#demographic-models).
 
 ```sh
 radinitio --copy-demographies ./
@@ -508,16 +513,16 @@ Extracting RAD loci...
     Removed 428 loci (7.0%) in close proximity (<1000bp) to another locus.
     Retained 5,687 loci (92.9%) for downstream analysis.
 
-    See `./output/tally-rad-loci/ri_sdRAD_sbfI/ref_loci_vars/reference_rad_loci.stats.gz` for a detailed description of the per-cutsite position and status.
+    See `./tally_sbfi_loci/ref_loci_vars/reference_rad_loci.stats.gz` for a detailed description of the per-cutsite position and status.
 ```
 
-In this example, **RADinitio** found 6,120 *SbfI* loci in the genome. Since this is a single-digest library, this means 3,060 instances of the *SbfI* recognition sequence (`CCTGCA|GG`) were found in the genome. Each cutsite yields two loci: one in the negative and one in the positive DNA strand. The two loci originating from a single restriction enzyme cutsite are treated as separate objects and are independently filtered. As stated by the log, these 6k loci can be used to estimate sequencing coverage and number of pooled individuals in the real library.
+In this example, **RADinitio** found 6,120 *SbfI* loci in the genome. Since this is a single-digest library, this means 3,060 instances of the *SbfI* recognition sequence (`CCTGCA/GG`) were found in the genome. Each cutsite yields two loci: one in the negative and one in the positive DNA strand. The two loci originating from a single restriction enzyme cutsite are treated as separate objects and are independently filtered. As stated by the log, these 6k loci can be used to estimate sequencing coverage and number of pooled individuals in the real library.
 
-However, not all loci are retained for downstream analysis. **RADinitio** filters certain loci based on the properties of the sequence. For example, here 3 loci are removed from the analysis as they are too close to the end of the sequence. This distance is equal to the base size of each reference locus. By default, this distance is 1Kbp, and can be controlled with the `--lib-base-len` advanced option. These loci are removed since it would not be possible to extract a complete sequence from the reference. Also, loci can be removed if their reference sequence contains an excess of uncalled bases (or `N`s), by default more than 10% (controlled with the `--lib-max-prop-n` advanced option). Loci with fewer `N`s are kept, and the `N`s are also present in the simulated alleles and reads. These loci are removed to prevent extracting loci spanning large gaps or regions with uncertain sequences.
+However, not all loci are retained for downstream analysis. **RADinitio** filters certain loci based on the properties of the sequence. For example, here 3 loci are removed from the analysis as they are too close to the end of the sequence. This distance is equal to the base size of each reference locus. By default, this distance is 1Kbp, and can be controlled with the `--lib-base-len` advanced option. These loci are removed since it would not be possible to extract a complete sequence from the reference. Also, loci can be removed if their reference sequence contains an excess of uncalled bases (or `N`s), by default more than 10% (controlled with the `--lib-max-prop-n` advanced option). This prevents extracting loci spanning large gaps or regions with uncertain sequences. Loci with fewer `N`s are kept, and their `N`s are also present in the simulated alleles and reads.
 
-More commonly, loci are removed due to their proximity to one another, as happened for 428 (or 7% of loci here). A locus is removed when it is under 1,000 bp (by default, controlled by `--lib-min-dist`) away from a another locus originating from a different restriction enzyme cutsite. This filtering process serves two purposes: first, it mimics the real-life process of shearing efficiency during library preparation, where shearing efficiency decreases for smaller DNA molecules, reducing the chance of recovering a molecule of the right size. Secondly, it removes loci originating from tandemly duplicated and/or repetitive cutsites. Many of these loci would be overlapping with one another in a real RADseq library, and their enzymatic digestion and shearing would be impacted by their close proximity.
+More commonly, loci are removed due to their proximity to one another, as happened for 428 (or 7% of loci here). A locus is removed when it is under 1,000 bp (by default, controlled by `--lib-min-dist`) away from another locus originating from a different restriction enzyme cutsite. This filtering process serves two purposes: first, it mimics the real-life process of shearing efficiency during library preparation, where shearing efficiency decreases for smaller DNA molecules, reducing the chance of recovering a molecule of the right size. Secondly, it removes loci originating from tandemly duplicated and/or repetitive cutsites. Many of these loci would be overlapping with one another in a real RADseq library, and their enzymatic digestion and shearing would be impacted by their close proximity.
 
-Lastly, the `reference_rad_loci.stats.gz` file (full path provided in the `radinitio.log`) provides a locus-by-locus description of the status of each loci. The file reports the ID for the sequence in which the locus is located (`#chrom_id`), the basepair coordinate in which the main cutsite was found (`cut_pos`), the direction of the tag (`tag_dir`) in the DNA strand, and the `status` of each locus. An individual locus can be kept for downstream analysis (`kept`) or removed for one of the reasons described above, e.g., too close the end of the sequence (`rm_chrom_end`) or too close to an adjacent locus (`rm_too_close`).
+Lastly, the `reference_rad_loci.stats.gz` file (full path provided in the `radinitio.log`) provides a locus-by-locus description of the status of each loci. The file reports the ID for the sequence in which the locus is located (`#chrom_id`), the basepair coordinate in which the main cutsite was found (`cut_pos`), the direction of the tag (`tag_dir`) in the DNA strand, and the `status` of each locus. An individual locus can be kept for downstream analysis (`kept`) or removed for one of the reasons described above, e.g., too close to the end of the sequence (`rm_chrom_end`) or too close to an adjacent locus (`rm_too_close`).
 
 ```sh
 #chrom_id  cut_pos  tag_dir  status
@@ -544,7 +549,7 @@ chr6       27346    pos      kept
 ...
 ```
 
-We can alter the properties of the simulated library to look at how the number of estimated loci changes. In this example, we will simulate a new single-digest library changing the restriction enzyme from the default *SbfI* (which was an 8-bp recognition sequence) to *EcoRI* (which has the 6-bp recognition sequence `G|AATTC`).
+We can alter the properties of the simulated library to look at how the number of estimated loci changes. In this example, we will simulate a new single-digest library changing the restriction enzyme from the default *SbfI* (which was an 8-bp recognition sequence) to *EcoRI* (which has the 6-bp recognition sequence `G/AATTC`).
 
 ```sh
 radinitio --tally-rad-loci \              # Execute just the tallying of loci
@@ -569,9 +574,9 @@ As expected, given the smaller restriction enzyme recognition sequence, we find 
 
 #### Tallying loci in ddRAD libraries
 
-The identification of loci in single-digest loci in RADseq libraries depends only on the distribution of the restriction enzyme recognition sequence in the genome. However, in ddRAD libraries the retained loci are impacted by the enzyme combination in addition to the insert size range (see Figure 4 in [Rivera-Colón et al. 2021](https://doi.org/10.1111/1755-0998.13163)). **RADinitio** allows users to simulate both the enzyme selection and insert size range when tallying loci from ddRAD libraries.
+The identification of loci in single-digest RADseq libraries depends only on the distribution of the restriction enzyme recognition sequence in the genome. However, in ddRAD libraries the retained loci are impacted by the enzyme combination in addition to the insert size range (see Figure 4 in [Rivera-Colón et al. 2021](https://doi.org/10.1111/1755-0998.13163)). **RADinitio** allows users to simulate both the enzyme selection and insert size range when tallying loci from ddRAD libraries.
 
-Here, we tally the number of loci in a ddRAD library generated using the *EcoRI* enzyme as the main cutter and *MseI* as the secondary (common) cutter. We are using the default insert size distribution (mean of 350bp and stdev of 37bp). This distribution corresponds to a mimumum insert size of 276bp and a max insert size of 424bp (i.e., can also be specified with the `--min-insert`/`--max-insert` options).
+Here, we tally the number of loci in a ddRAD library generated using the *EcoRI* enzyme as the main cutter and *MseI* as the secondary (common) cutter. We are using the default insert size distribution (mean of 350bp and stdev of 37bp). This distribution corresponds to a minimum insert size of 276bp and a max insert size of 424bp (i.e., can also be specified with the `--min-insert`/`--max-insert` options).
 
 ```sh
 radinitio --tally-rad-loci \             # Execute just the tallying of loci
@@ -581,7 +586,7 @@ radinitio --tally-rad-loci \             # Execute just the tallying of loci
     --enz EcoRI \                        # Use the EcoRI enzyme as the main (rare) cutter
     --enz2 MseI \                        # Use the MseI enzyme as the secondary (common) cutter
     --min-insert 276 \                   # Minimum insert size of 276 bp
-    --min-insert 424                     # Maximum insert size of 424 bp
+    --max-insert 424                     # Maximum insert size of 424 bp
 ```
 
 After running this simulation we find:
@@ -608,7 +613,7 @@ radinitio --tally-rad-loci \             # Execute just the tallying of loci
     --enz EcoRI \                        # Use the EcoRI enzyme as the main (rare) cutter
     --enz2 MseI \                        # Use the MseI enzyme as the secondary (common) cutter
     --min-insert 225 \                   # Minimum insert size of 225 bp
-    --min-insert 475                     # Maximum insert size of 475 bp
+    --max-insert 475                     # Maximum insert size of 475 bp
 ```
 
 After simulating a ddRAD library with this increased insert size range we find:
@@ -623,13 +628,13 @@ Extracting RAD loci...
     Retained 16,783 loci (82.0%) for downstream analysis.
 ```
 
-The number of found loci increased from 16 thousand to over 20 thousand. The 100bp-increase in the insert size range lead to about 4 thousand more loci being included in the library. We see that over 5 thousand more loci are still found outside the size range, and thus this parameter could be further optimized to recover more loci.
+The number of found loci increased from 16 thousand to over 20 thousand. The 100bp-increase in the insert size range led to about 4 thousand more loci being included in the library. We see that over 5 thousand more loci are still found outside the size range, and thus this parameter could be further optimized to recover more loci.
 
 Note, however, that many of these loci might not be recoverable experimentally, e.g., too small to be feasibly sequenceable (if they are smaller than the desired read length) or larger than the capacity of the PCR and/or sequencer. Thus, the objective is not to recover all the available loci in the genome.
 
 ### Simulating a population and generating genomic variants
 
-The `--make-population` option from the `radinitio` wrapper allows the user to run the initial stage of the **RADinitio** pipeline, simulating a population using the **msprime** island model and generating a genome-wide VCF with the simulated genetic variants. This mode is library agnostic, and does not extract RADseq loci nor generates sequencing reads. The purpose of this mode is to generate a fixed set of genetic variants that can then be processed under a variety of library configurations (see `--make-library-seq` example below).
+The `--make-population` option from the `radinitio` wrapper allows the user to run the initial stage of the **RADinitio** pipeline, simulating a population (an island model by default, or any other with `--demography`) and generating a genome-wide VCF with the simulated genetic variants. This mode is library agnostic, and does not extract RADseq loci nor generate sequencing reads. The purpose of this mode is to generate a fixed set of genetic variants that can then be processed under a variety of library configurations (see `--make-library-seq` example below).
 
 In this example, we will run **RADinitio** under the `--make-population` mode. We will simulate an island model of 6 populations or demes, each with an effective population size of 10,000. We will sequence 25 individuals per population, or 150 individuals in total. Additionally, we will filter the input genome to only keep sequences larger than 1 Mbp.
 
@@ -652,9 +657,11 @@ This mode will generate four main outputs (see description of outputs below):
 
 ### Simulate a library from an existing population and variants
 
-Using the `--make-library-seq` option from the `radinitio` wrapper, the user can generate an *in silico* RADseq library using an existing population simulation. Most commonly, this existing population will be the product of an `radinitio --make-populations` run; however, `--make-library-seq` can be generated from a custom **msprime** (or other simulators such as **SLiM** or **stdpopsim**) run made by the user.
+Using the `--make-library-seq` option from the `radinitio` wrapper, the user can generate an *in silico* RADseq library using an existing population simulation. Most commonly, this existing population will be the product of a `radinitio --make-population` run; however, `--make-library-seq` can also use variants from a custom simulation made by the user (e.g., with **msprime**, **stdpopsim**, or **SLiM**).
 
 To run `radinitio` in the `--make-library-seq` pipeline stage, the user must provide a directory containing an existing population simulation (`--make-pop-sim-dir`). This directory must not be the same output directory for the run, and must contain a genome-wide master VCF as well as a population map, as described above for `--make-population`. The genome must be the same one used in the simulation, and all the selected sequences must have been simulated. Otherwise, the run stops with an error.
+
+The variants of a custom simulation must be in a VCF named `ref_loci_vars/ri_master.vcf.gz`, inside the directory provided, next to the `popmap.tsv`. The reference alleles must match the genome, and all the samples must be diploid. VCFs from other programs are not fully supported: missing genotypes, symbolic alleles (e.g., `<DEL>`), and substitutions of several bases are not processed correctly.
 
 Here, we take our previous simulation of 6 populations and 150 individuals and simulate a single-digest RADseq library. The library will have a mean insert size of 450 bp (stdev of 50bp), will be PCR amplified using a default inherited efficiency model for 9 cycles, and sequenced to 30x of coverage. The output of 2x100 bp reads will be exported in fastq format (`--read-out-fmt fastq`). We will additionally simulate over a specific set of chromosomes in the reference sequence.
 
@@ -663,7 +670,7 @@ radinitio --make-library-seq \                 # Simulate and sequence a library
     --genome ./genome/reference.fa.gz \        # Path to reference genome
     --chromosomes ./genome/chrom.list \        # Path to the list of the target chromosomes
     --out-dir ./SbfI_library/ \                # Path to the output directory
-    --make-pop-sim-dir ./mpop_p6_ne10k_n25/ \  # Path to the previous `make-populations` run
+    --make-pop-sim-dir ./mpop_p6_ne10k_n25/ \  # Path to the previous `--make-population` run
     --library-type sdRAD \                     # Simulate single-digest library
     --enz SbfI \                               # Use the SbfI enzyme
     --insert-mean 450 \                        # Insert size mean of 450bp
@@ -682,7 +689,7 @@ radinitio --make-library-seq \                 # Simulate and sequence a library
     --genome ./genome/reference.fa.gz \        # Path to reference genome
     --chromosomes ./genome/chrom.list \        # Path to the list of the target chromosomes
     --out-dir ./PstI-MspI_library/ \           # Path to the output directory
-    --make-pop-sim-dir ./mpop_p6_ne10k_n25/ \  # Path to the previous `make-populations` run
+    --make-pop-sim-dir ./mpop_p6_ne10k_n25/ \  # Path to the previous `--make-population` run
     --library-type ddRAD \                     # Simulate double-digest library
     --enz PstI \                               # Use the PstI enzyme as the main (rare) cutter
     --enz2 MspI \                              # Use the MspI enzyme as the secondary (common) cutter
@@ -715,7 +722,19 @@ radinitio --simulate-all \
     --seed 2718281828
 ```
 
-Results can differ between versions of **RADinitio** and its dependencies. These versions are also reported in the log.
+Results can differ between versions of **RADinitio** and its dependencies. These versions are also reported in the log, for example:
+
+```sh
+Dependency versions:
+    python:                  3.11.18
+    msprime:                 1.4.4
+    tskit:                   1.0.3
+    tszip:                   0.3.1
+    demes:                   0.2.3
+    decoratio:               1.0.5
+    numpy:                   2.4.6
+    scipy:                   1.17.1
+```
 
 ### Using several processes
 
@@ -796,6 +815,34 @@ The first and second columns correspond to the sequence IDs (notice they don't h
 ```sh
 cat reference.fa.fai | awk '$2 > 1000000 {print $1}' > chrom_list.1mbp.tsv
 ```
+
+## Demographic models
+
+**TODO:** This section will describe the demographic models included in **RADinitio** in more detail: their parameters, when to use them, how to modify them, and the diversity (pi) and Fst expected from each one. For now, see [Custom demographic models](#custom-demographic-models) for how to use them, and the comments in each file, which can be copied with `--copy-demographies`.
+
+### Island model (`island`)
+
+TODO
+
+### Population split (`split`)
+
+TODO
+
+### Bottleneck (`bottleneck`)
+
+TODO
+
+### Stepping stones (`stepping_stone`)
+
+TODO
+
+### Founder event (`founder`)
+
+TODO
+
+### Writing your own model
+
+TODO
 
 ## Output directories
 
@@ -904,7 +951,7 @@ clone_size  n_errors  clone_prob
 ...
 ```
 
-Here, the `clone_size` describes the number of molecules in a clone. A clone size of *n* means that *n* molecules where sampled from a single clone. *n* copies of the same sequence will be saved as reads, with *n - 1* being PCR duplicates. Moreover, clones can also contain molecules with PCR error (`n_errors`). A clone of size *n* can contain up to *n* molecules with error. `clone_prob` is the probability of sampling a clone with given size and error properties, and describes the distribution of PCR duplicates and errors in the simulated data.
+Here, the `clone_size` describes the number of molecules in a clone. A clone size of *n* means that *n* molecules were sampled from a single clone. *n* copies of the same sequence will be saved as reads, with *n - 1* being PCR duplicates. Moreover, clones can also contain molecules with PCR error (`n_errors`). A clone of size *n* can contain up to *n* molecules with error. `clone_prob` is the probability of sampling a clone with given size and error properties, and describes the distribution of PCR duplicates and errors in the simulated data.
 
 #### Log file
 
@@ -942,11 +989,11 @@ ts.diversity()                       # Nucleotide diversity
 
 The files are compressed with [**tszip**](https://tskit.dev/tszip/docs/stable/), which is also installed with **RADinitio**. To use them with programs that only read `.trees` files, decompress them with `tszip -d chr1.trees.tsz`. The positions in these files start from 0, instead of 1 as in a VCF.
 
-With `--sim-out-fmt vcf`, the directory has VCFs instead (e.g., `chr1.vcf.gz`), made with the [`write_vcf()`](https://tskit.dev/tskit/docs/stable/python-api.html#tskit.TreeSequence.write_vcf) function of **tskit**. These files do not have the genealogies. The ID of the chromosome is always `1`, the default of this function, and the length in the header is 1 bp longer. The genomic VCF has the correct values. The other results are the same with both formats.
+With `--sim-out-fmt vcf`, the directory has VCFs instead (e.g., `chr1.vcf.gz`), made with the [`write_vcf()`](https://tskit.dev/tskit/docs/stable/python-api.html#tskit.TreeSequence.write_vcf) function of **tskit**. These files do not have the genealogies. The ID of the chromosome is always `1`, the default of this function. Results are otherwise the same between the two formats.
 
 ### Reference loci/vars directory
 
-The `ref_loci_vars` contains the reference information for the simulated RAD loci as well as the genome-wide variants generated from the population simulation.
+The `ref_loci_vars/` directory contains the reference information for the simulated RAD loci as well as the genome-wide variants generated from the population simulation.
 
 #### Genomic VCF
 
@@ -956,7 +1003,7 @@ Some substitutions have three or four alleles, e.g., a reference allele `A` and 
 
 #### Reference RAD loci
 
-The reference loci file reports the sequence of all the reference loci present in the genome, i.e., the genomic sequence corresponding to the 1 Kbp spanning the extracted loci. These sequenced are exported as a gzipped fasta file (`reference_rad_loci.fa.gz`).
+The reference loci file reports the sequence of all the reference loci present in the genome, i.e., the genomic sequence corresponding to the 1 Kbp spanning the extracted loci. These sequences are exported as a gzipped fasta file (`reference_rad_loci.fa.gz`).
 
 ```sh
 >t0000n ref_pos=chr1:10818-11817
@@ -971,11 +1018,11 @@ TGCAGGTCAGTGAACTCACCCCCACTGCAGGCGTCCTCTGGACTGAACCAACAGAAGCTGG...
 TGCAGGCGATCCAGTCCACAGACCGGCTACCTGGATCATGCCGACGTCCGACAGTGTCTCC...
 ```
 
-The sequence IDs of each locus are composed of `t` for "true locus", number representing the ordering of the cutsite in the genome (e.g., `0000` for the first cutsite on position 11,811 of chr1), and either `n` or `p` to denote loci in the negative and positive strand, respectively. The fasta header also provides the coordinates of the locus sequence in the reference. Note that locus from the negative strand have been reverser complimented, with the restriction enzyme overhang present at the 5' of the sequence.
+The sequence IDs of each locus are composed of `t` for "true locus", number representing the ordering of the cutsite in the genome (e.g., `0000` for the first cutsite on position 11,811 of chr1), and either `n` or `p` to denote loci in the negative and positive strand, respectively. The fasta header also provides the coordinates of the locus sequence in the reference. Note that loci from the negative strand have been reverse complemented, with the restriction enzyme overhang present at the 5' of the sequence.
 
 #### Locus Status
 
-The `reference_rad_loci.stats.gz` file provides a locus-by-locus description of the status of each loci. The file reports the ID for the sequence in which the locus is located (`#chrom_id`), the basepair coordinate in which the main cutsite was found (`cut_pos`), the direction of the tag (`tag_dir`) in the DNA strand, and the `status` of each locus. An individual locus can be kept for downstream analysis (`kept`) or removed for one of the reasons described above, e.g., too close the end of the sequence (`rm_chrom_end`) or too close to an adjacent locus (`rm_too_close`). When simulating ddRAD libraries, the file will also report loci with additional secondary cutsites outside the insert size range (`rm_no_dd_cuts`).
+The `reference_rad_loci.stats.gz` file provides a locus-by-locus description of the status of each loci. The file reports the ID for the sequence in which the locus is located (`#chrom_id`), the basepair coordinate in which the main cutsite was found (`cut_pos`), the direction of the tag (`tag_dir`) in the DNA strand, and the `status` of each locus. An individual locus can be kept for downstream analysis (`kept`) or removed for one of the reasons described above, e.g., too close to the end of the sequence (`rm_chrom_end`) or too close to an adjacent locus (`rm_too_close`), or with too many Ns (`rm_excess_Ns`). When simulating ddRAD libraries, the file will also report loci without secondary cutsites in the insert size range (`rm_no_dd_cuts`).
 
 ```sh
 #chrom_id  cut_pos  tag_dir  status
@@ -1004,13 +1051,13 @@ chr6       27346    pos      kept
 
 ### RAD alleles
 
-The `rad_alleles/` directory contains per-individual gzipped fasta files containing the RAD alleles for each simulated sample. For each allele, the fasta headers contains the following information:
+The `rad_alleles/` directory contains per-individual gzipped fasta files containing the RAD alleles for each simulated sample. For each allele, the fasta headers contain the following information:
 
 ```sh
 >reference_locus_id:sample_id:allele_i cig=cigar
 ```
 
-Here, `reference_locus_id` refers to the original reference locus the allele was generated. `sample_id` is the sample ID in the population map, and `allele_i` refers to the allele number (`a1` or `a2` in diploid individuals).
+Here, `reference_locus_id` refers to the original reference locus from which the allele was generated. `sample_id` is the sample ID in the population map, and `allele_i` refers to the allele number (`a1` or `a2` in diploid individuals).
 
 `cigar` is the alignment of the allele to its reference locus, in the direction of the locus (i.e., starting from the cutsite). The operations are:
 
@@ -1041,6 +1088,13 @@ Some alleles are not sequenced because of variants in the cutsites (allele dropo
 
 An allele with both problems has a `1`.
 
+```sh
+locus  allele  ri_pop1_01  ri_pop1_02  ri_pop1_03
+t00n   a1      0           1           0
+t00n   a2      0           0           2
+t00p   a1      0           1           0
+```
+
 The `radinitio.log` file has a summary of this table. To get the number of dropped alleles of each sample and each locus in Python, use `summarize_dropped_alleles()`:
 
 ```python
@@ -1068,13 +1122,6 @@ dropped['t00n']
 
 If you use **pandas**, `pandas.DataFrame.from_dict(samples, orient='index')` converts each summary into a table.
 
-```sh
-locus  allele  ri_pop1_01  ri_pop1_02  ri_pop1_03
-t00n   a1      0           1           0
-t00n   a2      0           0           2
-t00p   a1      0           1           0
-```
-
 #### Variants of the RAD loci
 
 The `rad_loci.vcf.gz` file has the variants in the RAD loci of the simulated samples. The reference of this VCF is the `reference_rad_loci.fa.gz` file, not the genome: `CHROM` is the ID of the locus, `POS` is the position in its sequence (the first base is 1), and the alleles of the loci in the negative strand (`n`) are reverse complemented.
@@ -1096,7 +1143,7 @@ The sequence of the loci does not always include the whole cutsite, only the par
 
 ### RAD reads
 
-The `rad_reads/` contains per-individual gzipped paired-end fasta (or fastq) files containing the RAD reads for each simulated sample. For each individual read, the fasta headers contains the following information:
+The `rad_reads/` directory contains per-individual gzipped paired-end fasta (or fastq) files containing the RAD reads for each simulated sample. For each individual read, the fasta headers contain the following information:
 
 ```sh
 reference_locus_id:sample_id:allele_i:cigar:clone_id:duplicate_i/read_pair
@@ -1250,7 +1297,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.
 * Other: Added warnings when the number of sampled individuals is larger than the population size, and for very high mutation rates.
 * Other: The reads, alleles, and all other compressed files are now written several times faster, with a lower compression level. The files are slightly larger.
-* Other: The log now includes the versions of Python, `tskit`, and `demes`.
+* Other: The log now includes the versions of Python, `tskit`, `tszip`, and `demes`.
 * Other: The log now shows the position of the cut of enzymes with a 3' overhang, e.g., `CCTGCA/GG` for SbfI instead of `CC/TGCAGG`. The loci and reads were already correct. Also fixed the name of HindIII.
 
 ### RADinitio `1.2.5` - 2026 Dec 27

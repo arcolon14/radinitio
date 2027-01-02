@@ -47,7 +47,7 @@ RADinitio 1.3.0 - Unreleased
     Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.
     Other: Added warnings when the number of sampled individuals is larger than the population size, and for very high mutation rates.
     Other: The reads, alleles, and all other compressed files are now written several times faster, with a lower compression level. The files are slightly larger.
-    Other: The log now includes the versions of Python, `tskit`, and `demes`.
+    Other: The log now includes the versions of Python, `tskit`, `tszip`, and `demes`.
     Other: The log now shows the position of the cut of enzymes with a 3' overhang, e.g., `CCTGCA/GG` for SbfI instead of `CC/TGCAGG`. The loci and reads were already correct. Also fixed the name of HindIII.
 
 RADinitio 1.2.5 - 2026 Dec 27
@@ -110,7 +110,7 @@ RADinitio 1.1.0 - 2019 Aug 06
 RADinitio 1.0.3 - 2019 May 16
 -----------------------------
     Fixed bug when reporting number of loci in log
-    Changed the requierements of the output directory - it now MUST exist
+    Changed the requirements of the output directory - it now MUST exist
 
 RADinitio 1.0.2 - 2019 May 13
 -----------------------------

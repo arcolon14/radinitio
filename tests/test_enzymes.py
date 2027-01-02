@@ -1,7 +1,9 @@
 '''
 Restriction enzymes, and the functions in utils.py.
 '''
+import pathlib
 import re
+import tomllib
 
 import pytest
 
@@ -58,7 +60,17 @@ def test_dates_and_dependencies(capsys):
     assert re.fullmatch(r'\d{4}-\d\d-\d\d \d\d:\d\d:\d\d', ri.now())
     assert re.fullmatch(r'\d{8}', ri.date())
     ri.print_dependencies()
-    assert re.fullmatch(r'Dependency versions:\n(    \w+: +\S+\n){8}\n', capsys.readouterr().out)
+    log = capsys.readouterr().out
+    assert re.fullmatch(r'Dependency versions:\n(    \w+: +\S+\n)+\n', log)
+
+    # The log and the README have all the dependencies of the package
+    root = pathlib.Path(__file__).parents[1]
+    project = tomllib.loads((root / 'pyproject.toml').read_text())['project']
+    names = { re.match(r'[\w-]+', dependency).group() for dependency in project['dependencies'] }
+    assert set(re.findall(r'    (\w+):', log)) == names | {'python'}
+    readme = (root / 'README.md').read_text()
+    section = readme.split('### Requirements and dependencies')[1].split('\n## ')[0]
+    assert set(re.findall(r'^\* `([\w-]+)`', section, re.M)) == names
 
 
 def test_directories(tmp_path):

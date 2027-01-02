@@ -4,7 +4,7 @@ Working plan for version 1.3.0, developed on the `dev` branch. Update this file 
 
 **Status (2027-01-02):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is also done (section 8).
 
-**Next:** fix the problems found in the review, in the order of section 11. Groups 1 to 5 and 7 are done. Next is running the tests with GitHub Actions. The weights for the incomplete digestion (group 6) need to be discussed first.
+**Next:** the main problems found in the review are fixed (section 11, groups 1 to 5 and 7), and the README was checked against the code (2027-01-02). Next is running the tests with GitHub Actions. The weights for the incomplete digestion (group 6) need to be discussed first.
 
 ## Contents
 
@@ -41,7 +41,7 @@ Done:
 
 Next, in this order:
 
-- [ ] Fix the problems found in the review, in the order of section 11
+- [x] Fix the problems found in the review, in the order of section 11. Only group 6, which needs to be discussed, and minor items are left.
 - [x] Add CIGARs to the alleles and reads (section 7)
 - [x] Optional SAM output for the reads (section 7)
 - [x] Add multiprocessing (`--cpus`), for the chromosomes and the samples (section 6)
@@ -154,7 +154,7 @@ Results barely change up to 12 cycles. PCR duplicate rates do not change.
 
 ### Waiting for an answer from Angel
 
-- [ ] Order of the fixes (section 11, Priorities)
+- [x] Order of the fixes (section 11, Priorities)
 - [x] Sample names for custom populations, and for the default ones (section 9)
 - [ ] Should `--min-insert` and `--max-insert` be limits in sdRAD? (section 11, `library.py`)
 - [ ] Digestion efficiency in ddRAD (section 9)
@@ -241,20 +241,20 @@ Later:
 
 | Done | Module | Contents |
 |---|---|---|
-| [x] | `utils.py` | `__version__`, `now`, `date`, `check_option`, `make_out_dir`, `check_alleles_dir`, `print_dependencies`, `rev_comp` |
+| [x] | `utils.py` | `__version__`, `now`, `date`, `check_option`, `make_out_dir`, `warn`, `open_text`, `check_alleles_dir`, `print_dependencies`, `rev_comp` |
 | [x] | `rng.py` | `derive_seed`, `seed_task` |
 | [x] | `enzymes.py` | `known_enzymes`, `known_enz_names`, `known_enz_set`, `RestrictionEnzyme` |
 | [x] | `library.py` | `LibraryOptions` |
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `join_ids`, `fix_genome_bases` |
 | [x] | `demography.py` | `load_demography`, `check_demography`, `get_reachable_populations`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
-| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `sim_chromosome_diversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `add_names_to_trees`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
+| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `sim_chromosome_diversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `warn_about_population`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `add_names_to_trees`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
-| [x] | `variants.py` | `RADVariant`, `read_trees`, `read_vcf`, `read_simulated_variants`, `remove_unused_alleles`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants`, `write_loci_vcf` |
+| [x] | `variants.py` | `RADVariant`, `read_trees`, `read_vcf`, `read_simulated_variants`, `remove_unused_alleles`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `check_variants_genome`, `filter_rad_variants`, `write_loci_vcf` |
 | [x] | `cigar.py` | `build_cigar`, `split_cigar_str`, `extract_read_cigar`, `build_template_cigar`, `get_template_details` (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `read_dropped_alleles`, `summarize_dropped_alleles`, `get_sample_dropped_alleles`, `report_dropped_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
-| [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `format_read`, `sequence_sample`, `sequence_library`, `read_sample_pairs`, `get_sample_templates` |
+| [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `format_read`, `sequence_sample`, `load_and_sequence_sample`, `sequence_library`, `read_sample_pairs`, `get_sample_templates` |
 | [x] | `sam.py` | `read_loci_positions`, `get_reference_length`, `convert_to_genome`, `format_sam_pair`, `write_sample_sam`, `write_sam_in_coordinates`, `write_sam_files` |
 | [x] | `parallel.py` | `check_cpus`, `run_tasks` (section 6) |
 | [x] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq`, and their common steps: `print_target_sequences`, `set_recombination_rates`, `simulate_variants`, `simulate_library` |
@@ -624,6 +624,7 @@ Documentation and release:
 - [ ] Tell users about the bugs fixed in 1.2.5: GitHub release and Stacks mailing list
 - [ ] Update the Catchen Lab website and manual, which predate version 1.2.0
 - [ ] Update the installation section of the README
+- [ ] Write the "Demographic models" section of the README, which is a placeholder with TODOs (Angel): parameters of each example, when to use it, how to modify it, and the expected diversity and Fst. Finish it before releasing 1.3.0, since PyPI also shows the README.
 - [x] Add the logo to the README (`docs/images/radinitio_logo.png`)
 - [ ] Before releasing 1.3.0, change both logo links in the README to their full GitHub addresses (`https://raw.githubusercontent.com/arcolon14/radinitio/main/docs/images/radinitio_logo.png`). PyPI does not show images with relative paths.
 - [x] Logo for dark mode (`docs/images/radinitio_logo_dark.png`), and remove `image.png`, an older copy that nothing used
@@ -662,7 +663,7 @@ Every function and class has a docstring with a description, its arguments, and 
 
 ### Priorities
 
-Proposed order for the fixes below. Each group is one commit. **To confirm (Angel).**
+Proposed order for the fixes below. Each group is one commit. Groups 1 to 5 and 7 are done.
 
 Before 1.3.0, since the results are wrong or information is lost without an error:
 
