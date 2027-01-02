@@ -1046,25 +1046,49 @@ The sequence of the loci does not always include the whole cutsite, only the par
 The `rad_reads/` contains per-individual gzipped paired-end fasta (or fastq) files containing the RAD reads for each simulated sample. For each individual read, the fasta headers contains the following information:
 
 ```sh
-reference_locus_id:sample_id:allele_i:clone_id:duplicate_i/read_pair
+reference_locus_id:sample_id:allele_i:cigar:clone_id:duplicate_i/read_pair
 ```
 
-The basename of the read, which contains `reference_locus_id:sample_id:allele_i`, comes from the source locus of the reads. `clone_id` refers to the source template id, while `duplicate_i` is the duplicate number for each read in the clone. `read_pair` is the standard designation for paired-end reads, `/1` for forward read and `/2` for the corresponding paired read.
+The basename of the read, which contains `reference_locus_id:sample_id:allele_i`, comes from the source locus of the reads. `cigar` shows where the two reads of the pair are in the reference locus (see below). `clone_id` refers to the source template id, while `duplicate_i` is the duplicate number for each read in the clone. `read_pair` is the standard designation for paired-end reads, `/1` for forward read and `/2` for the corresponding paired read.
 
-Notice in the fasta example below that for reads 3 and 4, they both have a `clone_id` of 3. Read 3 has a `clone_i` of 1, meaning is the first read in the clone. Read 4 has a `clone_id` of 2, meaning it is the second read in the clone and thus a duplicate product of PCR.
+Notice in the fasta example below that for reads 3 and 4, they both have a `clone_id` of 3. Read 3 has a `duplicate_i` of 1, meaning it is the first read in the clone. Read 4 has a `duplicate_i` of 2, meaning it is the second read in the clone and thus a duplicate product of PCR.
 
 ```sh
->t5n:ri_pop1_01:a2:1:1/1
+>t5n:ri_pop1_01:a2:145M60N150M:1:1/1
 TGCAGGCTTAGGCTACACCCAACGAGCCACTGGGTGCAGTTGGACCCGAGGGATCTGTAT...
->t4n:ri_pop1_01:a1:2:1/1
+>t4n:ri_pop1_01:a1:145M12N150M:2:1/1
 TGCAGGTCTCCTGCTACCACCATTCCACCTGTGCAGCTCATCCAGAATGCAGCAGCTCCA...
->t2n:ri_pop1_01:a2:3:1/1
+>t2n:ri_pop1_01:a2:100M2D45M71N150M:3:1/1
 TGCAGGAAGAGACGAACCCATCGCCAGTACCACCCCCTGTACATCTGACATCACTCTTAC...
->t2n:ri_pop1_01:a2:3:2/1
+>t2n:ri_pop1_01:a2:100M2D45M71N150M:3:2/1
 TGCAGGAAGAGACGAACCCATCGCCAGTACCACCCCCTGTACATCTGACATCACTCTTAC...
->t5p:ri_pop1_01:a1:4:1/1
+>t5p:ri_pop1_01:a1:252M:4:1/1
 TGCAGGGCTTCCACTCCATACTTGTAAAATTAGGGGAAAACACTTTTTTTAACCTCCCAG...
 ```
+
+The `cigar` is shared by both reads, so they have the same name. It is the alignment of the template molecule to the reference locus, which always starts at the first base of the locus (i.e., the cutsite), and it is in the direction of the locus. In addition to the `M`, `D`, and `I` of the alleles (see above), it has an `N` for the bases of the locus between the two reads:
+
+* `145M60N150M`: the forward read has the first 145 bases of the locus, and the paired read is 60 bases after it (bases 206 to 355). Here, the forward read is shorter because of its 5 bp barcode.
+* `100M2D45M71N150M`: the forward read also has a deletion of two bases.
+* `252M`: there is no `N`, so the reads overlap. The forward read has the first 145 bases, and the paired read has the last 150.
+
+The forward read always has the first bases of the `M` and `I` operations, and the paired read has the last ones. The sequence of the paired read is the reverse complement of the locus. PCR and sequencing errors are substitutions, so they are not in the CIGAR.
+
+The indels between the two reads cannot be seen in the CIGAR, since the `N` only counts bases of the reference locus. To find the exact insert size and gap, use `get_sample_templates()` in Python, which combines the reads and the alleles of a sample:
+
+```python
+import radinitio
+
+for name, details in radinitio.get_sample_templates('ri_pop1_01', 'output_directory/rad_reads', 'output_directory/rad_alleles'):
+    print(name, details['insert_len'], details['gap'], details['gap_cigar'], details['overlap'], details['read1'], details['read2'])
+```
+
+For each read pair, `details` has:
+
+* `insert_len`: the insert size.
+* `gap` and `gap_cigar`: the number of bases of the insert that are not in the reads, and their alignment.
+* `overlap`: the number of bases of the insert that are in both reads.
+* `read1` and `read2`: the first position of each read in the reference locus (starting from 1), and its CIGAR.
 
 The contents of `rad_reads/` contain the main output of RADinitio. These reads behave as empirical paired-end reads and are fully compatible with the majority of bioinformatic software. Reads can be exported in both fasta (default) and fastq formats, as specified by the `--read-out-fmt` option in the `radinitio` wrapper. Both output formats report the sample allele information, as well as the identity of PCR clones.
 
@@ -1090,6 +1114,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: The `dropped_alleles.tsv.gz` file now has the reason why each allele was dropped: `1` if it lost the main cutsite, and `2` if it lost the second cutsite in ddRAD libraries. Previously, all the dropped alleles had a `1`.
 * Feature: The log now has a summary of the dropped alleles. `summarize_dropped_alleles()` gives the numbers of each sample and each locus in Python, and `get_sample_dropped_alleles()` the dropped alleles of one sample.
 * Feature: The headers of the alleles now have their real CIGAR, aligned to the reference locus (e.g., `cig=300M2D698M`). Previously, all the alleles had the same one, even with indels.
+* Feature: The names of the reads now have the CIGAR of their template molecule, before the number of the clone (e.g., `t5n:ri_pop1_01:a2:145M60N150M:1:1/1`). It shows where the two reads are in the reference locus, with an `N` for the bases between them. `get_sample_templates()` gives the exact insert sizes in Python. Scripts that split the names of the reads need to be updated, as they now have one more field.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.

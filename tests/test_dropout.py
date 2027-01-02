@@ -7,8 +7,8 @@ import radinitio as ri
 
 
 def test_read_dropout(tmp_path):
-    names = {'one' : ['t01p:one:a1:1:1', 't01p:one:a1:1:2', 't01p:one:a1:2:1', 't01p:one:a2:3:1', 't10n:one:a2:4:1'],
-             'two' : ['t01p:two:a2:1:1', 't01p:two:a2:2:1']}
+    names = {'one' : ['t01p:one:a1:150M50N150M:1:1', 't01p:one:a1:150M50N150M:1:2', 't01p:one:a1:150M50N150M:2:1', 't01p:one:a2:150M50N150M:3:1', 't10n:one:a2:150M50N150M:4:1'],
+             'two' : ['t01p:two:a2:150M50N150M:1:1', 't01p:two:a2:150M50N150M:2:1']}
     for sample, reads in names.items():
         with gzip.open(tmp_path / f'{sample}.1.fa.gz', 'wt') as fasta:
             fasta.write(''.join( f'>{name}/1\nACGT\n' for name in reads ))

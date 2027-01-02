@@ -63,8 +63,8 @@ def extract_sample_reads(sample : str, reads_dir : str) -> list:
         for line in reads:
             if not line.startswith('>'):
                 continue
-            # locus:sample:allele:clone:duplicate/read, e.g., >t098n:ri_pop1_01:a2:4:1/1
-            locus, sample_id, allele, clone, duplicate = line.strip('\n')[1:].split('/')[0].split(':')
+            # locus:sample:allele:cigar:clone:duplicate/read, e.g., >t098n:ri_pop1_01:a2:150M50N150M:4:1/1
+            locus, sample_id, allele, _, clone, duplicate = line.strip('\n')[1:].split('/')[0].split(':')
             # Keep only the first read of each clone
             if int(duplicate) == 1:
                 sample_reads.append(ri_read(locus, sample_id, allele[1], clone))

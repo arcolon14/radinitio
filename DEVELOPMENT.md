@@ -42,7 +42,8 @@ Done:
 Next, in this order:
 
 - [ ] Fix the problems found in the review, in the order of section 11
-- [ ] Add CIGARs (done for the alleles, the reads are to be decided, section 7)
+- [x] Add CIGARs to the alleles and reads (section 7)
+- [ ] Optional SAM output for the reads (section 7)
 - [ ] Add multiprocessing
 - [ ] Run the tests automatically with GitHub Actions
 - [ ] Release 1.3.0
@@ -177,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 461 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 487 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -211,7 +212,7 @@ With each module:
 - [x] `test_genome.py`: chromosome lists, gzipped FASTA, minimum length, invalid characters
 - [x] Loci: limits of the ddRAD insert range
 - [x] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
-- [x] `test_cigar.py`, `test_dropout.py`: CIGARs of alleles and random reads, and dropout at the level of the reads
+- [x] `test_cigar.py`, `test_dropout.py`: CIGARs of alleles, random reads, and templates, and dropout at the level of the reads
 - [x] `test_command.py`: the help and README have all the options, with their default values, options that are not valid, and the output of each stage
 - [x] `test_sequencing.py`: reads match their allele when the error rate is 0, read 2 is reverse-complemented, sequencing errors along both reads, with and without barcodes, PCR mutations, clones, and samples with few alleles
 - [x] Options: settings that are not valid are rejected (library, mutation, demographic, PCR, and command-line options)
@@ -248,10 +249,10 @@ Later:
 | [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `add_names_to_trees`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [x] | `variants.py` | `RADVariant`, `read_trees`, `read_vcf`, `read_simulated_variants`, `remove_unused_alleles`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants`, `write_loci_vcf` |
-| [x] | `cigar.py` | `build_cigar`, `split_cigar_str`, `extract_read_cigar` (section 7) |
+| [x] | `cigar.py` | `build_cigar`, `split_cigar_str`, `extract_read_cigar`, `build_template_cigar`, `get_template_details` (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `read_dropped_alleles`, `summarize_dropped_alleles`, `get_sample_dropped_alleles`, `report_dropped_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
-| [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `format_read`, `sequence_sample`, `sequence_library` |
+| [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `format_read`, `sequence_sample`, `sequence_library`, `get_sample_templates` |
 | [x] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq`, and their common steps: `print_target_sequences`, `set_recombination_rates`, `simulate_variants`, `simulate_library` |
 | [x] | `dropout.py` | `ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log` (unused, see below) |
 
@@ -283,11 +284,12 @@ Time per step, in a 46-second run (6 Mb genome, EcoRI, 8 samples, 10x coverage).
 CIGARs were removed from the read names in May 2019 (commit `1cb6f28`). Until version 1.3.0, `create_allele` wrote the same CIGAR for all the alleles, e.g., `1000M`.
 
 - [x] Build the CIGAR of each allele (`build_cigar`). It uses the same list of bases as the sequence of the allele, so they always agree. The code in `old/extract_rad_loci.py` (lines 503-549) made them separately, and failed when a deletion went past the end of the locus.
-- [ ] Use the current `extract_read_cigar` for the reads, with the length of the **reference** locus. It was correct in 40,000 random cases. The code that was commented out in `sequencing.py` used the allele length, which gives the wrong final clip.
-- [x] Write the CIGARs in the allele FASTA headers (`cig=`), and leave the read names unchanged
-- [ ] **Decide** where to save the CIGARs of the reads: an optional SAM/BAM file (recommended), the read names, or nowhere. The position of read 2 cannot be known from the current output, since the insert size is not saved.
-- [ ] Return the position in the locus (`POS`) and a standard CIGAR for each read, e.g., `201` and `150M`, instead of the `H` clips (`200H150M650H`). The position is in the reference, so it includes the indels before the read. Use the length of the reads without the barcodes.
-- [ ] Test by rebuilding reads from the reference and their CIGAR
+- [x] Write the CIGARs in the allele FASTA headers (`cig=`)
+- [x] Write one CIGAR in the names of the reads (`build_template_cigar`), before the number of the clone. The names go from general to specific: locus, sample, allele, template, clone, and duplicate. **Decision:** both reads share the CIGAR, since programs such as aligners need the same name in both, and it has an `N` for the bases of the locus between them. The position is not included, since the template always starts at the cutsite.
+- [x] The `N` hides the indels between the reads, so `get_template_details` and `get_sample_templates` find the exact insert size and gap, from the CIGAR of the allele. They are only in Python.
+- [x] `extract_read_cigar` returns the position in the locus and a standard CIGAR, instead of the `H` clips
+- [x] Test by placing every base of the reads in the reference locus with the CIGAR, and comparing the mismatches with the VCF
+- [ ] Optional SAM/BAM file with the reads, which does not have the limitations of the shared CIGAR. To decide: positions in the locus or in the genome. To compare with aligned reads they must be in the genome.
 
 Other code worth recovering:
 
@@ -576,7 +578,7 @@ Every function and class has a docstring with a description, its arguments, and 
 | [x] | `pcr.py` |
 | [x] | `sequencing.py` |
 | [x] | `pipeline.py`, `__main__.py` |
-| [x] | `cigar.py`, `dropout.py` (unused for now, except `build_cigar`) |
+| [x] | `cigar.py`, `dropout.py` (unused for now) |
 
 ### Priorities
 
@@ -596,7 +598,7 @@ If there is time, or in a later version:
 7. [ ] Remaining small fixes: cutsite indels (done), enzyme names (done), `oops` messages (done), headers of the VCFs of each chromosome (left as is), warnings, and Python-only errors
 8. [ ] Decide if VCFs from other programs are supported
 
-Low priority: PHRED scores, `cigar.py` (with the new CIGARs), and `dropout.py`.
+Low priority: PHRED scores, and `dropout.py`.
 
 Groups 1 to 3 change the results of a given seed, so they need a new baseline.
 
@@ -775,11 +777,10 @@ Improvements:
 - [x] Typo: `raditio version` in the help
 - [x] Add the command to the log, to be able to repeat a run
 
-### Future fixes: `cigar.py`, `dropout.py`
+### Future fixes: `dropout.py`
 
-Low priority, since they are not used (except `build_cigar`). They will be reviewed again when they are.
+Low priority, since it is not used. It will be reviewed again when it is.
 
-- [ ] `extract_read_cigar`: the clips (`H`) count bases of the reference, which is not standard in SAM. Rename the `allele_seq` argument: it needs the length of the reference locus, not the allele.
 - [ ] `write_read_dropout_log`: loci without any reads in all the samples are missing from the file, instead of reported as dropped
 - [ ] `write_read_dropout_log`: the locus IDs do not have padding (`t98n`), so they do not match those in `dropped_alleles.tsv.gz` (`t098n`)
 - [ ] `extract_sample_reads`: FASTQ files are not supported

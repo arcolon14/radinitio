@@ -82,13 +82,15 @@ def test_reads_match_alleles(tmp_path, library_type, barcodes, out_fmt):
     for clone_i, (read1, read2) in enumerate(zip(reads1, reads2)):
         name = read1[0].removeprefix(first).removesuffix('/1')
         assert read2[0] == f'{first}{name}/2'
-        allele, clone, duplicate = name.rsplit(':', 2)
+        allele, cigar, clone, duplicate = name.rsplit(':', 3)
         assert (clone, duplicate) == (str(clone_i + 1), '1')
         seq = sequences[allele]
         assert (len(read1[1]), len(read2[1])) == (100 - barcodes[0], 100 - barcodes[1])
         assert seq.startswith(read1[1])
         end = seq.find(ri.rev_comp(read2[1])) + len(read2[1])
         assert end >= 100
+        gap = end - len(read1[1]) - len(read2[1])
+        assert cigar == (f'{len(read1[1])}M{gap}N{len(read2[1])}M' if gap > 0 else f'{end}M')
         if library_type == 'ddRAD':
             assert end == 303
         if out_fmt == 'fastq':

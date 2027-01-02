@@ -23,11 +23,14 @@ Sequencing of the library of each sample.
 #
 
 import gzip
+import os
 import random
+import sys
 
 import numpy as np
 
 from .alleles import load_sample_alleles
+from .cigar import build_template_cigar, get_template_details
 from .library import LibraryOptions
 from .loci import double_digest
 from .mutations import MutationModel
@@ -84,21 +87,21 @@ def build_base_template_name(
         clone_i : int,
         library_opts : LibraryOptions=LibraryOptions()) -> str:
     '''
-    Make the first part of the names of the reads of a clone, e.g., `t5n:ri_pop1_01:a2:1`.
+    Make the first part of the names of the reads of a clone, e.g., `t5n:ri_pop1_01:a2:150M50N150M:1`.
+    It is the same in both reads.
     Args:
         allele :       (tuple) Header and sequence of the allele
-        insert_len :   (int) Size of the insert. Not used, for now
+        insert_len :   (int) Size of the insert, in bp
         clone_i :      (int) Index of the clone in the sample, from 0
-        library_opts : (LibraryOptions) Library options. Not used, for now
+        library_opts : (LibraryOptions) Library options, for the length of the reads
     Returns:
-        name : (str) Locus, sample, allele, and number of the clone (from 1)
+        name : (str) Locus, sample, allele, CIGAR of the template, and number of the clone (from 1).
+               See `build_template_cigar()`
     '''
     assert isinstance(library_opts, LibraryOptions)
-    fields = allele[0].split(' ')
-    # TODO: Process the CIGAR. The insert size and library options will find the part of each read,
-    # see `extract_read_cigar()`.
-    assert fields[1].startswith('cig=')
-    return f'{fields[0]}:{clone_i + 1}'
+    name, cigar = allele[0].split(' cig=')
+    template_cigar = build_template_cigar(cigar, insert_len, library_opts.fw_len, library_opts.rv_len)
+    return f'{name}:{template_cigar}:{clone_i + 1}'
 
 def introduce_pcr_mutation(
         seq : str,
@@ -272,3 +275,35 @@ def sequence_library(
         alleles_list = load_sample_alleles(sample, alleles_dir, library_opts)
         seed_task(seed, 'sequence_library', sample)
         sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
+
+def get_sample_templates(sample : str, reads_dir : str, alleles_dir : str):
+    '''
+    Find the exact insert size of each read pair of a sample, and the gap between the reads. It
+    combines the CIGARs in the names of the reads and those of the alleles. Exits if the files are
+    missing, or if they are not from the same simulation.
+    Args:
+        sample :      (str) Sample ID
+        reads_dir :   (str) Path to the directory with the reads (`rad_reads`)
+        alleles_dir : (str) Path to the directory with the alleles (`rad_alleles`)
+    Yields:
+        name :    (str) Name of the read pair, without `/1` or `/2`
+        details : (dict) Insert size, gap, and the position and CIGAR of each read, see `get_template_details()`
+    '''
+    suffixes = [ suffix for suffix in ('fa', 'fq') if os.path.exists(f'{reads_dir}/{sample}.1.{suffix}.gz') ]
+    if len(suffixes) != 1:
+        sys.exit(f"Error: There must be one file with the forward reads of '{sample}' in {reads_dir}: {sample}.1.fa.gz or {sample}.1.fq.gz")
+    if not os.path.exists(f'{alleles_dir}/{sample}.alleles.fa.gz'):
+        sys.exit(f"Error: The alleles of '{sample}' are not in {alleles_dir}")
+    cigars = dict( header.split(' cig=') for header, _ in load_sample_alleles(sample, alleles_dir) )
+    lines_per_read = {'fa' : 2, 'fq' : 4}[suffixes[0]]
+    with gzip.open(f'{reads_dir}/{sample}.1.{suffixes[0]}.gz', 'rt') as reads1, \
+         gzip.open(f'{reads_dir}/{sample}.2.{suffixes[0]}.gz', 'rt') as reads2:
+        for i, (line1, line2) in enumerate(zip(reads1, reads2)):
+            if i % lines_per_read == 0:
+                name = line1[1:].rstrip('\n').removesuffix('/1')
+            elif i % lines_per_read == 1:
+                fields = name.split(':')
+                allele = ':'.join(fields[:3])
+                if len(fields) != 6 or allele not in cigars:
+                    sys.exit(f"Error: The allele and CIGAR of the read '{name}' were not found. The reads and alleles must be from the same simulation, made with version 1.3.0 or higher.")
+                yield name, get_template_details(fields[3], cigars[allele], len(line1.rstrip('\n')), len(line2.rstrip('\n')))

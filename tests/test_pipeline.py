@@ -2,6 +2,7 @@
 Checks on the output of whole pipeline stages, using small genomes.
 '''
 import gzip
+import re
 
 import pytest
 
@@ -166,6 +167,75 @@ def test_alleles_can_be_rebuilt(run, strand):
     # Few alleles lose the second cutsite, so some runs do not have any
     assert {0, 1} <= reasons
     assert not wrong, f'{len(wrong)} of {compared} alleles are wrong, e.g., {wrong[:3]}'
+
+
+@pytest.mark.parametrize('barcodes', [(5, 0), (0, 8)])
+def test_reads_align_to_the_loci(run, tmp_path, barcodes):
+    '''
+    Place each base of the reads in its locus, using only the CIGAR in their name. The bases that do
+    not match the locus must be at substitutions of the VCF.
+    '''
+    opts = ri.LibraryOptions(library_type=run.library_opts.type, renz_1=run.library_opts.renz_1.name, renz_2='MspI', coverage=10,
+                             ierr=0.0, ferr=0.0, barcode_len=barcodes[0], barcode2_len=barcodes[1])
+    loci = { locus.id : locus for locus in run.loci }
+    substitutions = { locus.id : set() for locus in run.loci }
+    for locus in run.loci:
+        for position, ref, alts, _ in run.variants[locus.chrom]:
+            if len(ref) == len(alts.split(',')[0]) and locus.sta <= position <= locus.end:
+                substitutions[locus.id].add(position - locus.sta if locus.dir == 'positive' else locus.end - position)
+    seen = {'N' : 0, 'D' : 0, 'I' : 0}
+    mismatches = bases = 0
+    for sample in run.samples[:3]:
+        ri.sequence_sample(sample, str(tmp_path), ri.load_sample_alleles(sample, str(run.run_dir / 'rad_alleles')), opts)
+        reads1, reads2 = ( gzip.open(tmp_path / f'{sample}.{i}.fa.gz', 'rt').read().splitlines() for i in (1, 2) )
+        assert len(reads1) == len(reads2) > 200
+        for name1, seq1, name2, seq2 in zip(reads1[::2], reads1[1::2], reads2[::2], reads2[1::2]):
+            assert name1.removesuffix('/1') == name2.removesuffix('/2')
+            locus_id, _, _, cigar, _, _ = name1[1:].split(':')
+            template, i = [], 0
+            for size, op in re.findall(r'(\d+)([MIDN])', cigar):
+                if op in 'MI':
+                    template += [ i + n if op == 'M' else None for n in range(int(size)) ]
+                if op != 'I':
+                    i += int(size)
+                if op != 'M':
+                    seen[op] += 1
+            if 'N' in cigar:
+                assert len(template) == len(seq1) + len(seq2)
+            reference = loci[locus_id].seq
+            for read, positions in ((seq1, template[:len(seq1)]), (ri.rev_comp(seq2), template[-len(seq2):])):
+                assert len(read) == len(positions)
+                for base, position in zip(read, positions):
+                    if position is not None:
+                        bases += 1
+                        if base != reference[position]:
+                            mismatches += 1
+                            assert position in substitutions[locus_id], (name1, position)
+    assert min(seen.values()) > 10 and 0 < mismatches < bases * 0.1, (seen, mismatches, bases)
+
+
+@pytest.mark.parametrize('out_fmt', ['fasta', 'fastq'])
+def test_exact_insert_sizes(run, tmp_path, monkeypatch, out_fmt):
+    '''The insert sizes found from the files are the same as those used to make the reads.'''
+    opts = ri.LibraryOptions(library_type=run.library_opts.type, renz_1=run.library_opts.renz_1.name, renz_2='MspI', coverage=10, output_format=out_fmt)
+    sample, alleles_dir = run.samples[0], str(run.run_dir / 'rad_alleles')
+    used = []
+    def sample_a_template(*args):
+        template = ri.sample_a_template(*args)
+        used.append(template[1])
+        return template
+    monkeypatch.setattr(ri.sequencing, 'sample_a_template', sample_a_template)
+    ri.sequence_sample(sample, str(tmp_path), ri.load_sample_alleles(sample, alleles_dir), opts)
+    templates = list(ri.get_sample_templates(sample, str(tmp_path), alleles_dir))
+    assert [ details['insert_len'] for _, details in templates ] == used and len(used) > 200
+    for name, details in templates:
+        assert details['gap'] - details['overlap'] == details['insert_len'] - opts.fw_len - opts.rv_len
+    # Some gaps have indels, so their size is not the N of the name
+    assert any( re.search('[ID]', details['gap_cigar']) for _, details in templates )
+    with pytest.raises(SystemExit, match="'other' in"):
+        next(ri.get_sample_templates('other', str(tmp_path), alleles_dir))
+    with pytest.raises(SystemExit, match='are not in'):
+        next(ri.get_sample_templates(sample, str(tmp_path), str(tmp_path)))
 
 
 def test_loci_vcf(run):

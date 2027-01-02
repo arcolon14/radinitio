@@ -47,7 +47,7 @@ from .loci import (
 from .variants import (
     RADVariant, read_trees, read_vcf, read_simulated_variants, remove_unused_alleles, merge_vcf, create_rad_pos_set_dict, is_in_cutsite, move_indel_from_cutsite, variant_vcf_to_rad,
     get_sample_indexes, filter_rad_variants, write_loci_vcf)
-from .cigar import build_cigar, split_cigar_str, extract_read_cigar
+from .cigar import build_cigar, split_cigar_str, extract_read_cigar, build_template_cigar, get_template_details
 from .alleles import (
     create_allele, extract_sample_alleles, extract_rad_alleles, read_dropped_alleles, summarize_dropped_alleles,
     get_sample_dropped_alleles, report_dropped_alleles, load_sample_alleles)
@@ -58,7 +58,7 @@ from .pcr import (
     get_seq_pcr_error_lists, get_duplicate_only_distrib, calculate_perc_duplicates,
     check_input_pcrmodel_parameters, PCRDups)
 from .sequencing import (
-    target_reads, sample_a_template, build_base_template_name,
+    get_sample_templates, target_reads, sample_a_template, build_base_template_name,
     introduce_pcr_mutation, seq_error, sequence_read_pair, format_read, sequence_sample,
     sequence_library)
 from .pipeline import (
