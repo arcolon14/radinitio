@@ -141,3 +141,41 @@ def test_filter_variants(seq, loci_dict, library_opts, tmp_path):
     assert [ (v.type, v.cut_variants[0]) for v in found[positive.id] ] == [('substitution', True), ('substitution', False)]
     write_master_vcf(tmp_path / 'ri_master.vcf.gz', variants, chrom='chr2')
     assert ri.filter_rad_variants(loci_dict, positions, str(tmp_path), {'chr1' : ri.Chromosome('chr1', seq)}, library_opts) == {}
+
+
+def test_loci_vcf_records(seq, loci_dict, library_opts, tmp_path):
+    '''
+    Variants in each part of the cutsite (G/AATTC), deletions at the end of a locus, and samples
+    in another order. Variants that the selected samples do not have are not included.
+    '''
+    positive, negative = ( get_locus(loci_dict, strand) for strand in ('positive', 'negative') )
+    end = positive.end
+    variants = [(CUT, 'G', 'A', '100000'), (CUT + 1, 'A', 'C,T', '002100'), (CUT + 5, 'C', 'G', '001000'), (CUT + 50, seq[CUT+50], ri.rev_comp(seq[CUT+50]), '000110'),
+                (CUT + 60, seq[CUT+60], ri.rev_comp(seq[CUT+60]), '110000'),
+                (end - 1, seq[end-1:end+3], seq[end-1], '000010'), (end, seq[end:end+3], seq[end], '000011')]
+    write_master_vcf(tmp_path / 'ri_master.vcf.gz', variants)
+    for locus in (positive, negative):
+        locus.chrom = 'chr1;a=b' # These characters have another meaning in the INFO column
+    found = ri.filter_rad_variants(loci_dict, ri.create_rad_pos_set_dict(loci_dict), str(tmp_path), {'chr1' : ri.Chromosome('chr1', seq)}, library_opts)
+    def write(samples, dropped):
+        ri.write_loci_vcf(loci_dict, found, samples, dropped, str(tmp_path / 'loci.vcf.gz'))
+        with gzip.open(tmp_path / 'loci.vcf.gz', 'rt') as vcf:
+            records = [ line.rstrip('\n').split('\t') for line in vcf if not line.startswith('#') ]
+        return { locus.id : [ [r[1], r[3], r[4], r[7], *r[9:]] for r in records if r[0] == locus.id ] for locus in (positive, negative) }
+    cut = { (locus.id, 0) for locus in (positive, negative) }
+    first = { (locus.id, allele) for locus in (positive, negative) for allele in (0, 1) }
+    records = write({'c' : 2, 'b' : 1, 'a' : 0}, {'a' : cut, 'b' : first, 'c' : set()})
+    info = [ f'ref_pos=chr1%3Ba%3Db:{CUT+1+i};ref_alleles={alleles};cutsite' for i, alleles in ((0, 'G,A'), (1, 'A,C,T'), (5, 'C,G')) ]
+    base = { i : seq[CUT+i] for i in (50, 60) }
+    assert records[positive.id] == [
+        ['1', 'A', 'C,T', info[1], '0|0', '.|.', '.|0'],
+        ['5', 'C', 'G', info[2], '0|0', '.|.', '.|0'],
+        ['50', base[50], ri.rev_comp(base[50]), f'ref_pos=chr1%3Ba%3Db:{CUT+51};ref_alleles={base[50]},{ri.rev_comp(base[50])}', '1|0', '.|.', '.|0'],
+        ['60', base[60], ri.rev_comp(base[60]), f'ref_pos=chr1%3Ba%3Db:{CUT+61};ref_alleles={base[60]},{ri.rev_comp(base[60])}', '0|0', '.|.', '.|1'],
+        ['999', seq[end-1:end+1], seq[end-1], f'ref_pos=chr1%3Ba%3Db:{end};ref_alleles={seq[end-1:end+3]},{seq[end-1]}', '1|0', '.|.', '.|0']]
+    # The first G of the cutsite is outside of the positive locus, and the last C of the negative
+    assert records[negative.id] == [
+        ['4', 'T', 'G,A', info[1], '0|0', '.|.', '.|0'],
+        ['5', 'C', 'T', info[0], '0|0', '.|.', '.|0']]
+    only_c = write({'c' : 2}, {'c' : set()})
+    assert [ record[0] for record in only_c[positive.id] ] == ['50', '999'] and only_c[negative.id] == []

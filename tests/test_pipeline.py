@@ -6,7 +6,7 @@ import gzip
 import pytest
 
 import radinitio as ri
-from helpers import (expected_allele, make_variant, plant, random_sequence, read_alleles,
+from helpers import (apply_variants, expected_allele, make_variant, plant, random_sequence, read_alleles,
                      read_master_vcf, write_fasta, write_master_vcf)
 
 SITES = {'EcoRI' : 'GAATTC', 'MspI' : 'CCGG'}
@@ -15,6 +15,7 @@ SITES = {'EcoRI' : 'GAATTC', 'MspI' : 'CCGG'}
 class Run:
     '''Output of one simulation.'''
     def __init__(self, run_dir, genome, library_opts):
+        self.run_dir = run_dir
         self.genome = genome
         self.library_opts = library_opts
         self.variants = read_master_vcf(run_dir / 'ref_loci_vars/ri_master.vcf.gz')
@@ -138,6 +139,50 @@ def test_alleles_can_be_rebuilt(run, strand):
                     wrong.append((sample, locus.id, allele))
     assert compared > 50 and with_variants > 50 and several > 10, several
     assert not wrong, f'{len(wrong)} of {compared} alleles are wrong, e.g., {wrong[:3]}'
+
+
+def test_loci_vcf(run):
+    '''
+    The alleles are the sequence of the locus with the variants of this VCF, and the dropped
+    alleles are missing. The variants and genotypes of the others are the same as in the merged VCF.
+    '''
+    loci = { locus.id : locus for locus in run.loci }
+    merged = { (chrom, v[0] + 1) : v for chrom, variants in run.variants.items() for v in variants }
+    path = run.run_dir / 'rad_alleles/rad_loci.vcf.gz'
+    with gzip.open(path, 'rt') as vcf:
+        lines = vcf.read().splitlines()
+    assert [ line for line in lines if line.startswith('##contig') ] == [ f'##contig=<ID={i},length={len(loci[i].seq)}>' for i in sorted(loci) ]
+    assert [ line.split('\t')[9:] for line in lines if line.startswith('#CHROM') ] == [run.samples]
+    variants = { locus_id : [] for locus_id in loci }
+    n_cutsite = n_several = 0
+    for fields in ( line.split('\t') for line in lines if not line.startswith('#') ):
+        locus, position, ref, alts = loci[fields[0]], int(fields[1]) - 1, fields[3], fields[4].split(',')
+        info = dict( (item.split('=') + [True])[:2] for item in fields[7].split(';') )
+        chrom, chrom_pos = info['ref_pos'].split(':')
+        original = merged[(chrom, int(chrom_pos))]
+        assert chrom == locus.chrom and info['ref_alleles'].split(',') == [original[1], *original[2].split(',')]
+        assert position >= 0 and ref and locus.seq.startswith(ref, position)
+        genotypes = ''.join( genotype[0] + genotype[2] for genotype in fields[9:] )
+        for i, (genotype, true_genotype) in enumerate(zip(genotypes, original[3])):
+            if (run.samples[i // 2], locus.id, i % 2) in run.dropped_log:
+                assert genotype == '.'
+            else:
+                assert genotype == true_genotype
+                # The copies with these variants are always dropped
+                assert 'cutsite' not in info or genotype == '0'
+        n_cutsite += 'cutsite' in info
+        n_several += len(alts) > 1
+        variants[locus.id].append((position, ref, alts, genotypes))
+    assert n_cutsite > 0 and n_several > 0
+    for locus_id, records in variants.items():
+        assert [ record[0] for record in records ] == sorted( record[0] for record in records )
+        for i in range(2 * len(run.samples)):
+            sample, allele = run.samples[i // 2], i % 2
+            if (sample, locus_id, allele) in run.dropped_log:
+                continue
+            carried = [ (position, ref, alts[int(genotypes[i])-1], '') for position, ref, alts, genotypes in records if genotypes[i] != '0' ]
+            seq = loci[locus_id].seq
+            assert run.alleles[sample][(locus_id, allele)] == apply_variants(seq, 0, len(seq) - 1, carried)
 
 
 def test_dropped_allele_log_matches_alleles(run):

@@ -176,7 +176,7 @@ def read_outputs(out_dir):
             continue
         with (gzip.open if path.suffix == '.gz' else open)(path, 'rt') as fh:
             text = fh.read()
-        if path.name == 'ri_master.vcf.gz':
+        if path.name in ('ri_master.vcf.gz', 'rad_loci.vcf.gz'):
             skip = ('##fileDate=', '##source=')
         elif path.name == 'radinitio.log':
             skip = ('RADinitio version', 'radinitio.', 'Command: ', '    python: ', '    tszip: ', '    demes: ')

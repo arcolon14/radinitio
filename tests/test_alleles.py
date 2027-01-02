@@ -152,6 +152,8 @@ def test_allele_files(sdrad, tmp_path, with_log):
     loci = {'chr1' : { name : ri.ReferenceRADLocus(name, 'chr1', 0, 1, len(seq), seq) for name in ('t1p', 't2p') }}
     variants = {'t1p' : [ri.RADVariant('t1p', 0, 'A', ['C'], '0100', [True])],
                 't2p' : [ri.RADVariant('t2p', 6, 'C', ['G'], '1001')]}
+    for variant, position in ((variants['t1p'][0], 1), (variants['t2p'][0], 7)):
+        variant.chrom_pos, variant.chrom_alleles = position, [variant.ref, *variant.alts]
     (tmp_path / 'popmap.tsv').write_text('one\tpop0\ntwo\tpop1\n')
     vcf = write_vcf_header(tmp_path, ['one', 'two'])
     log = gzip.open(tmp_path / 'dropped.gz', 'wt') if with_log else None

@@ -788,7 +788,7 @@ ri_pop1_07.alleles.fa.gz    ri_pop2_07.alleles.fa.gz
 ri_pop1_08.alleles.fa.gz    ri_pop2_08.alleles.fa.gz
 ri_pop1_09.alleles.fa.gz    ri_pop2_09.alleles.fa.gz
 ri_pop1_10.alleles.fa.gz    ri_pop2_10.alleles.fa.gz
-dropped_alleles.tsv.gz
+dropped_alleles.tsv.gz      rad_loci.vcf.gz
 
 output_directory/rad_reads:
 ri_pop1_01.1.fa.gz  ri_pop1_08.1.fa.gz  ri_pop2_05.1.fa.gz
@@ -970,6 +970,36 @@ TGCAGGGGCCCCCGCACCACACGTTGGGAACCCCTGATTGACCAGAAACATATTAAAGTTG...
 TGCAGGGGCCCCCGCACCACACGTTGGGAACCCCTGATTGACCACAAACATATTAAAGTTG...
 ```
 
+#### Dropped alleles
+
+Some alleles are not sequenced because of variants in the cutsites (allele dropout). An allele is dropped if a variant alters its main cutsite or, in ddRAD libraries, if it loses its second cutsite. The `dropped_alleles.tsv.gz` file has one row for each allele of each locus, and one column for each sample, with `1` for the dropped alleles, and `0` for the others.
+
+```sh
+locus  allele  ri_pop1_01  ri_pop1_02  ri_pop1_03
+t00n   a1      0           1           0
+t00n   a2      0           0           0
+t00p   a1      0           1           0
+```
+
+#### Variants of the RAD loci
+
+The `rad_loci.vcf.gz` file has the variants in the RAD loci of the simulated samples. The reference of this VCF is the `reference_rad_loci.fa.gz` file, not the genome: `CHROM` is the ID of the locus, `POS` is the position in its sequence (the first base is 1), and the alleles of the loci in the negative strand (`n`) are reverse complemented.
+
+```sh
+#CHROM  POS  ID  REF  ALT  QUAL  FILTER  INFO                                         FORMAT  ri_pop1_01  ri_pop1_02
+t00p    4    .   A    G    .     PASS    ref_pos=chr1:11817;ref_alleles=A,G;cutsite  GT      0|0         .|0
+t00p    25   .   A    C    .     PASS    ref_pos=chr1:11838;ref_alleles=A,C          GT      0|1         .|1
+t01n    112  .   G    T,A  .     PASS    ref_pos=chr1:45025;ref_alleles=C,A,T        GT      1|2         0|0
+```
+
+Dropped alleles do not have any reads, so their genotypes are missing (`.`) in all the variants of the locus. In this example, the first allele of `ri_pop1_02` is dropped in `t00p`. The `INFO` column has:
+
+* `ref_pos`: the position of the variant in the reference genome, as in `ri_master.vcf.gz`. That file has the genotypes of all the alleles, including those that are dropped. The characters `%`, `;`, `=`, `,`, and spaces in the chromosome ID are replaced by their [percent encoding](https://en.wikipedia.org/wiki/Percent-encoding), since they have another meaning in this column.
+* `ref_alleles`: the reference and alternative alleles in the genome, as in `ri_master.vcf.gz`.
+* `cutsite`: the variant alters the main cutsite. All the alleles with this variant are dropped, so the samples only have the reference allele or missing genotypes. To remove these variants, use `bcftools view -e 'cutsite=1' rad_loci.vcf.gz`.
+
+The sequence of the loci does not always include the whole cutsite, only the part that remains after the digestion, e.g., `TGCAGG` in SbfI (`CCTGCA/GG`). Variants in the rest of the cutsite are not in this file, but the alleles that they drop are still missing in the other variants of the locus. Variants that none of the samples have are not included either.
+
 ### RAD reads
 
 The `rad_reads/` contains per-individual gzipped paired-end fasta (or fastq) files containing the RAD reads for each simulated sample. For each individual read, the fasta headers contains the following information:
@@ -1015,6 +1045,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: The command used for each run is now reported in the log.
 * Feature: The samples are now named after their population, e.g., `ri_pop1_01`, instead of `msp_00`. The default populations are now `pop1`, `pop2`, etc., so `pop1` is now the first population instead of the second. Names of sampled populations can only have letters and numbers, and up to 20 characters. Scripts that look for `msp_` need to be updated.
 * Feature: The simulated variants of each chromosome are now saved as compressed tree sequences by default (e.g., `chr1.trees.tsz`). These also have the genealogies, and can be opened with `tszip.load()` and analyzed with `tskit`. This adds `tszip` to the dependencies. Use `--sim-out-fmt vcf` to save VCFs, as before. The directory is now `msprime_variants/`, instead of `msprime_vcfs/`, for both formats. The other results are the same.
+* Feature: Added a VCF with the variants of the RAD loci (`rad_alleles/rad_loci.vcf.gz`), with their position in the locus and in the genome. Dropped alleles have missing genotypes, and the variants that alter the main cutsite are labelled.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.

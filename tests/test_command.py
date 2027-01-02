@@ -241,7 +241,7 @@ def test_edited_popmap(genome, tmp_path):
     subset = run_command(tmp_path / 'subset', *options)
     contents = set()
     for directory, n_files in (('rad_alleles', 3), ('rad_reads', 6)):
-        files = [ path for path in (subset / directory).iterdir() if not path.name.startswith('dropped') ]
+        files = [ path for path in (subset / directory).iterdir() if not path.name.startswith(('dropped', 'rad_loci')) ]
         assert len(files) == n_files
         for path in files:
             content = gzip.decompress(path.read_bytes())

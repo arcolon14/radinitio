@@ -258,6 +258,8 @@ class RADVariant:
                        reference allele, 1 is the first alternative allele, 2 is the second, etc.
         type :         (str) `substitution`, `deletion`, or `insertion`
         cut_variants : (list) For each alternative allele, True if it alters the main cutsite
+        chrom_pos :    (int or None) Position in the chromosome (0-based), as in the merged VCF
+        chrom_alleles : (list or None) Reference and alternative alleles, as in the merged VCF
     '''
     def __init__(self, locus_id : str, position_bp : int, ref_allele : str, alt_alleles : list, genotypes : str, cut_variants : list=None):
         assert type(alt_alleles) == list and len(alt_alleles) > 0
@@ -276,6 +278,9 @@ class RADVariant:
             self.type = 'insertion'
         self.cut_variants = [False] * len(alt_alleles) if cut_variants is None else cut_variants
         assert len(self.cut_variants) == len(self.alts)
+        # Set by `filter_rad_variants()`
+        self.chrom_pos = None
+        self.chrom_alleles = None
     def get_genotype(self, sample_i : int, allele_n : int) -> int:
         '''
         Allele of one of the two copies of a sample.
@@ -471,7 +476,6 @@ def filter_rad_variants(
     assert isinstance(library_opts, LibraryOptions)
     rad_variants_dict = dict()
     # TODO: Report the number of variants in the loci, and in their cutsites, to the log
-    # TODO: Write a VCF of the RAD loci, including the dropped alleles
     # TODO: Run chromosomes in parallel?
     with gzip.open(f'{m_vcf_dir}/ri_master.vcf.gz', 'rt') as vcf:
         for line in vcf:
@@ -499,5 +503,83 @@ def filter_rad_variants(
                     locus_pos, locus_ref, alt = move_indel_from_cutsite(locus, pos, ref, alts[0], genome_dict[chrom].seq, len(library_opts.renz_1.cutsite))
                     locus_alts = [alt]
                 variant = variant_vcf_to_rad(locus, locus_pos, locus_ref, locus_alts, genotypes, library_opts)
+                variant.chrom_pos = pos
+                variant.chrom_alleles = [ref, *alts]
                 rad_variants_dict.setdefault(locus.id, []).append(variant)
     return rad_variants_dict
+
+def write_loci_vcf(
+        loci_dict : dict,
+        rad_variants_dict : dict,
+        sample_indexes : dict,
+        dropped : dict,
+        vcf_path : str) -> None:
+    '''
+    Write a VCF with the variants of the RAD loci. The chromosomes are the loci, so its reference is
+    `reference_rad_loci.fa.gz`: the positions and alleles are in the orientation of each locus.
+    Dropped alleles do not have reads, so their genotypes are missing (`.`). The INFO column has:
+        ref_pos :     position in the genome, as in the merged VCF (`chromosome:position`)
+        ref_alleles : reference and alternative alleles in the genome, as in the merged VCF
+        cutsite :     only in the variants that alter the main cutsite. All the alleles with them
+                      are dropped
+    Part of the cutsite can be outside of the sequence of the locus, e.g., the G in G/AATTC. The
+    variants in this part are not included, but the alleles that they drop are still missing in the
+    other variants of the locus. Variants that none of the samples have are not included either.
+    Args:
+        loci_dict :         (dict) Loci from `extract_reference_rad_loci()`: { chromosome : { locus ID : ReferenceRADLocus } }
+        rad_variants_dict : (dict) Variants of each locus, from `filter_rad_variants()`
+        sample_indexes :    (dict) { sample ID : index in the genotypes }, from `get_sample_indexes()`
+        dropped :           (dict) Dropped alleles of each sample: { sample ID : { (locus ID, allele index), ... } }
+        vcf_path :          (str) Path to the output file (gzipped)
+    Returns:
+        None
+    '''
+    loci = { locus_id : locus for chrom in loci_dict.values() for locus_id, locus in chrom.items() }
+    # Find the columns with dropped alleles in each locus
+    dropped_copies = dict()
+    for sample_n, sample in enumerate(sample_indexes):
+        for locus_id, allele in dropped[sample]:
+            dropped_copies.setdefault(locus_id, []).append(2 * sample_n + allele)
+    # Copies of the selected samples in the genotypes of the variants
+    copies = np.array([ 2 * i + allele for i in sample_indexes.values() for allele in (0, 1) ])
+    # Text of the genotypes, e.g., 0|1<tab>0|0
+    text = np.full(2 * len(copies), ord('|'), dtype=np.uint8)
+    text[3::4] = ord('\t')
+    # Characters that are not allowed in the INFO column
+    encode = str.maketrans({ char : f'%{ord(char):02X}' for char in '%;=, ' })
+    with gzip.open(vcf_path, 'wt', compresslevel=GZIP_LEVEL) as vcf:
+        vcf.write(f'''##fileformat=VCFv4.3
+##fileDate={date()}
+##source=RADinitio version {__version__} - radinitio.write_loci_vcf()
+##reference=reference_rad_loci.fa.gz
+##FILTER=<ID=PASS,Description="All filters passed">
+##INFO=<ID=ref_pos,Number=1,Type=String,Description="Position of the variant in the reference genome, as in ri_master.vcf.gz">
+##INFO=<ID=ref_alleles,Number=.,Type=String,Description="Reference and alternative alleles in the reference genome, as in ri_master.vcf.gz">
+##INFO=<ID=cutsite,Number=0,Type=Flag,Description="The variant alters the main cutsite, so the alleles with it are dropped">
+##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype. Dropped alleles are missing">
+''')
+        for locus_id in sorted(loci):
+            vcf.write(f'##contig=<ID={locus_id},length={len(loci[locus_id].seq)}>\n')
+        vcf.write('\t'.join(['#CHROM', 'POS', 'ID', 'REF', 'ALT', 'QUAL', 'FILTER', 'INFO', 'FORMAT', *sample_indexes]) + '\n')
+        for locus_id in sorted(loci):
+            locus = loci[locus_id]
+            records = []
+            for variant in rad_variants_dict.get(locus_id, []):
+                genotypes = np.frombuffer(variant.geno.encode(), dtype=np.uint8)[copies]
+                if np.all(genotypes == ord('0')):
+                    continue
+                pos, ref, alts = variant.pos, variant.ref, ','.join(variant.alts)
+                if not 0 <= pos < len(locus.seq):
+                    continue
+                # Deletions can continue after the end of the locus
+                ref = ref[:len(locus.seq) - pos]
+                if ref == alts:
+                    continue
+                info = f'ref_pos={locus.chrom.translate(encode)}:{variant.chrom_pos + 1};ref_alleles={",".join(variant.chrom_alleles)}'
+                if any(variant.cut_variants):
+                    info += ';cutsite'
+                records.append((pos, variant.chrom_pos, ref, alts, info, genotypes))
+            for pos, _, ref, alts, info, genotypes in sorted(records, key=lambda record: record[:2]):
+                text[::2] = genotypes
+                text[2 * np.array(dropped_copies.get(locus_id, []), dtype=int)] = ord('.')
+                vcf.write(f'{locus_id}\t{pos + 1}\t.\t{ref}\t{alts}\t.\tPASS\t{info}\tGT\t{text[:-1].tobytes().decode()}\n')

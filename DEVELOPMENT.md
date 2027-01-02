@@ -49,7 +49,6 @@ Next, in this order:
 
 Not scheduled yet:
 
-- [ ] VCF of the RAD loci (section 9)
 - [ ] New enzymes and protocols, in this order (section 9): ambiguous cutsites, custom enzymes, and other RADseq protocols. To decide: before or after 1.3.0.
 
 ## 2. Known bugs
@@ -178,7 +177,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 447 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 450 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -248,7 +247,7 @@ Later:
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
 | [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `add_names_to_trees`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
-| [x] | `variants.py` | `RADVariant`, `read_trees`, `read_vcf`, `read_simulated_variants`, `remove_unused_alleles`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants` |
+| [x] | `variants.py` | `RADVariant`, `read_trees`, `read_vcf`, `read_simulated_variants`, `remove_unused_alleles`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants`, `write_loci_vcf` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
@@ -292,7 +291,7 @@ Other code worth recovering:
 
 - [x] Position logic for negative-strand indels, from `extract_rad_loci.py` (bug 6)
 - [ ] SAM output with the true position of each read, from `radsims-fa2sam`. The leading and trailing `H` values count reference bases, so they must be converted to standard SAM. It also needs mate information and support for chromosome names with `.` or `-`.
-- [ ] Per-locus VCF with the true genotypes, including dropped alleles, from `extract_rad_loci.py`
+- [x] Per-locus VCF, including dropped alleles (section 9), from `extract_rad_loci.py`
 - [ ] Number of template molecules from ng of DNA, from `total_molecules_per_sample` in `extract_rad_reads.py`. The copy in `pcr.py` was removed, so this is the only one.
 - [ ] Label loci with a cutsite missing in all samples (`rm_fixed_absence`), from `extract_rad_loci.py`
 - [ ] Delete `old/` once everything useful is recovered; it stays in the Git history
@@ -482,10 +481,11 @@ Requested by Angel:
   - Names of sampled populations can only have ASCII letters and numbers, and up to 20 characters, so the sample names always have three fields separated by `_`. Names that only differ in case are rejected, since macOS would use the same files for both. Checked in `check_population_names` (`population.py`).
   - `PopulationOptions.get_sample_names` is the only function that makes the names. They are saved in the tree sequences (or VCFs) of each chromosome, and `merge_vcf` copies them, so `rename_vcf_samples` was removed.
   - The random seed of each sample depends on its name, so the reads of a given seed changed. Variants and genotypes did not.
-- [ ] **VCF of the RAD loci** (2027-01-01), with the variants in each locus and the dropped alleles. The old `extract_rad_loci.py` wrote one (in `old/`).
-  - Old format: one row per site in each locus, with the locus ID as the chromosome, the position in the locus, and the position in the genome in the `INFO` column. Loci with variants in the cutsite had a `<DEL>` row with the dropped copies, and the other variants had `*` as the allele of these copies.
-  - It must be written after the alleles are made, since ddRAD alleles can also be dropped when they lose their second cutsite
-  - To decide: mark the dropped alleles as `*` or as missing (`.`), and use positions in the locus or in the genome. Proposal: the same as in the old format.
+- [x] **VCF of the RAD loci** (2027-01-01): `rad_alleles/rad_loci.vcf.gz`, with the variants in each locus and the dropped alleles. `extract_rad_alleles` writes it with the alleles, using `write_loci_vcf` (`variants.py`).
+  - The locus is the chromosome, as in the old `extract_rad_loci.py`. `INFO` has the position and alleles in the genome, and a `cutsite` label.
+  - Dropped alleles are missing (`.`), instead of `*` and a `<DEL>` row as in the old format (Angel). The VCF specification (4.2 to 4.5) does not mention allele dropout: `*` is for alleles missing due to an overlapping deletion, `<DEL>` is a structural deletion, and `.` is used when a call cannot be made.
+  - Variants in the part of the cutsite outside of the locus sequence are not included (Angel). The alleles that they drop are still missing in the other variants.
+  - Tested by making all the alleles again from this VCF and the sequences of the loci
 
 - [ ] **Incomplete digestion in ddRAD** (2026-12-27, to discuss). Loci with an earlier second cutsite are kept on purpose, since real datasets have fragments from incomplete digestions. The first cutsite should be sampled more often than the others.
   - Now, `sample_a_template` (`sequencing.py`) chooses any of the cutsites in the insert size range with the same probability. Cutsites before the range are ignored, so these loci have the same coverage as those without them.
