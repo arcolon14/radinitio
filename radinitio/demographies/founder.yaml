@@ -3,6 +3,8 @@
 # This example combines several events, and uses years instead of generations.
 #
 # To modify it:
+#   - The names of the populations are part of the sample names, e.g., `ri_main_01`. They can only
+#     have letters and numbers, and up to 20 characters.
 #   - With `time_units: years`, all the times are in years, and `generation_time` is the number of years
 #     per generation. Migration rates are always per generation.
 #   - The new population is founded by a small number of individuals (`start_size` of the first period), and grows

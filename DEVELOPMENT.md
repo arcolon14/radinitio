@@ -4,7 +4,7 @@ Working plan for version 1.3.0, developed on the `dev` branch. Update this file 
 
 **Status (2027-01-01):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is done, except for sites with three or more alleles, which are postponed (section 8).
 
-**Next:** fix the problems found in the review, in the order of section 11. Groups 1 (reads), 3 (loci), 4 (input genome), and 5 (command line and log) are done. In group 2 (samples), the genotypes are now found by name, and the new sample names are next.
+**Next:** fix the problems found in the review, in the order of section 11. Groups 1 to 5 are done. The remaining small fixes (group 7) are next. The weights for the incomplete digestion (group 6) need to be discussed first.
 
 ## Contents
 
@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 410 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 413 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -246,9 +246,9 @@ Later:
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `join_ids`, `fix_genome_bases` |
 | [x] | `demography.py` | `load_demography`, `check_demography`, `get_reachable_populations`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
-| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_island_model_parameters` |
+| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
-| [x] | `variants.py` | `RADVariant`, `rename_vcf_samples`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants` |
+| [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
@@ -379,7 +379,7 @@ In this step, mutations still used alleles 0 and 1, and `merge_vcf` chose the nu
 - [x] `--n-pops`, `--pop-eff-size`, `--pop-mig-rate`, and `--pop-growth-rate` modify the island model, with the same defaults as before. Stop with an error if they are used with another demography.
 - [x] `--copy-demographies`: copy the example files to a directory, since it is hard to find them in an installed package
 - [x] `--samples main=10,founder=5`: number of individuals per population, for `demes` files and for the island model. Without it, `--n-seq-indv` applies to every population that exists in the present.
-- [x] Use the population names of the file in `popmap.tsv`. The island model keeps `pop0`, `pop1`, etc.
+- [x] Use the population names of the file in `popmap.tsv`. The island model uses `pop1`, `pop2`, etc.
 - [x] Stop with a clear message if a custom demography can never finish, or if a population does not exist
 - [x] Report the diversity of each population, and Fst, in the log
 - [x] Save the model in the output directory as a `demes` file, so that the run can be repeated or edited
@@ -449,14 +449,11 @@ Angel, 2026-12-27:
 
 Requested by Angel:
 
-- [ ] **New sample names**, with the population and the number of the individual, e.g., `ri_pop_1_ind_01` (2026-12-27). Now, `merge_vcf` changes the `tsk_N` names of `msprime` to `msp_N`, padded with zeroes.
-  - Decided (Angel, 2027-01-01): custom populations use their own names, e.g., `ri_founder_ind_01`, and the default ones change from `pop0`, `pop1` to `pop_1`, `pop_2`. This includes the example demographies.
-  - The names are made in two places, which must match: `write_popmap` (`population.py`) and the header of the merged VCF, in `rename_vcf_samples` (`variants.py`). Use a single function for both.
-  - `rename_vcf_samples` finds the sample columns by their `msp` or `tsk` prefix. Use the position of the columns instead, so that it also works with VCFs that have other names.
-  - Use the same names in `msprime_vcfs/` (`individual_names` in `write_vcf()`)
-  - They are part of the file names, FASTA headers, and read names. Update the README, and add it to the changelog, since scripts may use the old names.
-  - The random seed of each sample depends on its name, so the reads of a given seed will change
-  - To decide: the names for custom populations (e.g., `ri_main_ind_01`), and if the default populations change from `pop0` and `pop1` to `pop_1` and `pop_2`
+- [x] **New sample names** (2027-01-01): `ri_<population>_<number>`, e.g., `ri_pop1_01` or `ri_founder_01`
+  - The numbers start from 1 in each population, and are padded to the length of the largest one. The default populations are `pop1`, `pop2`, etc.
+  - Names of sampled populations can only have ASCII letters and numbers, and up to 20 characters, so the sample names always have three fields separated by `_`. Names that only differ in case are rejected, since macOS would use the same files for both. Checked in `check_population_names` (`population.py`).
+  - `PopulationOptions.get_sample_names` is the only function that makes the names. They are written by `msprime` to the files in `msprime_vcfs/`, and `merge_vcf` copies them, so `rename_vcf_samples` was removed.
+  - The random seed of each sample depends on its name, so the reads of a given seed changed. Variants and genotypes did not.
 - [ ] **Incomplete digestion in ddRAD** (2026-12-27, to discuss). Loci with an earlier second cutsite are kept on purpose, since real datasets have fragments from incomplete digestions. The first cutsite should be sampled more often than the others.
   - Now, `sample_a_template` (`sequencing.py`) chooses any of the cutsites in the insert size range with the same probability. Cutsites before the range are ignored, so these loci have the same coverage as those without them.
   - Possible model: each cutsite is cut with a probability `e` (digestion efficiency). A fragment ends at the first cutsite with probability `e`, at the second with `e(1-e)`, and at the number `k` with `e(1-e)^(k-1)`. The count includes the cutsites before the range, which make fragments that are too short.
@@ -551,7 +548,7 @@ Proposed order for the fixes below. Each group is one commit. **To confirm (Ange
 Before 1.3.0, since the results are wrong or information is lost without an error:
 
 1. [x] Reads (`sequencing.py`): errors of read 2 (bug 13), barcodes, unused FASTQ read pair, samples with few alleles, and compression level
-2. [ ] Samples (`alleles.py`, `variants.py`, `population.py`): find the genotypes by name, with the new sample names (section 9)
+2. [x] Samples (`alleles.py`, `variants.py`, `population.py`): find the genotypes by name, with the new sample names (section 9)
 3. [x] Loci (`loci.py`): loci with Ns, no kept loci, ddRAD loci near the start of a chromosome, and the insert size range. Overlapping cutsites will be done with the ambiguous ones (section 9).
 4. [x] Input genome (`genome.py`): missing or repeated chromosomes, empty sequences, and `chr1,chr2`
 5. [x] Command line and log: do not erase the log of a previous run, ignored PCR options, add the command to the log, clear errors for options that are not valid, and typos
@@ -618,7 +615,7 @@ All of these errors say which file is wrong, the FASTA or the chromosome list, a
 ### Future fixes: `demography.py`, `population.py`
 
 - [ ] Chromosome IDs with a `/` fail with `FileNotFoundError`, since the ID is the name of the VCF
-- [ ] The files in `msprime_vcfs/` have `1` as the ID of the chromosome, a length that is 1 bp too long, and `tsk_` instead of `msp_` in the sample IDs. `ri_master.vcf.gz` is correct.
+- [ ] The files in `msprime_vcfs/` have `1` as the ID of the chromosome, and a length that is 1 bp too long. `ri_master.vcf.gz` is correct.
 - [ ] The diversity in the log includes the variants that `merge_vcf` removes: sites with three or more alleles, and those that overlap with indels
 - [ ] Very high mutation rates can take too long, without a message. In Python, a rate of 2 for 2 kb did not finish in 20 s. The command line only rejects rates of 1 or more. Add a warning, or a lower limit.
 - [ ] Add a warning if there are more sampled individuals than the population size
@@ -669,7 +666,7 @@ With the simulated variants:
 
 With VCFs from other programs, or edited files. Decide if these should be supported:
 
-- [ ] `rename_vcf_samples` fails with `IndexError` if the samples are not named `tsk_` or `msp_`
+- [x] `rename_vcf_samples` fails with `IndexError` if the samples are not named `tsk_` or `msp_`
 - [ ] Genotypes other than `0|1` and `0/1` fail in `create_allele` with unclear errors: missing (`.|.`), haploid, or with other alleles
 - [ ] `filter_rad_variants` does not check that the REF matches the genome, so `--make-library-seq` accepts the variants of a different genome
 - [ ] Variants that change several bases (`AC` to `GT`, or `ACG` to `TT`) are counted as indels, and are not applied correctly to the alleles

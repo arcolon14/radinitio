@@ -38,14 +38,14 @@ from .demography import (
 from .population import (
     PopulationOptions, get_population_names, check_island_model_parameters,
     island_model, demography_model, simple_msp_island_model, get_population_options,
-    write_popmap, read_popmap_samples, save_demography, print_msp_params, remove_invariant_sites,
+    check_population_names, write_popmap, read_popmap_samples, save_demography, print_msp_params, remove_invariant_sites,
     get_mutation_rate_map, sim_substitutions, add_indels, sim_one_chromosome, PopulationDiversity, sim_all_chromosomes)
 from .mutations import substitution_kappas, substitution_matrices, get_substitution_matrix, default_indel_model, MutationModel
 from .loci import (
     RADTag, ReferenceRADLocus, double_digest, def_rad_tag, is_too_close, find_loci,
     report_locus_stats, extract_reference_rad_loci, avg_num_reads)
 from .variants import (
-    RADVariant, rename_vcf_samples, merge_vcf, create_rad_pos_set_dict, variant_vcf_to_rad,
+    RADVariant, merge_vcf, create_rad_pos_set_dict, variant_vcf_to_rad,
     get_sample_indexes, filter_rad_variants)
 from .cigar import split_cigar_str, extract_read_cigar
 from .alleles import create_allele, extract_sample_alleles, extract_rad_alleles, load_sample_alleles

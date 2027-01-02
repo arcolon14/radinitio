@@ -64,7 +64,7 @@ def test_diversity_ignores_ns():
     diversity = ri.PopulationDiversity(population_opts)
     diversity.add(ts, 5000)
     samples = ts.samples(population=0)
-    assert diversity.diversity()['pop0'] == pytest.approx(ts.diversity(samples, windows=[0, 5000, 10000])[0])
+    assert diversity.diversity()['pop1'] == pytest.approx(ts.diversity(samples, windows=[0, 5000, 10000])[0])
 
 
 @pytest.mark.parametrize('name', ['equal', 'ts', 'tv', 4])

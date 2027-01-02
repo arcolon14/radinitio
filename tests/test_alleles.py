@@ -145,7 +145,7 @@ def test_allele_files(sdrad, tmp_path, with_log):
 
 def test_popmap_samples(tmp_path):
     ri.write_popmap(str(tmp_path / 'popmap.tsv'), ri.island_model(n_seq_indv=6))
-    assert ri.read_popmap_samples(str(tmp_path / 'popmap.tsv')) == [ f'msp_{i:02d}' for i in range(12) ]
+    assert ri.read_popmap_samples(str(tmp_path / 'popmap.tsv')) == [ f'ri_pop{pop}_{i}' for pop in (1, 2) for i in range(1, 7) ]
 
 
 def test_samples_are_found_by_name(tmp_path):

@@ -91,7 +91,7 @@ def test_options_reach_the_simulation(genome, tmp_path):
     (['--chromosomes', 'missing.txt'], "'missing.txt' not found"),
     (['--mut-kappa', '0'], 'must be larger than 0'),
     (['--mut-kappa', '2', '--mut-subs-model', 'ts'], 'cannot be used together'),
-    (['--samples', 'pop0=1', '--n-seq-indv', '2'], 'cannot be used together'),
+    (['--samples', 'pop1=1', '--n-seq-indv', '2'], 'cannot be used together'),
     (['--demography', 'founder', '--n-pops', '3'], 'only applies to the island model'),
     (['--pcr-cycles', '12'], '--pcr-cycles needs a PCR model.*: inheff, inheffbeta'),
     (['--pcr-deco-ratio', '0.1'], '--pcr-deco-ratio needs a PCR model'),
@@ -251,7 +251,7 @@ def test_edited_popmap(genome, tmp_path):
     # The samples are different, so mixing them would be found
     assert len(contents) == 3
     # Errors do not leave any results
-    popmap.write_text('renamed\tpop0\n')
+    popmap.write_text('renamed\tpop1\n')
     with pytest.raises(SystemExit, match='are not in the variants file'):
         run_command(tmp_path / 'renamed', *options)
     assert [ path.name for path in (tmp_path / 'renamed').iterdir() ] == ['radinitio.log']

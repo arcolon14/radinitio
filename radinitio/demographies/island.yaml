@@ -3,6 +3,8 @@
 # Two populations of the same size, which exchange migrants at the same rate in both directions.
 #
 # To modify it:
+#   - The names of the populations are part of the sample names, e.g., `ri_pop1_01`. They can only
+#     have letters and numbers, and up to 20 characters.
 #   - Change `start_size` to use a different effective population size (Ne) in each population.
 #   - To add a population, copy one of the entries in `demes`, and add its name to the `demes`
 #     list in `migrations`.
@@ -11,12 +13,12 @@
 description: Island model with two populations
 time_units: generations
 demes:
-  - name: pop0
-    epochs:
-      - start_size: 5000
   - name: pop1
     epochs:
       - start_size: 5000
+  - name: pop2
+    epochs:
+      - start_size: 5000
 migrations:
-  - demes: [pop0, pop1]
+  - demes: [pop1, pop2]
     rate: 0.001

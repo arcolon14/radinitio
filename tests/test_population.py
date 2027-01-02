@@ -75,7 +75,7 @@ def test_wrong_parameter_in_command(tmp_path):
 def test_island_example_is_the_default_model():
     default = ri.island_model().demography
     example = load_example('island')
-    assert [ p.name for p in example.populations ] == [ p.name for p in default.populations ] == ['pop0', 'pop1']
+    assert [ p.name for p in example.populations ] == [ p.name for p in default.populations ] == ['pop1', 'pop2']
     assert [ p.initial_size for p in example.populations ] == [ p.initial_size for p in default.populations ]
     assert np.array_equal(example.migration_matrix, default.migration_matrix)
     assert example.num_events == 0
@@ -87,14 +87,14 @@ def test_example_files():
 
 
 def test_island_example():
-    within, (fst,) = diversity_and_fst(load_example('island'), ['pop0', 'pop1'])
+    within, (fst,) = diversity_and_fst(load_example('island'), ['pop1', 'pop2'])
     # Theory: diversity is 4 x total size x mutation rate
     assert within == pytest.approx([0.0028, 0.0028], rel=0.1)
     assert 0 < fst < 0.06
 
 
 def test_split_example():
-    within, (fst,) = diversity_and_fst(load_example('split'), ['pop0', 'pop1'])
+    within, (fst,) = diversity_and_fst(load_example('split'), ['pop1', 'pop2'])
     # Theory: mean time to the common ancestor, before and after the split
     size, ancestral, time = 5000, 10000, 2000
     p_older = np.exp(-time / (2 * size))
@@ -105,13 +105,13 @@ def test_split_example():
 
 
 def test_bottleneck_example():
-    (diversity,), _ = diversity_and_fst(load_example('bottleneck'), ['pop0'])
+    (diversity,), _ = diversity_and_fst(load_example('bottleneck'), ['pop1'])
     constant = 4 * 10000 * MUTATION_RATE
     assert 0.2 * constant < diversity < 0.9 * constant
 
 
 def test_stepping_stone_example():
-    _, fst = diversity_and_fst(load_example('stepping_stone'), ['pop0', 'pop1', 'pop2', 'pop3'])
+    _, fst = diversity_and_fst(load_example('stepping_stone'), ['pop1', 'pop2', 'pop3', 'pop4'])
     # Isolation by distance
     assert 0 < fst[0] < fst[1] < fst[2]
 
@@ -142,7 +142,7 @@ def test_old_msprime_arguments():
     new = ri.island_model(**options)
     old = ri.get_population_options(ri.simple_msp_island_model(**options))
     assert old.demography.is_equivalent(new.demography)
-    assert old.samples == new.samples == {'pop0' : 5, 'pop1' : 5, 'pop2' : 5}
+    assert old.samples == new.samples == {'pop1' : 5, 'pop2' : 5, 'pop3' : 5}
     assert old.mut_rate == new.mut_rate
 
 
@@ -159,11 +159,11 @@ def test_old_msprime_arguments_with_custom_model(tmp_path):
             msprime.MassMigration(time=100, source=1, dest=2)],
         'random_seed' : 5}
     model = ri.get_population_options(arguments)
-    assert model.samples == {'pop0' : 2, 'north' : 3}
+    assert model.samples == {'pop1' : 2, 'north' : 3}
     # The arguments given by the user do not change
     assert arguments['population_configurations'][0].metadata is None
     ri.write_popmap(tmp_path / 'popmap.tsv', arguments)
-    assert (tmp_path / 'popmap.tsv').read_text() == 'msp_0\tpop0\nmsp_1\tpop0\nmsp_2\tnorth\nmsp_3\tnorth\nmsp_4\tnorth\n'
+    assert (tmp_path / 'popmap.tsv').read_text() == 'ri_pop1_1\tpop1\nri_pop1_2\tpop1\nri_north_1\tnorth\nri_north_2\tnorth\nri_north_3\tnorth\n'
     # Its own seed replaces the one of the run
     first, second = ( simulate_sites(arguments, tmp_path, seed=seed) for seed in (1, 2) )
     assert first[0] == second[0]
@@ -174,16 +174,70 @@ def test_wrong_population_options():
     with pytest.raises(SystemExit, match='not supported by RADinitio: length, num_replicates'):
         ri.get_population_options({**ri.simple_msp_island_model(5, 5000, 2), 'length' : 1000, 'num_replicates' : 2})
     demography = ri.island_model().demography
-    with pytest.raises(SystemExit, match='`pop5` is not in the demographic model'):
-        ri.PopulationOptions(demography, {'pop5' : 3})
+    with pytest.raises(SystemExit, match='`pop6` is not in the demographic model'):
+        ri.PopulationOptions(demography, {'pop6' : 3})
     with pytest.raises(SystemExit, match='No individuals'):
-        ri.PopulationOptions(demography, {'pop0' : 0})
+        ri.PopulationOptions(demography, {'pop1' : 0})
 
 
 def test_popmap_with_many_populations(tmp_path):
     ri.write_popmap(tmp_path / 'popmap.tsv', ri.island_model(n_seq_indv=1, n_pops=11))
     lines = (tmp_path / 'popmap.tsv').read_text().splitlines()
-    assert lines[0] == 'msp_00\tpop00' and lines[-1] == 'msp_10\tpop10'
+    assert lines[0] == 'ri_pop01_1\tpop01' and lines[-1] == 'ri_pop11_1\tpop11'
+
+
+def named_demography(*names):
+    '''Populations connected by migration. Names with accents or underscores are valid in msprime.'''
+    demography = msprime.Demography.island_model([1000] * len(names), 0.01)
+    for population, name in zip(demography.populations, names):
+        population.name = name
+    return demography
+
+
+def test_sample_names():
+    '''The numbers start again in each population, and have the length of the largest one.'''
+    options = ri.PopulationOptions(named_demography('main', 'north_sea', 'Lake2'), {'Lake2' : 10, 'main' : 2})
+    names = options.get_sample_names()
+    assert names[:3] == [('ri_main_01', 'main'), ('ri_main_02', 'main'), ('ri_Lake2_01', 'Lake2')]
+    assert names[-1] == ('ri_Lake2_10', 'Lake2') and len(names) == 12
+    assert ri.island_model(n_seq_indv=100).get_sample_names()[0][0] == 'ri_pop1_001'
+    assert ri.island_model(n_seq_indv=9).get_sample_names()[0][0] == 'ri_pop1_1'
+
+
+def test_samples_in_vcf(tmp_path):
+    '''The columns of the VCF have the genotypes of the sample and population in their name.'''
+    options = ri.PopulationOptions(named_demography('b', 'a'), {'a' : 2, 'b' : 3}, mutation_rate=1e-5)
+    chromosome = ri.Chromosome('chr1', random_sequence(5000, seed=1))
+    chromosome.rec = 3e-8
+    ts = ri.sim_one_chromosome(options, chromosome, tmp_path / 'chr1.vcf.gz', seed=1)
+    with gzip.open(tmp_path / 'chr1.vcf.gz', 'rt') as vcf:
+        rows = [ line.rstrip('\n').split('\t')[9:] for line in vcf if not line.startswith('##') ]
+    assert rows[0] == ['ri_b_1', 'ri_b_2', 'ri_b_3', 'ri_a_1', 'ri_a_2']
+    genotypes = ts.genotype_matrix()
+    assert len(genotypes) == len(rows) - 1 > 0
+    for population, name in enumerate('ba'):
+        nodes = ts.samples(population=population)
+        columns = [ i for i, sample in enumerate(rows[0]) if sample.startswith(f'ri_{name}_') ]
+        assert [ ''.join( row[i].replace('|', '') for i in columns ) for row in rows[1:] ] == [ ''.join( str(g) for g in site[nodes] ) for site in genotypes ]
+
+
+@pytest.mark.parametrize('name', ['north_sea', 'a' * 21, 'bahía'])
+def test_wrong_population_names(name):
+    demography = named_demography('main', name)
+    with pytest.raises(SystemExit, match=f'name of the population `{name}` is not valid'):
+        ri.PopulationOptions(demography, {'main' : 1, name : 1})
+    # It does not matter if it is not sampled
+    assert ri.PopulationOptions(demography, {'main' : 1}).samples == {'main' : 1}
+
+
+def test_population_names_that_differ_in_case():
+    with pytest.raises(SystemExit, match='`Lake` and `lake` only differ in upper and lower case'):
+        ri.PopulationOptions(named_demography('Lake', 'lake'), {'Lake' : 1, 'lake' : 1})
+
+
+def test_name_of_the_model():
+    assert 'Demographic model:       island\n' in str(ri.island_model())
+    assert 'Demographic model:       founder\n' in str(ri.demography_model('founder'))
 
 
 def test_simulated_sites(tmp_path):

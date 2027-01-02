@@ -142,7 +142,7 @@ def test_command_with_custom_file(genome, split_file, tmp_path):
     run = run_command(tmp_path / 'run', '--genome', genome, '--enz', 'EcoRI', '--coverage', 2, '--seed', 1,
                       '--demography', split_file, '--samples', 'b=1,a=2')
     outputs = read_outputs(run)
-    assert outputs['popmap.tsv'] == 'msp_0\ta\nmsp_1\ta\nmsp_2\tb\n'
+    assert outputs['popmap.tsv'] == 'ri_a_1\ta\nri_a_2\ta\nri_b_1\tb\n'
     # The file is saved with the results, without changes
     assert outputs['demography.yaml'] == SPLIT
     assert 'Fst between the simulated populations:\n    a - b: ' in outputs['radinitio.log']
@@ -165,14 +165,14 @@ def test_island_model_in_command(genome, tmp_path):
 
 
 def test_samples_in_island_model(genome, tmp_path):
-    run = run_command(tmp_path / 'run', '--genome', genome, '--make-population', '--n-pops', 3, '--samples', 'pop0=1,pop2=2')
-    assert (run / 'popmap.tsv').read_text() == 'msp_0\tpop0\nmsp_1\tpop2\nmsp_2\tpop2\n'
+    run = run_command(tmp_path / 'run', '--genome', genome, '--make-population', '--n-pops', 3, '--samples', 'pop1=1,pop3=2')
+    assert (run / 'popmap.tsv').read_text() == 'ri_pop1_1\tpop1\nri_pop3_1\tpop3\nri_pop3_2\tpop3\n'
 
 
 @pytest.mark.parametrize('options, message', [
     (['--demography', 'split', '--n-pops', 2], '--n-pops only applies to the island model'),
     (['--demography', 'split', '--pop-mig-rate', 0.001], '--pop-mig-rate only applies'),
-    (['--samples', 'pop0=2', '--n-seq-indv', 2], 'cannot be used together'),
+    (['--samples', 'pop1=2', '--n-seq-indv', 2], 'cannot be used together'),
     (['--mut-kappa', 4, '--mut-subs-model', 'equal'], 'cannot be used together'),
     (['--mut-kappa', 0], 'must be larger than 0'),
 ])
@@ -210,4 +210,4 @@ def test_reported_diversity():
     within = [ (ts.diversity(s) * ts.sequence_length) for ts, s in zip(trees, samples) ]
     between = sum( ts.divergence(s) * ts.sequence_length for ts, s in zip(trees, samples) )
     assert list(diversity.diversity().values()) == pytest.approx(sum(within) / 4000)
-    assert diversity.fst()[('pop0', 'pop1')] == pytest.approx(1 - sum(within).mean() / between)
+    assert diversity.fst()[('pop1', 'pop2')] == pytest.approx(1 - sum(within).mean() / between)

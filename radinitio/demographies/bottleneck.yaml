@@ -1,6 +1,8 @@
 # Bottleneck: one population that became small for some time, and then recovered.
 #
 # To modify it:
+#   - The names of the populations are part of the sample names, e.g., `ri_pop1_01`. They can only
+#     have letters and numbers, and up to 20 characters.
 #   - Each entry in `epochs` is a period of time, from the oldest to the most recent. It ends at
 #     `end_time`, in generations before the present. The last one ends in the present.
 #   - Change the `start_size` of the second period for a stronger or weaker bottleneck.
@@ -9,7 +11,7 @@
 description: One population with a bottleneck between 1,000 and 800 generations ago
 time_units: generations
 demes:
-  - name: pop0
+  - name: pop1
     epochs:
       - start_size: 10000
         end_time: 1000

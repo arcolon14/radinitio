@@ -34,23 +34,6 @@ from .population import read_popmap_samples
 from .rng import seed_task
 from .utils import __version__, date, rev_comp
 
-def rename_vcf_samples(header_line : str) -> str:
-    '''
-    Rename the samples of a simulated VCF, from `tsk_0` to `msp_0`. The numbers are padded with
-    zeroes to the same length. The names must match those in the population map (`write_popmap`).
-    Args:
-        header_line : (str) Line of the VCF with the names of the columns (#CHROM)
-    Returns:
-        new_line : (str) Same line, with the new names
-    '''
-    fields = header_line.strip('\n').split('\t')
-    # FIXME: Fails with VCFs from other programs, which have other sample names
-    samples = [ field for field in fields if field.startswith(('msp', 'tsk')) ]
-    columns = [ field for field in fields if not field.startswith(('msp', 'tsk')) ]
-    # The last sample has the largest number
-    width = len(samples[-1][4:])
-    return '\t'.join(columns + [ f'msp_{i:0{width}d}' for i in range(len(samples)) ]) + '\n'
-
 def merge_vcf(
         genome_dict : dict,
         msp_vcf_dir : str,
@@ -104,7 +87,7 @@ def merge_vcf(
                     if line.startswith('#'):
                         # The samples are the same in all the chromosomes
                         if line.startswith('#CHROM') and chr_i == 0:
-                            out_f.write(rename_vcf_samples(line))
+                            out_f.write(line)
                         continue
                     sites_seen += 1
                     fields = line.strip('\n').split('\t')

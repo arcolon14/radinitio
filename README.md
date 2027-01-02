@@ -446,7 +446,7 @@ radinitio --simulate-all \
 
 Here, `--samples` defines the number of individuals sampled from each population. Populations that are not listed are not sampled. Without this option, `--n-seq-indv` individuals are sampled from every population that exists in the present.
 
-To make your own model, copy the examples to a directory, modify one of them, and provide its path. Each file has comments describing what to change. The population sizes, times, and rates in the examples are only illustrative, and do not describe a real species.
+To make your own model, copy the examples to a directory, modify one of them, and provide its path. Each file has comments describing what to change. The names of the sampled populations are part of the [sample IDs](#population-map), so they can only have letters and numbers, and up to 20 characters. The population sizes, times, and rates in the examples are only illustrative, and do not describe a real species.
 
 ```sh
 radinitio --copy-demographies ./
@@ -776,33 +776,33 @@ chr5.vcf.gz  chr11.vcf.gz  chr17.vcf.gz  chr23.vcf.gz
 chr6.vcf.gz  chr12.vcf.gz  chr18.vcf.gz  chr24.vcf.gz
 
 output_directory/rad_alleles:
-msp_00.alleles.fa.gz    msp_10.alleles.fa.gz
-msp_01.alleles.fa.gz    msp_11.alleles.fa.gz
-msp_02.alleles.fa.gz    msp_12.alleles.fa.gz
-msp_03.alleles.fa.gz    msp_13.alleles.fa.gz
-msp_04.alleles.fa.gz    msp_14.alleles.fa.gz
-msp_05.alleles.fa.gz    msp_15.alleles.fa.gz
-msp_06.alleles.fa.gz    msp_16.alleles.fa.gz
-msp_07.alleles.fa.gz    msp_17.alleles.fa.gz
-msp_08.alleles.fa.gz    msp_18.alleles.fa.gz
-msp_09.alleles.fa.gz    msp_19.alleles.fa.gz
+ri_pop1_01.alleles.fa.gz    ri_pop2_01.alleles.fa.gz
+ri_pop1_02.alleles.fa.gz    ri_pop2_02.alleles.fa.gz
+ri_pop1_03.alleles.fa.gz    ri_pop2_03.alleles.fa.gz
+ri_pop1_04.alleles.fa.gz    ri_pop2_04.alleles.fa.gz
+ri_pop1_05.alleles.fa.gz    ri_pop2_05.alleles.fa.gz
+ri_pop1_06.alleles.fa.gz    ri_pop2_06.alleles.fa.gz
+ri_pop1_07.alleles.fa.gz    ri_pop2_07.alleles.fa.gz
+ri_pop1_08.alleles.fa.gz    ri_pop2_08.alleles.fa.gz
+ri_pop1_09.alleles.fa.gz    ri_pop2_09.alleles.fa.gz
+ri_pop1_10.alleles.fa.gz    ri_pop2_10.alleles.fa.gz
 dropped_alleles.tsv.gz
 
 output_directory/rad_reads:
-msp_00.1.fa.gz  msp_07.1.fa.gz  msp_14.1.fa.gz
-msp_00.2.fa.gz  msp_07.2.fa.gz  msp_14.2.fa.gz
-msp_01.1.fa.gz  msp_08.1.fa.gz  msp_15.1.fa.gz
-msp_01.2.fa.gz  msp_08.2.fa.gz  msp_15.2.fa.gz
-msp_02.1.fa.gz  msp_09.1.fa.gz  msp_16.1.fa.gz
-msp_02.2.fa.gz  msp_09.2.fa.gz  msp_16.2.fa.gz
-msp_03.1.fa.gz  msp_10.1.fa.gz  msp_17.1.fa.gz
-msp_03.2.fa.gz  msp_10.2.fa.gz  msp_17.2.fa.gz
-msp_04.1.fa.gz  msp_11.1.fa.gz  msp_18.1.fa.gz
-msp_04.2.fa.gz  msp_11.2.fa.gz  msp_18.2.fa.gz
-msp_05.1.fa.gz  msp_12.1.fa.gz  msp_19.1.fa.gz
-msp_05.2.fa.gz  msp_12.2.fa.gz  msp_19.2.fa.gz
-msp_06.1.fa.gz  msp_13.1.fa.gz
-msp_06.2.fa.gz  msp_13.2.fa.gz
+ri_pop1_01.1.fa.gz  ri_pop1_08.1.fa.gz  ri_pop2_05.1.fa.gz
+ri_pop1_01.2.fa.gz  ri_pop1_08.2.fa.gz  ri_pop2_05.2.fa.gz
+ri_pop1_02.1.fa.gz  ri_pop1_09.1.fa.gz  ri_pop2_06.1.fa.gz
+ri_pop1_02.2.fa.gz  ri_pop1_09.2.fa.gz  ri_pop2_06.2.fa.gz
+ri_pop1_03.1.fa.gz  ri_pop1_10.1.fa.gz  ri_pop2_07.1.fa.gz
+ri_pop1_03.2.fa.gz  ri_pop1_10.2.fa.gz  ri_pop2_07.2.fa.gz
+ri_pop1_04.1.fa.gz  ri_pop2_01.1.fa.gz  ri_pop2_08.1.fa.gz
+ri_pop1_04.2.fa.gz  ri_pop2_01.2.fa.gz  ri_pop2_08.2.fa.gz
+ri_pop1_05.1.fa.gz  ri_pop2_02.1.fa.gz  ri_pop2_09.1.fa.gz
+ri_pop1_05.2.fa.gz  ri_pop2_02.2.fa.gz  ri_pop2_09.2.fa.gz
+ri_pop1_06.1.fa.gz  ri_pop2_03.1.fa.gz  ri_pop2_10.1.fa.gz
+ri_pop1_06.2.fa.gz  ri_pop2_03.2.fa.gz  ri_pop2_10.2.fa.gz
+ri_pop1_07.1.fa.gz  ri_pop2_04.1.fa.gz
+ri_pop1_07.2.fa.gz  ri_pop2_04.2.fa.gz
 
 output_directory/ref_loci_vars:
 reference_rad_loci_SbfI.fa.gz     ri_master.vcf.gz
@@ -815,19 +815,22 @@ The main (or top level) output directory of a `radinitio` simulation run. Contai
 
 #### Population Map
 
-A population map file (`popmap.tsv`) containing the ID of each individual and assignment to a given population. The popmap file is a tab-delimited file, with sample IDs in the first column, and population IDs in the second column. When running the `radinitio` wrapper, the sample IDs are labelled according to the **msprime** simulation have the `msp_` prefix (or `tsk_`, in **msprime** 1.0.0+ versions).
+A population map file (`popmap.tsv`) containing the ID of each individual and assignment to a given population. The popmap file is a tab-delimited file, with sample IDs in the first column, and population IDs in the second column. The sample IDs have the format `ri_<population>_<number>`, e.g., `ri_pop1_01`. The numbers start from 1 in each population, and are padded with zeroes to the same length. These IDs are used in the variants (`ri_master.vcf.gz`), the names of the files, and the names of the alleles and reads.
 
 ```sh
-msp_00<tab>pop0
-msp_01     pop0
-msp_02     pop0
-msp_03     pop1
-msp_04     pop1
-msp_05     pop1
+ri_pop1_01<tab>pop1
+ri_pop1_02     pop1
+ri_pop1_03     pop1
+...
+ri_pop2_01     pop2
+ri_pop2_02     pop2
+ri_pop2_03     pop2
 ...
 ```
 
-With custom demographic models, the population IDs are the names of the populations in the model.
+By default, the populations are named `pop1`, `pop2`, etc. With custom demographic models, they have the names in the model, e.g., `ri_founder_01`. Since these are part of the sample IDs, the names of sampled populations can only have letters (A-Z, without accents) and numbers, and up to 20 characters. Names that only differ in upper and lower case, e.g., `Lake` and `lake`, are not valid either.
+
+In versions before 1.3.0, the sample IDs were `msp_00`, `msp_01`, etc., and the first population was `pop0`. Simulations from these versions can still be used with `--make-library-seq`.
 
 This file can be edited before `--make-library-seq`, to sequence only some of the samples. Samples can be removed or reordered, but not renamed.
 
@@ -937,16 +940,16 @@ The `rad_alleles/` directory contains per-individual gzipped fasta files contain
 >reference_locus_id:sample_id:allele_i
 ```
 
-Here, `reference_locus_id` refers to the original reference locus the allele was generated. `sample_id` is the **msprime** sample id, and `allele_i` refers to the allele number (`a1` or `a2` in diploid individuals).
+Here, `reference_locus_id` refers to the original reference locus the allele was generated. `sample_id` is the sample ID in the population map, and `allele_i` refers to the allele number (`a1` or `a2` in diploid individuals).
 
 ```sh
->t0n:msp_0:a1
+>t0n:ri_pop1_01:a1
 TGCAGGCACGCAAGCGGCTCTAGGGATTCCTTGAGAGGAAAAATGCAACGCTGGTTTAACG...
->t0n:msp_0:a2
+>t0n:ri_pop1_01:a2
 TGCAGGCACGCAAGCGGCTCTAGGGATTCCTTGAGAGGAAAAATGCAACGCTGGTTTAACG...
->t1p:msp_0:a1
+>t1p:ri_pop1_01:a1
 TGCAGGGGCCCCCGCACCACACGTTGGGAACCCCTGATTGACCAGAAACATATTAAAGTTG...
->t1p:msp_0:a2
+>t1p:ri_pop1_01:a2
 TGCAGGGGCCCCCGCACCACACGTTGGGAACCCCTGATTGACCACAAACATATTAAAGTTG...
 ```
 
@@ -963,15 +966,15 @@ The basename of the read, which contains `reference_locus_id:sample_id:allele_i`
 Notice in the fasta example below that for reads 3 and 4, they both have a `clone_id` of 3. Read 3 has a `clone_i` of 1, meaning is the first read in the clone. Read 4 has a `clone_id` of 2, meaning it is the second read in the clone and thus a duplicate product of PCR.
 
 ```sh
->t5n:msp_0:a2:1:1/1
+>t5n:ri_pop1_01:a2:1:1/1
 TGCAGGCTTAGGCTACACCCAACGAGCCACTGGGTGCAGTTGGACCCGAGGGATCTGTAT...
->t4n:msp_0:a1:2:1/1
+>t4n:ri_pop1_01:a1:2:1/1
 TGCAGGTCTCCTGCTACCACCATTCCACCTGTGCAGCTCATCCAGAATGCAGCAGCTCCA...
->t2n:msp_0:a2:3:1/1
+>t2n:ri_pop1_01:a2:3:1/1
 TGCAGGAAGAGACGAACCCATCGCCAGTACCACCCCCTGTACATCTGACATCACTCTTAC...
->t2n:msp_0:a2:3:2/1
+>t2n:ri_pop1_01:a2:3:2/1
 TGCAGGAAGAGACGAACCCATCGCCAGTACCACCCCCTGTACATCTGACATCACTCTTAC...
->t5p:msp_0:a1:4:1/1
+>t5p:ri_pop1_01:a1:4:1/1
 TGCAGGGCTTCCACTCCATACTTGTAAAATTAGGGGAAAACACTTTTTTTAACCTCCCAG...
 ```
 
@@ -993,6 +996,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: Added the `--mut-kappa` option to set the kappa (transition/transversion bias) of the substitution model. The `equal`, `ts`, and `tv` models are the same as a kappa of 1, 2, and 0.5.
 * Feature: Updated the population simulations to the current **msprime** functions, which replace the deprecated `msprime.simulate()`. Version 1.3.4 or higher is now required. Scripts can define the population with the new `PopulationOptions()` and `island_model()`, and the previous arguments still work.
 * Feature: The command used for each run is now reported in the log.
+* Feature: The samples are now named after their population, e.g., `ri_pop1_01`, instead of `msp_00`. The default populations are now `pop1`, `pop2`, etc., so `pop1` is now the first population instead of the second. Names of sampled populations can only have letters and numbers, and up to 20 characters. Scripts that look for `msp_` need to be updated.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.

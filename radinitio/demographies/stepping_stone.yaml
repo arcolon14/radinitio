@@ -3,15 +3,14 @@
 # This generates isolation by distance: Fst is higher between populations that are further apart.
 #
 # To modify it:
+#   - The names of the populations are part of the sample names, e.g., `ri_pop1_01`. They can only
+#     have letters and numbers, and up to 20 characters.
 #   - To add a population at the end of the line, copy one of the entries in `demes`, and add an entry in
 #     `migrations` with the last two populations.
 #   - Change the `rate` of one pair of populations to add a partial barrier between them.
 description: Four populations in a line, with migration between neighbors
 time_units: generations
 demes:
-  - name: pop0
-    epochs:
-      - start_size: 2500
   - name: pop1
     epochs:
       - start_size: 2500
@@ -21,10 +20,13 @@ demes:
   - name: pop3
     epochs:
       - start_size: 2500
+  - name: pop4
+    epochs:
+      - start_size: 2500
 migrations:
-  - demes: [pop0, pop1]
-    rate: 0.0005
   - demes: [pop1, pop2]
     rate: 0.0005
   - demes: [pop2, pop3]
+    rate: 0.0005
+  - demes: [pop3, pop4]
     rate: 0.0005

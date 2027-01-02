@@ -89,7 +89,7 @@ def build_base_template_name(
         clone_i : int,
         library_opts : LibraryOptions=LibraryOptions()) -> str:
     '''
-    Make the first part of the names of the reads of a clone, e.g., `t5n:msp_0:a2:1`.
+    Make the first part of the names of the reads of a clone, e.g., `t5n:ri_pop1_01:a2:1`.
     Args:
         allele :       (tuple) Header and sequence of the allele
         insert_len :   (int) Size of the insert. Not used, for now

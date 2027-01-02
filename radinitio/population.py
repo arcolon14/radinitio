@@ -25,6 +25,7 @@ Population simulations with msprime.
 import copy
 import gzip
 import os
+import re
 import sys
 
 import demes
@@ -37,10 +38,35 @@ from .genome import Chromosome, join_ids
 from .mutations import MutationModel
 from .rng import derive_seed, seed_task
 
+# Populations have shorter names than this, since they are part of the names of the samples and files
+MAX_POP_NAME_LENGTH = 20
+
+def check_population_names(names : list) -> None:
+    '''
+    Check the names of the sampled populations, which are part of the names of the samples
+    (`ri_<population>_<number>`), and exit if any of them is not valid. They can only have
+    letters and numbers, so that the sample names can always be split by their underscores.
+    Args:
+        names : (list) Names of the sampled populations
+    Returns:
+        None
+    '''
+    for name in names:
+        if re.fullmatch(f'[A-Za-z0-9]{{1,{MAX_POP_NAME_LENGTH}}}', name) is None:
+            sys.exit(f'Error: The name of the population `{name}` is not valid. Names of sampled populations can only have letters '
+                     f'(A-Z, without accents) and numbers, and up to {MAX_POP_NAME_LENGTH} characters, since they are part of the sample names.')
+    # Some file systems (e.g., in macOS) would use the same files for both
+    seen = {}
+    for name in names:
+        other = seen.setdefault(name.lower(), name)
+        if other != name:
+            sys.exit(f'Error: The names of the populations `{other}` and `{name}` only differ in upper and lower case, so their files '
+                     'could replace each other. Rename one of them.')
+
 class PopulationOptions:
     '''
     Options of the simulated populations. Exits if a sampled population is not in the
-    demographic model, or if the samples may never share an ancestor.
+    demographic model, if its name is not valid, or if the samples may never share an ancestor.
     Args:
         demography :     (msprime.Demography) Demographic model
         samples :        (dict) Number of (diploid) individuals sampled from each population:
@@ -69,14 +95,15 @@ class PopulationOptions:
         assert type(samples) is dict
         assert mutation_rate >= 0
         names = [ pop.name for pop in demography.populations ]
-        for name, n_indv in samples.items():
-            if name not in names:
-                sys.exit(f'Error: Population `{name}` is not in the demographic model. Its populations are: {", ".join(names)}.')
+        for pop, n_indv in samples.items():
+            if pop not in names:
+                sys.exit(f'Error: Population `{pop}` is not in the demographic model. Its populations are: {", ".join(names)}.')
             assert n_indv >= 0
         # Always sample in the order of the populations in the model
-        self.samples = { name : samples[name] for name in names if samples.get(name, 0) > 0 }
+        self.samples = { pop : samples[pop] for pop in names if samples.get(pop, 0) > 0 }
         if not self.samples:
             sys.exit('Error: No individuals are sampled from the demographic model.')
+        check_population_names(list(self.samples))
         check_demography(demography, self.samples)
         self.name = name
         self.demes_text = demes_text
@@ -84,6 +111,15 @@ class PopulationOptions:
         self.mut_rate = mutation_rate
         self.ancestry_model = ancestry_model
         self.seed = seed
+    def get_sample_names(self) -> list:
+        '''
+        Names of the sampled individuals: `ri_<population>_<number>`, e.g., `ri_pop1_01`. The
+        numbers start from 1 in each population, and are padded with zeroes to the same length.
+        Returns:
+            names : (list) Pairs of (sample ID, population), in the same order as in the simulations
+        '''
+        pad = len(str(max(self.samples.values())))
+        return [ (f'ri_{pop}_{i:0{pad}d}', pop) for pop, n_indv in self.samples.items() for i in range(1, n_indv + 1) ]
     def __str__(self):
         text = f'''msprime demographic model options:
     Demographic model:       {self.name}
@@ -104,9 +140,9 @@ class PopulationOptions:
         return text
 
 def get_population_names(n_pops : int) -> list:
-    '''Names of the populations in the island model: pop0, pop1, etc.'''
-    pad = len(str(n_pops - 1))
-    return [ f'pop{i:0{pad}d}' for i in range(n_pops) ]
+    '''Names of the populations in the island model: pop1, pop2, etc. Padded with zeroes to the same length.'''
+    pad = len(str(n_pops))
+    return [ f'pop{i:0{pad}d}' for i in range(1, n_pops + 1) ]
 
 def check_island_model_parameters(
         n_seq_indv : int,
@@ -280,12 +316,9 @@ def write_popmap(popmap_file : str, population_opts) -> None:
         None
     '''
     population_opts = get_population_options(population_opts)
-    # Population of each sample, in the same order as in the simulations
-    pops = [ pop for pop, n_indv in population_opts.samples.items() for _ in range(n_indv) ]
-    pad = len(str(len(pops) - 1))
     with open(popmap_file, 'w') as popmap:
-        for i, pop in enumerate(pops):
-            popmap.write(f'msp_{i:0{pad}d}\t{pop}\n')
+        for sample, pop in population_opts.get_sample_names():
+            popmap.write(f'{sample}\t{pop}\n')
 
 def read_popmap_samples(popmap_file : str) -> list:
     '''
@@ -506,8 +539,9 @@ def sim_one_chromosome(
     tree_seq = remove_invariant_sites(tree_seq)
     # Convert into the 1-based positions of the VCF
     vcf_positions = lambda positions: np.asarray(positions).astype(int) + 1
+    sample_names = [ sample for sample, _ in population_opts.get_sample_names() ]
     with gzip.open(vcf_path, 'wt') as vcf_file:
-        tree_seq.write_vcf(vcf_file, position_transform=vcf_positions)
+        tree_seq.write_vcf(vcf_file, position_transform=vcf_positions, individual_names=sample_names)
     return tree_seq
 
 class PopulationDiversity:

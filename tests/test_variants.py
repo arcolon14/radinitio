@@ -31,35 +31,17 @@ def get_locus(loci_dict, strand):
     return next( locus for locus in loci_dict['chr1'].values() if locus.dir == strand )
 
 
-@pytest.mark.parametrize('n, first, last', [(3, 'msp_0', 'msp_2'), (12, 'msp_00', 'msp_11'), (101, 'msp_000', 'msp_100')])
-def test_sample_names(n, first, last):
-    '''They must match the names in the population map.'''
-    columns = '#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT'
-    new = ri.rename_vcf_samples('\t'.join([columns] + [ f'tsk_{i}' for i in range(n) ]) + '\n')
-    assert new.startswith(columns + '\t') and new.endswith('\n')
-    names = new.rstrip('\n').split('\t')[9:]
-    assert (len(names), names[0], names[-1]) == (n, first, last)
-
-
-def test_sample_names_match_popmap(tmp_path):
-    options = ri.island_model(n_seq_indv=6)
-    ri.write_popmap(str(tmp_path / 'popmap.tsv'), options)
-    popmap = [ line.split('\t')[0] for line in (tmp_path / 'popmap.tsv').read_text().splitlines() ]
-    header = '\t'.join(['#CHROM'] + [ f'tsk_{i}' for i in range(12) ]) + '\n'
-    assert ri.rename_vcf_samples(header).rstrip('\n').split('\t')[1:] == popmap
-
-
 def test_merge_several_chromosomes(tmp_path):
     '''Sorted by ID, with a single header, and overlaps with indels do not continue in the next one.'''
     for chrom, record in {'b' : '9\t.\tA\tACC', 'a' : '9\t.\tAC\tA', 'c' : '1\t.\tA\tG'}.items():
         with gzip.open(tmp_path / f'{chrom}.vcf.gz', 'wt') as vcf:
-            vcf.write('##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ttsk_0\n')
+            vcf.write('##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tone\n')
             vcf.write(f'1\t{record}\t.\tPASS\t.\tGT\t0|1\n')
     genome = { chrom : ri.Chromosome(chrom, 'ACGTACGTAC') for chrom in 'bca' }
     ri.merge_vcf(genome, str(tmp_path), str(tmp_path / 'merged'))
     with gzip.open(tmp_path / 'merged/ri_master.vcf.gz', 'rt') as vcf:
         lines = vcf.read().splitlines()
-    assert sum( line.startswith('#CHROM') for line in lines ) == 1
+    assert [ line.split('\t')[9:] for line in lines if line.startswith('#CHROM') ] == [['one']]
     assert [ line for line in lines if line.startswith('##contig') ] == [ f'##contig=<ID={chrom},length=10>' for chrom in 'abc' ]
     assert [ line.split('\t')[:2] for line in lines if not line.startswith('#') ] == [['a', '9'], ['b', '9'], ['c', '1']]
 

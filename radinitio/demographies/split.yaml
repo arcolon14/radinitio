@@ -1,6 +1,8 @@
 # Split: two populations that separated in the past, without migration after that.
 #
 # To modify it:
+#   - The names of the populations are part of the sample names, e.g., `ri_pop1_01`. They can only
+#     have letters and numbers, and up to 20 characters.
 #   - Change the `end_time` of the ancestral population to split them earlier or later. Fst is higher
 #     with older splits and smaller populations.
 #   - Times are counted back from the present, in generations.
@@ -11,11 +13,11 @@ demes:
     epochs:
       - start_size: 10000
         end_time: 2000
-  - name: pop0
+  - name: pop1
     ancestors: [ancestral]
     epochs:
       - start_size: 5000
-  - name: pop1
+  - name: pop2
     ancestors: [ancestral]
     epochs:
       - start_size: 5000
