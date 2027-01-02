@@ -529,7 +529,7 @@ def write_loci_vcf(
         loci_dict :         (dict) Loci from `extract_reference_rad_loci()`: { chromosome : { locus ID : ReferenceRADLocus } }
         rad_variants_dict : (dict) Variants of each locus, from `filter_rad_variants()`
         sample_indexes :    (dict) { sample ID : index in the genotypes }, from `get_sample_indexes()`
-        dropped :           (dict) Dropped alleles of each sample: { sample ID : { (locus ID, allele index), ... } }
+        dropped :           (dict) Dropped alleles of each sample: { sample ID : { (locus ID, allele index) : reason } }
         vcf_path :          (str) Path to the output file (gzipped)
     Returns:
         None

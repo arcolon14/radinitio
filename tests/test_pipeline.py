@@ -32,12 +32,12 @@ class Run:
                     self.loci.append(ri.ReferenceRADLocus(locus_id, chrom, None, start, end, line.strip()))
         with gzip.open(run_dir / 'rad_alleles/dropped_alleles.tsv.gz', 'rt') as fh:
             assert next(fh).split()[2:] == self.samples
-            self.dropped_log = set()
+            self.dropped_log = {}
             for line in fh:
                 locus_id, allele, *status = line.split()
                 for sample, value in zip(self.samples, status):
-                    if value == '1':
-                        self.dropped_log.add((sample, locus_id, int(allele[1:]) - 1))
+                    if value != '0':
+                        self.dropped_log[(sample, locus_id, int(allele[1:]) - 1)] = int(value)
 
     def cutsite_start(self, locus):
         enz = self.library_opts.renz_1
@@ -108,6 +108,7 @@ def test_alleles_can_be_rebuilt(run, strand):
     same position (see the open questions in DEVELOPMENT.md).
     '''
     compared = with_variants = several = 0
+    reasons = set()
     wrong = []
     site_len = len(run.library_opts.renz_1.cutsite)
     for locus in [ l for l in run.loci if l.dir == strand ]:
@@ -130,14 +131,18 @@ def test_alleles_can_be_rebuilt(run, strand):
                 if any( v[0] <= far_end + 20 and v[0] + len(v[1]) >= far_end - 20 for v in indels ):
                     continue
                 expected = expected_allele(run.genome[locus.chrom], locus, carried)
-                dropped = any( cut <= v[0] < cut + site_len for v in carried )
-                if run.library_opts.type == 'ddrad':
-                    dropped = dropped or not ri.double_digest(expected, run.library_opts.renz_2, run.library_opts)
+                dropped = int(any( cut <= v[0] < cut + site_len for v in carried ))
+                if not dropped and run.library_opts.type == 'ddrad' and not ri.double_digest(expected, run.library_opts.renz_2, run.library_opts):
+                    dropped = 2
+                reasons.add(dropped)
+                assert run.dropped_log.get((sample, locus.id, allele), 0) == dropped
                 compared += 1
                 with_variants += expected != locus.seq
                 if run.alleles[sample].get((locus.id, allele)) != (None if dropped else expected):
                     wrong.append((sample, locus.id, allele))
     assert compared > 50 and with_variants > 50 and several > 10, several
+    # Few alleles lose the second cutsite, so some runs do not have any
+    assert {0, 1} <= reasons
     assert not wrong, f'{len(wrong)} of {compared} alleles are wrong, e.g., {wrong[:3]}'
 
 
@@ -189,7 +194,7 @@ def test_dropped_allele_log_matches_alleles(run):
     missing = { (sample, locus.id, allele)
                 for sample in run.samples for locus in run.loci for allele in (0, 1)
                 if (locus.id, allele) not in run.alleles[sample] }
-    assert missing == run.dropped_log
+    assert missing == set(run.dropped_log)
 
 
 @pytest.mark.parametrize('column', [3, 4])

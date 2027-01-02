@@ -177,7 +177,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 450 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 451 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -486,6 +486,7 @@ Requested by Angel:
   - Dropped alleles are missing (`.`), instead of `*` and a `<DEL>` row as in the old format (Angel). The VCF specification (4.2 to 4.5) does not mention allele dropout: `*` is for alleles missing due to an overlapping deletion, `<DEL>` is a structural deletion, and `.` is used when a call cannot be made.
   - Variants in the part of the cutsite outside of the locus sequence are not included (Angel). The alleles that they drop are still missing in the other variants.
   - Tested by making all the alleles again from this VCF and the sequences of the loci
+  - `dropped_alleles.tsv.gz` is kept (Angel). It has all the dropped alleles, including those in loci without any variants in the VCF, e.g., if the only one is in the part of the cutsite outside of the locus. It also has the reason: `1` for the main cutsite, and `2` for the second.
 
 - [ ] **Incomplete digestion in ddRAD** (2026-12-27, to discuss). Loci with an earlier second cutsite are kept on purpose, since real datasets have fragments from incomplete digestions. The first cutsite should be sampled more often than the others.
   - Now, `sample_a_template` (`sequencing.py`) chooses any of the cutsites in the insert size range with the same probability. Cutsites before the range are ignored, so these loci have the same coverage as those without them.

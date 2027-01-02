@@ -125,6 +125,20 @@ def test_dropped_alleles(sdrad):
     assert ri.create_allele('C' + seq, [], 0, 0, sdrad)[2]
 
 
+def test_reasons_of_dropped_alleles(ddrad):
+    '''1 for the main cutsite, including if both are lost, and 2 for the second.'''
+    remainder = ddrad.renz_1.remainder
+    seq = remainder + 'A' * 300 + MSPI + 'A' * 100
+    second = len(remainder) + 300
+    cut = ri.RADVariant('t1p', 1, 'A', ['C'], '0101', [True])
+    lost = ri.RADVariant('t1p', second, 'C', ['T'], '0011')
+    dropped = [ ri.create_allele(seq, [cut, lost], allele, sample, ddrad)[2] for sample in (0, 1) for allele in (0, 1) ]
+    assert dropped == [0, 1, 2, 1]
+    # An insertion moves the second cutsite out of the insert size range
+    moved = ri.RADVariant('t1p', 50, 'A', ['A' + 'T' * 150], '11')
+    assert ri.create_allele(seq, [moved], 0, 0, ddrad)[2] == 2
+
+
 def test_variants_at_the_ends(sdrad):
     '''Variants outside of the locus are ignored, and deletions stop at its end.'''
     seq = sdrad.renz_1.remainder + 'ACGTACGT'

@@ -29,6 +29,10 @@ from .loci import double_digest
 from .utils import check_alleles_dir, make_out_dir
 from .variants import RADVariant, get_sample_indexes, write_loci_vcf
 
+# Reasons to drop an allele, as in `dropped_alleles.tsv.gz`. It is 0 if the allele is kept.
+DROPPED_MAIN_CUTSITE = 1
+DROPPED_SECOND_CUTSITE = 2
+
 def create_allele(
         ref_locus_sequence : str,
         locus_variants : list,
@@ -48,14 +52,15 @@ def create_allele(
     Returns:
         allele_seq : (str) Sequence of the allele. It is incomplete if a variant alters the main cutsite
         cigar :      (str) For now, the same in all the alleles (e.g., 1000M)
-        discard :    (bool) True if the allele is dropped
+        dropped :    (int) 0 if the allele is kept, 1 if it loses the main cutsite, or 2 if it does not
+                     have any second cutsites in the insert size range (only in ddRAD). If both, it is 1
     '''
     assert isinstance(library_opts, LibraryOptions)
     # One element per base. Insertions add bases to an element, and deletions make it empty.
     seq_list = list(ref_locus_sequence)
     # TODO: Set the CIGARs
     cigar = f'{library_opts.base_len}M'
-    discard = False
+    dropped = 0
     for variant in locus_variants:
         assert isinstance(variant, RADVariant)
         genotype = variant.get_genotype(sample_i, allele_i)
@@ -63,7 +68,7 @@ def create_allele(
             continue
         # The allele is dropped, so the other variants do not matter
         if variant.cut_variants[genotype-1]:
-            discard = True
+            dropped = DROPPED_MAIN_CUTSITE
             break
         # Skip variants outside of the sequence
         if not 0 <= variant.pos < len(seq_list):
@@ -77,12 +82,12 @@ def create_allele(
     allele_seq = ''.join(seq_list)
     # FIXME: New cutsites made by the variants of the allele do not shorten it
     if not allele_seq.startswith(library_opts.renz_1.remainder):
-        discard = True
+        dropped = DROPPED_MAIN_CUTSITE
     # Check the second cutsites. The result is None or empty if there are none.
-    if not discard and library_opts.type == 'ddrad':
+    if not dropped and library_opts.type == 'ddrad':
         if not double_digest(allele_seq, library_opts.renz_2, library_opts):
-            discard = True
-    return allele_seq, cigar, discard
+            dropped = DROPPED_SECOND_CUTSITE
+    return allele_seq, cigar, dropped
 
 def extract_sample_alleles(
         loci_dict : dict,
@@ -91,7 +96,7 @@ def extract_sample_alleles(
         sample_i : int,
         out_dir : str,
         library_opts : LibraryOptions=LibraryOptions(),
-        ploidy : int=2) -> set:
+        ploidy : int=2) -> dict:
     '''
     Make the alleles of all the loci in one sample, and save them to `<sample>.alleles.fa.gz`.
     Args:
@@ -103,18 +108,18 @@ def extract_sample_alleles(
         library_opts :      (LibraryOptions) Library options
         ploidy :            (int) Number of alleles per locus
     Returns:
-        dropped : (set) Dropped alleles, as (locus ID, allele index)
+        dropped : (dict) Dropped alleles, and the reason: { (locus ID, allele index) : 1 or 2 }. See `create_allele()`
     '''
-    dropped = set()
+    dropped = dict()
     with gzip.open(f'{out_dir}/{sample}.alleles.fa.gz', 'wt') as al_fasta:
         for chrom in sorted(loci_dict):
             for loc_id in sorted(loci_dict[chrom]):
                 locus = loci_dict[chrom][loc_id]
                 variants = rad_variants_dict.get(locus.id, []) # Some loci have no variants
                 for allele in range(ploidy):
-                    allele_seq, cigar, discard = create_allele(locus.seq, variants, allele, sample_i, library_opts)
-                    if discard:
-                        dropped.add((loc_id, allele))
+                    allele_seq, cigar, reason = create_allele(locus.seq, variants, allele, sample_i, library_opts)
+                    if reason:
+                        dropped[(loc_id, allele)] = reason
                         continue
                     al_fasta.write(f'>{locus.id}:{sample}:a{allele+1:d} cig={cigar}\n{allele_seq}\n')
     return dropped
@@ -140,8 +145,9 @@ def extract_rad_alleles(
         library_opts :      (LibraryOptions) Library options
         ploidy :            (int) Number of alleles per locus. Only 2 is supported
         log_f :             (file or None) Open file, for the table of dropped alleles: one row per
-                            locus and allele, and one column per sample, with 1 for the dropped
-                            alleles and 0 for the others. It is closed at the end
+                            locus and allele, and one column per sample, with 0 for the alleles
+                            that are kept, and the reason for the others (1 or 2, see `create_allele()`).
+                            It is closed at the end
     Returns:
         None
     '''
@@ -162,7 +168,7 @@ def extract_rad_alleles(
         log_f.write('\t'.join(['locus', 'allele', *sample_indexes]) + '\n')
         for loc_id in sorted( loc_id for loci in loci_dict.values() for loc_id in loci ):
             for allele in range(ploidy):
-                status = [ '1' if (loc_id, allele) in sample_dropped else '0' for sample_dropped in dropped.values() ]
+                status = [ str(sample_dropped.get((loc_id, allele), 0)) for sample_dropped in dropped.values() ]
                 log_f.write('\t'.join([loc_id, f'a{allele+1}'] + status) + '\n')
 
 def load_sample_alleles(sample_name : str, alleles_dir : str, library_opts : LibraryOptions=LibraryOptions()) -> list:
