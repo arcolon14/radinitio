@@ -28,6 +28,7 @@ import sys
 
 from .cigar import split_cigar_str
 from .genome import join_ids
+from .parallel import run_tasks
 from .population import read_popmap_samples
 from .sequencing import read_sample_pairs
 from .utils import __version__, make_out_dir, rev_comp
@@ -173,6 +174,26 @@ def write_sample_sam(
                 reverse = (is_negative, not is_negative)
             sam.write(format_sam_pair(name, sample, reference, alignments, sequences, qualities, reverse, details['insert_len']))
 
+def write_sam_in_coordinates(
+        sample : str,
+        coordinates : str,
+        out_dir : str,
+        reads_dir : str,
+        alleles_dir : str,
+        loci_positions : dict,
+        reference_lens : dict) -> None:
+    '''
+    Write one of the files of `write_sam_files()`: one sample, in one type of coordinates.
+    Args:
+        out_dir :        (str) Path to the output directory, with one directory per type of coordinates
+        reference_lens : (dict) Lengths of the references: { coordinates : { reference ID : length } }
+        The others are the same as in `write_sample_sam()`
+    Returns:
+        None
+    '''
+    write_sample_sam(sample, f'{out_dir}/{coordinates}/{sample}.sam', coordinates, reads_dir, alleles_dir,
+                     loci_positions, reference_lens[coordinates])
+
 def write_sam_files(
         out_dir : str,
         sam_format : str,
@@ -180,7 +201,8 @@ def write_sam_files(
         reads_dir : str,
         alleles_dir : str,
         loci_file : str,
-        chrom_lens : dict=None) -> None:
+        chrom_lens : dict=None,
+        cpus : int=1) -> None:
     '''
     Write the true alignments of the reads of all the samples (`<sample>.sam`), from the output of
     a run. The files are in the `genome` and `locus` directories, depending on their coordinates.
@@ -192,6 +214,7 @@ def write_sam_files(
         alleles_dir : (str) Path to the directory with the alleles (`rad_alleles`)
         loci_file :   (str) Path to the reference loci (`reference_rad_loci.fa.gz`)
         chrom_lens :  (dict) Length of each chromosome, in bp. Only needed for `genome` and `both`
+        cpus :        (int) Number of processes, each one with a different sample
     Returns:
         None
     '''
@@ -208,10 +231,11 @@ def write_sam_files(
             sys.exit(f'Error: The lengths of these chromosomes are needed to make the SAM files: {join_ids(missing)}')
     locus_lens = { locus_id : end - start + 1 for locus_id, (_, start, end) in loci_positions.items() }
     samples = read_popmap_samples(popmap_file)
+    out_dir = out_dir.rstrip('/')
+    tasks = []
     for coordinates in SAM_COORDINATES if sam_format == 'both' else [sam_format]:
-        sam_dir = f"{out_dir.rstrip('/')}/{coordinates}"
-        make_out_dir(sam_dir)
-        # TODO: Run samples in parallel
-        for sample in samples:
-            write_sample_sam(sample, f'{sam_dir}/{sample}.sam', coordinates, reads_dir, alleles_dir, loci_positions,
-                             chrom_lens if coordinates == 'genome' else locus_lens)
+        make_out_dir(f'{out_dir}/{coordinates}')
+        tasks += [ dict(sample=sample, coordinates=coordinates) for sample in samples ]
+    shared = dict(out_dir=out_dir, reads_dir=reads_dir, alleles_dir=alleles_dir, loci_positions=loci_positions,
+                  reference_lens={'genome' : chrom_lens, 'locus' : locus_lens})
+    run_tasks(write_sam_in_coordinates, tasks, shared, cpus)

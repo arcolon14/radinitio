@@ -34,6 +34,7 @@ from .cigar import build_template_cigar, get_template_details
 from .library import LibraryOptions
 from .loci import double_digest
 from .mutations import MutationModel
+from .parallel import run_tasks
 from .pcr import PCRDups
 from .population import read_popmap_samples
 from .rng import seed_task
@@ -241,6 +242,26 @@ def sequence_sample(
             clone_i += 1
             remaining_reads -= clone_size
 
+def load_and_sequence_sample(
+        sample : str,
+        out_dir : str,
+        alleles_dir : str,
+        library_opts : LibraryOptions,
+        mutation_opts : MutationModel,
+        pcr_opts : PCRDups,
+        seed : int=None) -> None:
+    '''
+    Sequence one sample of `sequence_library()`, with its own random seed.
+    Args:
+        sample : (str) Sample ID
+        The others are the same as in `sequence_library()`
+    Returns:
+        None
+    '''
+    alleles_list = load_sample_alleles(sample, alleles_dir, library_opts)
+    seed_task(seed, 'sequence_library', sample)
+    sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
+
 def sequence_library(
         out_dir : str,
         popmap_file : str,
@@ -248,7 +269,8 @@ def sequence_library(
         library_opts : LibraryOptions=LibraryOptions(),
         mutation_opts : MutationModel=MutationModel(),
         pcr_opts : PCRDups=PCRDups(),
-        seed : int=None) -> None:
+        seed : int=None,
+        cpus : int=1) -> None:
     '''
     Sequence the reads of all the samples.
     Args:
@@ -259,6 +281,7 @@ def sequence_library(
         mutation_opts : (MutationModel) Model used to choose the PCR mutations
         pcr_opts :      (PCRDups) Model for the sizes and errors of the clones
         seed :          (int) Main seed of the run. If None, the random state is not changed
+        cpus :          (int) Number of processes, each one with a different sample
     Returns:
         None
     '''
@@ -269,12 +292,10 @@ def sequence_library(
     make_out_dir(out_dir)
     alleles_dir = alleles_dir.rstrip('/')
     check_alleles_dir(alleles_dir)
-    # TODO: Run samples in parallel
     # TODO: Report the number of reads to the log
-    for sample in read_popmap_samples(popmap_file):
-        alleles_list = load_sample_alleles(sample, alleles_dir, library_opts)
-        seed_task(seed, 'sequence_library', sample)
-        sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
+    tasks = [ dict(sample=sample) for sample in read_popmap_samples(popmap_file) ]
+    shared = dict(out_dir=out_dir, alleles_dir=alleles_dir, library_opts=library_opts, mutation_opts=mutation_opts, pcr_opts=pcr_opts, seed=seed)
+    run_tasks(load_and_sequence_sample, tasks, shared, cpus)
 
 def read_sample_pairs(sample : str, reads_dir : str, alleles_dir : str):
     '''

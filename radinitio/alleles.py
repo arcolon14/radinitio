@@ -32,6 +32,7 @@ from .cigar import build_cigar
 from .genome import join_ids
 from .library import LibraryOptions
 from .loci import double_digest
+from .parallel import run_tasks
 from .utils import GZIP_LEVEL, check_alleles_dir, make_out_dir
 from .variants import RADVariant, get_sample_indexes, write_loci_vcf
 
@@ -141,7 +142,8 @@ def extract_rad_alleles(
         out_dir : str,
         library_opts : LibraryOptions=LibraryOptions(),
         ploidy : int=2,
-        log_f=None) -> None:
+        log_f=None,
+        cpus : int=1) -> None:
     '''
     Make the alleles of all the samples, with one file per sample, and a VCF with the variants of
     the loci (`rad_loci.vcf.gz`). See `write_loci_vcf()`.
@@ -157,6 +159,7 @@ def extract_rad_alleles(
                             locus and allele, and one column per sample, with 0 for the alleles
                             that are kept, and the reason for the others (1 or 2, see `create_allele()`).
                             It is closed at the end
+        cpus :              (int) Number of processes, each one with a different sample
     Returns:
         None
     '''
@@ -166,9 +169,9 @@ def extract_rad_alleles(
     out_dir = out_dir.rstrip('/')
     make_out_dir(out_dir)
     sample_indexes = get_sample_indexes(popmap_file, vcf_file)
-    # TODO: Run samples in parallel
-    dropped = { sample : extract_sample_alleles(loci_dict, rad_variants_dict, sample, sample_i, out_dir, library_opts, ploidy)
-                for sample, sample_i in sample_indexes.items() }
+    tasks = [ dict(sample=sample, sample_i=sample_i) for sample, sample_i in sample_indexes.items() ]
+    shared = dict(loci_dict=loci_dict, rad_variants_dict=rad_variants_dict, out_dir=out_dir, library_opts=library_opts, ploidy=ploidy)
+    dropped = dict(zip(sample_indexes, run_tasks(extract_sample_alleles, tasks, shared, cpus)))
     write_loci_vcf(loci_dict, rad_variants_dict, sample_indexes, dropped, f'{out_dir}/rad_loci.vcf.gz')
     if log_f is None:
         return

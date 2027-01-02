@@ -44,7 +44,7 @@ Next, in this order:
 - [ ] Fix the problems found in the review, in the order of section 11
 - [x] Add CIGARs to the alleles and reads (section 7)
 - [x] Optional SAM output for the reads (section 7)
-- [ ] Add multiprocessing
+- [ ] Add multiprocessing: done for the samples (`--cpus`), the chromosomes are next (section 6)
 - [ ] Run the tests automatically with GitHub Actions
 - [ ] Release 1.3.0
 
@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 506 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 523 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -214,6 +214,7 @@ With each module:
 - [x] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
 - [x] `test_cigar.py`, `test_dropout.py`: CIGARs of alleles, random reads, and templates, and dropout at the level of the reads
 - [x] `test_sam.py`: every base of the alignments matches the genome, loci, and VCF, both coordinates agree, and flags, mates, and tags
+- [x] `test_parallel.py`: same files and log with any number of processes, errors in a process, processes that are killed, and runs without a seed
 - [x] `test_command.py`: the help and README have all the options, with their default values, options that are not valid, and the output of each stage
 - [x] `test_sequencing.py`: reads match their allele when the error rate is 0, read 2 is reverse-complemented, sequencing errors along both reads, with and without barcodes, PCR mutations, clones, and samples with few alleles
 - [x] Options: settings that are not valid are rejected (library, mutation, demographic, PCR, and command-line options)
@@ -254,7 +255,8 @@ Later:
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `read_dropped_alleles`, `summarize_dropped_alleles`, `get_sample_dropped_alleles`, `report_dropped_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
 | [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `format_read`, `sequence_sample`, `sequence_library`, `read_sample_pairs`, `get_sample_templates` |
-| [x] | `sam.py` | `read_loci_positions`, `get_reference_length`, `convert_to_genome`, `format_sam_pair`, `write_sample_sam`, `write_sam_files` |
+| [x] | `sam.py` | `read_loci_positions`, `get_reference_length`, `convert_to_genome`, `format_sam_pair`, `write_sample_sam`, `write_sam_in_coordinates`, `write_sam_files` |
+| [x] | `parallel.py` | `check_cpus`, `run_tasks` (section 6) |
 | [x] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq`, and their common steps: `print_target_sequences`, `set_recombination_rates`, `simulate_variants`, `simulate_library` |
 | [x] | `dropout.py` | `ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log` (unused, see below) |
 
@@ -298,16 +300,18 @@ Speed of a prototype, with the same output files in all the cases:
 
 ### Plan
 
-The first commit is done. The others are proposed, and not started:
+Commits 1 and 2 are done. Commit 3 is not started:
 
 - [x] **Commit 1, compression.** All the compressed files use `GZIP_LEVEL`, which is now 4 instead of 6. **Decision:** the same level in all of them, without choosing one for each type of file. The contents of the files do not change.
-- [ ] **Commit 2, samples in parallel.** New `parallel.py` module with one function, which runs a task for each sample or chromosome, and returns the results in order. Use it in `extract_rad_alleles`, `sequence_library`, and `write_sam_files`. Add the option for the number of processes.
+- [x] **Commit 2, samples in parallel** (2027-01-02). `run_tasks` (`parallel.py`) runs a function for each task, and returns the results in order. It is used in `extract_rad_alleles`, `sequence_library`, and `write_sam_files`, with the `--cpus` option (`cpus` in Python).
 - [ ] **Commit 3, chromosomes in parallel.** In `sim_all_chromosomes`. The diversity is calculated in each process, and added in the order of the chromosomes, instead of returning the tree sequences.
 
 Design:
 
 - With one process (the default), nothing is started, and the code runs as now.
-- Only the standard library: `concurrent.futures.ProcessPoolExecutor`, with the `spawn` method in all the systems (recommended, to be confirmed). With `multiprocessing.Pool`, a run can hang if a process stops with `sys.exit()` or is killed, e.g., due to its memory. With `fork`, which is not safe with threads, the processes would also start with the same random state when there is no seed. Starting takes about 2 seconds. Use two pools per run: one for the chromosomes, and another for the alleles, reads, and SAM files. It cannot be only one, since the loci and variants, which are sent to each process when it starts, are not known until the chromosomes are done.
+- Only the standard library: `concurrent.futures.ProcessPoolExecutor`, with the `spawn` method in all the systems. With `multiprocessing.Pool`, a run can hang if a process stops with `sys.exit()` or is killed, e.g., due to its memory. With `fork`, which is not safe with threads, the processes would also start with the same random state when there is no seed.
+- Each step starts its own processes, and closes them when all its samples are done, before the next step. This frees their memory, and takes about 1.5 seconds per step, mostly to import the dependencies (`decoratio` imports `scipy.stats` and `matplotlib`).
+- The arguments shared by all the tasks, such as the loci and their variants, are saved to a temporary file, which each process reads once. Do not use `initargs` for them: starting a process waits until it has read its arguments, so with 14 MB they started one by one, 1.5 seconds apart.
 - Threads are not an option, since the global random generators are shared by all the threads of a process.
 - The results do not depend on the number of processes, since each sample and chromosome has its own seed (`seed_task`)
 - Only the main process writes to the log. The others return what they have to report.
@@ -316,13 +320,25 @@ Design:
 - Memory: each process has a copy of the loci and their variants for the alleles (14 MB in this run, before it is loaded). The chromosomes need the most: 340 MB for 4 Mb, and 570 MB for 12 Mb, with 10 samples. Large genomes may need fewer processes for the chromosomes than for the samples.
 - Python scripts that use several processes need `if __name__ == '__main__':`. This has to be in the README.
 
-Tests: same output files and log with 1 and 3 processes, errors in a process, more processes than samples, and runs without a seed.
+Decisions (Angel, 2027-01-02):
 
-To decide:
+- Standard library only
+- All the samples finish one step before the next one starts
+- Start and close the processes in each step
+- The option is `--cpus`, and the default is 1
 
-- [ ] Name of the option: `--cpus` (recommended), or `--threads` as in other programs, although they are processes. `-t` is already `--insert-stdev`.
-- [ ] Default: 1 (recommended), since shared servers and job schedulers do not expect more
-- [ ] Use the same number for the chromosomes, or a separate limit for them due to the memory. Recommended: the same, and explain it in the README.
+To decide, with commit 3: use the same number for the chromosomes, or a separate limit for them due to the memory. Recommended: the same, and explain it in the README.
+
+Time of `make_library_seq` with the genome above, with the same output files in both cases:
+
+| Step | 1 process | 4 processes |
+|---|---|---|
+| `extract_rad_alleles` | 3.4 s | 3.9 s |
+| `sequence_library` | 16.9 s | 6.8 s |
+| `write_sam_files` | 8.2 s | 4.1 s |
+| **Total** | 30.1 s | 16.5 s |
+
+The alleles of this run are too fast to gain from it: 0.3 seconds per sample, and the start takes longer. The gain is larger with more samples, loci, or coverage.
 
 Done:
 

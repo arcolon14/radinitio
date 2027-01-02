@@ -109,6 +109,9 @@ Additional options:
                           Runs with the same seed, inputs, and options produce the same
                           results. If not provided, a random seed is chosen and reported
                           in the log.  (default = None)
+    --cpus:               Number of processes used to make the alleles, the reads, and the SAM
+                          files. Each one works on a different sample. The results are the
+                          same with any number.  (default = 1)
     -V, --version:        Print program version.
     -h, --help:           Display this help message.
 
@@ -193,9 +196,9 @@ LIBRARY_OPTIONS = (
     'lib_min_dist', 'lib_base_len', 'lib_max_prop_n')
 UNUSED_OPTIONS = {
     'simulate' :         (),
-    'make_population' :  (*LIBRARY_OPTIONS, 'read_sam', 'pcr_model', *PCR_OPTIONS),
+    'make_population' :  (*LIBRARY_OPTIONS, 'read_sam', 'cpus', 'pcr_model', *PCR_OPTIONS),
     'make_library_seq' : POPULATION_OPTIONS,
-    'tally_rad_loci' :   (*POPULATION_OPTIONS, 'read_sam', 'pcr_model', *PCR_OPTIONS) }
+    'tally_rad_loci' :   (*POPULATION_OPTIONS, 'read_sam', 'cpus', 'pcr_model', *PCR_OPTIONS) }
 
 # Files and directories with the results of a run. The log is not one of them, since runs that stop
 # due to an error in the options or the input files only have a log.
@@ -385,6 +388,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(      '--read-sam',         type=str.lower, default=None, choices=ri.SAM_FORMATS)
     p.add_argument(      '--make-pop-sim-dir', default=None)
     p.add_argument(      '--seed',             type=seed_value, default=None)
+    p.add_argument(      '--cpus',             type=int, default=1)
     p.add_argument('-V', '--version',          action='version', version=f'radinitio version {VERSION}\n')
     p.add_argument('-j', '--min-insert',       type=int, default=None)
     p.add_argument('-x', '--max-insert',       type=int, default=None)
@@ -448,6 +452,8 @@ def parse_args() -> argparse.Namespace:
         sys.exit(f'Error: --mut-kappa ({args.mut_kappa}) must be larger than 0.')
     if not 0 <= args.genome_rec_rate < 1:
         sys.exit(f'Error: --genome-rec-rate ({args.genome_rec_rate:g}) must be 0 or more, and smaller than 1.')
+    if args.cpus < 1:
+        sys.exit(f'Error: --cpus ({args.cpus}) must be 1 or more.')
     check_pcr_options(args.pcr_model, given)
     if not os.path.isfile(args.genome):
         sys.exit(f"Error: '{args.genome}' not found")
@@ -521,6 +527,7 @@ def main() -> None:
                 pcr_opts=get_pcr_opts(args, library_opts),
                 seed=args.seed,
                 read_sam=args.read_sam,
+                cpus=args.cpus,
                 **options)
         else:
             ri.simulate(
@@ -532,6 +539,7 @@ def main() -> None:
                 pcr_opts=get_pcr_opts(args, library_opts),
                 seed=args.seed,
                 read_sam=args.read_sam,
+                cpus=args.cpus,
                 **options)
 
         print(f'\nradinitio.{pipeline} completed on {ri.now()}.', flush=True)

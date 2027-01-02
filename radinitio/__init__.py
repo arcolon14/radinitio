@@ -27,6 +27,7 @@ they can be used directly, e.g., `radinitio.simulate()`.
 
 from .utils import __version__, now, date, make_out_dir, check_alleles_dir, print_dependencies, rev_comp
 from .rng import derive_seed, seed_task
+from .parallel import check_cpus, run_tasks
 from .enzymes import known_enzymes, known_enz_names, known_enz_set, RestrictionEnzyme
 from .library import LibraryOptions
 from .genome import (
@@ -60,9 +61,9 @@ from .pcr import (
 from .sequencing import (
     read_sample_pairs, get_sample_templates, target_reads, sample_a_template, build_base_template_name,
     introduce_pcr_mutation, seq_error, sequence_read_pair, format_read, sequence_sample,
-    sequence_library)
+    load_and_sequence_sample, sequence_library)
 from .sam import (
-    SAM_FORMATS, read_loci_positions, get_reference_length, convert_to_genome, format_sam_pair, write_sample_sam, write_sam_files)
+    SAM_FORMATS, read_loci_positions, get_reference_length, convert_to_genome, format_sam_pair, write_sample_sam, write_sam_in_coordinates, write_sam_files)
 from .pipeline import (
     print_target_sequences, set_recombination_rates, simulate_variants, simulate_library,
     simulate, make_population, tally_rad_loci, make_library_seq)

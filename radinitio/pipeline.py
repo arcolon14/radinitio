@@ -31,6 +31,7 @@ from .genome import load_genome
 from .library import LibraryOptions
 from .loci import extract_reference_rad_loci
 from .mutations import MutationModel
+from .parallel import check_cpus
 from .pcr import PCRDups
 from .population import (
     PopulationOptions, get_population_options, print_msp_params, save_demography, sim_all_chromosomes, write_popmap)
@@ -119,7 +120,8 @@ def simulate_library(
         mutation_opts : MutationModel,
         pcr_opts : PCRDups,
         seed : int,
-        read_sam : str=None) -> None:
+        read_sam : str=None,
+        cpus : int=1) -> None:
     '''
     Extract the RAD loci and the alleles of each sample, and sequence them.
     Args:
@@ -134,6 +136,7 @@ def simulate_library(
         seed :           (int or None) Main seed of the run
         read_sam :       (str or None) Coordinates of the SAM files with the true alignments of the
                          reads: `genome`, `locus`, or `both`. None does not make them
+        cpus :           (int) Number of processes for the alleles, the reads, and the SAM files
     Returns:
         None
     '''
@@ -148,15 +151,15 @@ def simulate_library(
     # Closed by `extract_rad_alleles()`
     dropped_path = f'{rad_alleles_dir}/dropped_alleles.tsv.gz'
     allele_log = gzip.open(dropped_path, 'wt', compresslevel=GZIP_LEVEL)
-    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, f'{genome_vcf_dir}/ri_master.vcf.gz', rad_alleles_dir, library_opts, log_f=allele_log)
+    extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, f'{genome_vcf_dir}/ri_master.vcf.gz', rad_alleles_dir, library_opts, log_f=allele_log, cpus=cpus)
     report_dropped_alleles(dropped_path)
     pcr_opts.print_seq_clone_dist(out_dir)
     print('\nSequencing library...', flush=True)
-    sequence_library(f'{out_dir}/rad_reads', popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts, seed)
+    sequence_library(f'{out_dir}/rad_reads', popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts, seed, cpus)
     if read_sam is not None:
         print('\nWriting the alignments of the reads...', flush=True)
         write_sam_files(f'{out_dir}/rad_alignments', read_sam, popmap_file, f'{out_dir}/rad_reads', rad_alleles_dir,
-                        f'{out_dir}/ref_loci_vars/reference_rad_loci.fa.gz', { chrom.id : chrom.len for chrom in genome_dict.values() })
+                        f'{out_dir}/ref_loci_vars/reference_rad_loci.fa.gz', { chrom.id : chrom.len for chrom in genome_dict.values() }, cpus)
 
 def simulate(
         out_dir,
@@ -170,7 +173,8 @@ def simulate(
         min_seq_len = 0,
         seed = None,
         sim_out_fmt = 'trees',
-        read_sam = None):
+        read_sam = None,
+        cpus = 1):
     '''
     Run the whole pipeline: simulate the variants of a population, and then prepare and sequence a
     RAD library. This is the default of the `radinitio` command (`--simulate-all`).
@@ -191,6 +195,10 @@ def simulate(
                                 sequences) or `vcf`
         read_sam :              (str or None) Also save the true alignments of the reads, in SAM format,
                                 with the coordinates of the `genome`, the `locus`, or `both`
+        cpus :                  (int) Number of processes. Each one has a different sample when making the
+                                alleles, the reads, and the SAM files. The results are the same with any
+                                number. With more than 1, scripts must run their code inside
+                                `if __name__ == '__main__':`
     Returns:
         None
     '''
@@ -198,6 +206,7 @@ def simulate(
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
+    check_cpus(cpus)
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
 
@@ -214,7 +223,7 @@ def simulate(
         os.mkdir(f'{out_dir}/{name}')
     simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed, sim_out_fmt)
     simulate_library(out_dir, genome_dict, f'{out_dir}/ref_loci_vars', f'{out_dir}/popmap.tsv',
-                     library_opts, mutation_opts, pcr_opts, seed, read_sam)
+                     library_opts, mutation_opts, pcr_opts, seed, read_sam, cpus)
 
 def make_population(
         out_dir,
@@ -289,7 +298,8 @@ def make_library_seq(
         pcr_opts = PCRDups(),
         min_seq_len = 0,
         seed = None,
-        read_sam = None):
+        read_sam = None,
+        cpus = 1):
     '''
     Run only the second part of the pipeline: prepare and sequence a RAD library, with the variants
     of a previous run (`--make-library-seq`).
@@ -303,6 +313,7 @@ def make_library_seq(
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     assert isinstance(pcr_opts, PCRDups)
+    check_cpus(cpus)
     make_pop_sim_dir = make_pop_sim_dir.rstrip('/')
     assert out_dir != make_pop_sim_dir
     assert os.path.exists(genome_fa)
@@ -324,4 +335,4 @@ def make_library_seq(
     # After the input files are checked, so that the run can be repeated if there is an error in them
     for name in ['ref_loci_vars', 'rad_alleles', 'rad_reads']:
         os.mkdir(f'{out_dir}/{name}')
-    simulate_library(out_dir, genome_dict, genome_vcf_dir, popmap_file, library_opts, mutation_opts, pcr_opts, seed, read_sam)
+    simulate_library(out_dir, genome_dict, genome_vcf_dir, popmap_file, library_opts, mutation_opts, pcr_opts, seed, read_sam, cpus)
