@@ -58,9 +58,11 @@ from .pcr import (
     get_seq_pcr_error_lists, get_duplicate_only_distrib, calculate_perc_duplicates,
     check_input_pcrmodel_parameters, PCRDups)
 from .sequencing import (
-    get_sample_templates, target_reads, sample_a_template, build_base_template_name,
+    read_sample_pairs, get_sample_templates, target_reads, sample_a_template, build_base_template_name,
     introduce_pcr_mutation, seq_error, sequence_read_pair, format_read, sequence_sample,
     sequence_library)
+from .sam import (
+    SAM_FORMATS, read_loci_positions, get_reference_length, convert_to_genome, format_sam_pair, write_sample_sam, write_sam_files)
 from .pipeline import (
     print_target_sequences, set_recombination_rates, simulate_variants, simulate_library,
     simulate, make_population, tally_rad_loci, make_library_seq)

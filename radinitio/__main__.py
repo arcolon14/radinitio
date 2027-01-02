@@ -82,6 +82,9 @@ Library preparation/sequencing:
     -v, --coverage:       Sequencing depth of coverage.  (default = 20)
     -r, --read-length:    Sequence read length in bp.  (default = 150)
     -f, --read-out-fmt:   Format for the output reads, FASTA or FASTQ.  (default = 'fasta')
+    --read-sam:           Also save the true alignments of the reads, in SAM format, with the
+                          coordinates of the genome ('genome'), the RAD loci ('locus'), or
+                          one file for each ('both').  (default = None)
 
 PCR model options
     -c, --pcr-model:      PCR amplification model from decoratio. Available models are
@@ -190,14 +193,14 @@ LIBRARY_OPTIONS = (
     'lib_min_dist', 'lib_base_len', 'lib_max_prop_n')
 UNUSED_OPTIONS = {
     'simulate' :         (),
-    'make_population' :  (*LIBRARY_OPTIONS, 'pcr_model', *PCR_OPTIONS),
+    'make_population' :  (*LIBRARY_OPTIONS, 'read_sam', 'pcr_model', *PCR_OPTIONS),
     'make_library_seq' : POPULATION_OPTIONS,
-    'tally_rad_loci' :   (*POPULATION_OPTIONS, 'pcr_model', *PCR_OPTIONS) }
+    'tally_rad_loci' :   (*POPULATION_OPTIONS, 'read_sam', 'pcr_model', *PCR_OPTIONS) }
 
 # Files and directories with the results of a run. The log is not one of them, since runs that stop
 # due to an error in the options or the input files only have a log.
 # `msprime_vcfs` is from versions before 1.3.0
-RESULTS = ('msprime_variants', 'msprime_vcfs', 'ref_loci_vars', 'rad_alleles', 'rad_reads', 'popmap.tsv', 'demography.yaml', 'sequenced_clone_distrib.tsv')
+RESULTS = ('msprime_variants', 'msprime_vcfs', 'ref_loci_vars', 'rad_alleles', 'rad_reads', 'rad_alignments', 'popmap.tsv', 'demography.yaml', 'sequenced_clone_distrib.tsv')
 
 def option_name(dest : str) -> str:
     '''
@@ -379,6 +382,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument('-v', '--coverage',         type=int, default=20)
     p.add_argument('-r', '--read-length',      type=int, default=150)
     p.add_argument('-f', '--read-out-fmt',     type=str, default='fasta', choices=['fasta', 'fastq', 'FASTA', 'FASTQ'])
+    p.add_argument(      '--read-sam',         type=str.lower, default=None, choices=ri.SAM_FORMATS)
     p.add_argument(      '--make-pop-sim-dir', default=None)
     p.add_argument(      '--seed',             type=seed_value, default=None)
     p.add_argument('-V', '--version',          action='version', version=f'radinitio version {VERSION}\n')
@@ -516,6 +520,7 @@ def main() -> None:
                 mutation_opts=mutation_opts,
                 pcr_opts=get_pcr_opts(args, library_opts),
                 seed=args.seed,
+                read_sam=args.read_sam,
                 **options)
         else:
             ri.simulate(
@@ -526,6 +531,7 @@ def main() -> None:
                 mutation_opts=mutation_opts,
                 pcr_opts=get_pcr_opts(args, library_opts),
                 seed=args.seed,
+                read_sam=args.read_sam,
                 **options)
 
         print(f'\nradinitio.{pipeline} completed on {ri.now()}.', flush=True)

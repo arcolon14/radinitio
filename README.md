@@ -155,6 +155,8 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 `-f`, `--read-out-fmt` : (*str*) Format for the output reads, FASTA or FASTQ. (default = `fasta`)
 
+`--read-sam` : (*str*) Also save the true alignments of the reads, in SAM format, with the coordinates of the genome (`genome`), the RAD loci (`locus`), or one file for each (`both`). The reads are always saved. (default = `None`)
+
 #### PCR model options
 
 `-c`, `--pcr-model` : (*str*) PCR amplification model from **decoratio**. Available models are log-normal (`lognormal`), log-skew-normal (`logskewnormal`), inherited efficiency (`inheff`), and inherited efficiency beta (`inheffbeta`). (default = `None`)
@@ -807,8 +809,7 @@ ri_pop1_07.1.fa.gz  ri_pop2_04.1.fa.gz
 ri_pop1_07.2.fa.gz  ri_pop2_04.2.fa.gz
 
 output_directory/ref_loci_vars:
-reference_rad_loci_SbfI.fa.gz     ri_master.vcf.gz
-reference_rad_loci_SbfI.stats.gz
+reference_rad_loci.fa.gz  reference_rad_loci.stats.gz  ri_master.vcf.gz
 ```
 
 ### Top level directory
@@ -1090,7 +1091,57 @@ For each read pair, `details` has:
 * `overlap`: the number of bases of the insert that are in both reads.
 * `read1` and `read2`: the first position of each read in the reference locus (starting from 1), and its CIGAR.
 
+The exact alignment of each read can also be saved in SAM format, see [below](#read-alignments).
+
 The contents of `rad_reads/` contain the main output of RADinitio. These reads behave as empirical paired-end reads and are fully compatible with the majority of bioinformatic software. Reads can be exported in both fasta (default) and fastq formats, as specified by the `--read-out-fmt` option in the `radinitio` wrapper. Both output formats report the sample allele information, as well as the identity of PCR clones.
+
+### Read alignments
+
+With the `--read-sam` option, RADinitio also saves the true alignments of the reads, in SAM format, to the `rad_alignments/` directory. These are the positions from which the reads were simulated, not the result of an aligner. The reads in `rad_reads/` are always saved, and are the same with and without this option.
+
+```sh
+radinitio --genome ./genome/reference.fa.gz --out-dir ./output/ --read-sam both
+```
+
+There is one file per sample in each directory:
+
+* `rad_alignments/genome/<sample>.sam` (`--read-sam genome` or `both`): the reference is the genome. It can be compared with the same reads after aligning them to the genome, and has the same positions as `ri_master.vcf.gz`.
+* `rad_alignments/locus/<sample>.sam` (`--read-sam locus` or `both`): the reference is the RAD loci in `reference_rad_loci.fa.gz`. All the loci start from the cutsite, including those in the negative strand, so the forward reads are always in the forward strand. It has the same positions as `rad_loci.vcf.gz`.
+
+Each read has its own position and CIGAR, without the `N` of the read names. In addition to the standard columns, the alignments have these tags:
+
+* `RG`: the sample.
+* `MI`: the number of the clone. Reads of the same sample with the same number are PCR duplicates. They are not marked as duplicates in the SAM flag, since many programs ignore marked reads.
+* `XI`: the exact insert size. The template length (`TLEN`) is in bases of the reference, so it is different if there are indels.
+
+The name of each alignment is that of the read, without the `/1` or `/2`, as in the output of aligners. The two reads of a pair have the same name, and the SAM flag shows which one is the forward (`0x40`) and the paired read (`0x80`). The CIGAR in the name is the one shared by the pair, in the direction of the locus, while the sixth column has the CIGAR of each read, in the direction of the reference.
+
+The mapping quality is 60 in all the reads. The alignments are in the same order as the reads.
+
+**NOTE:** The SAM files are plain text, without compression, so they can be much larger than the reads. We recommend converting them to sorted BAM files with [samtools](https://www.htslib.org/), and then deleting the SAM files:
+
+```sh
+samtools sort -o ri_pop1_01.bam rad_alignments/genome/ri_pop1_01.sam
+samtools index ri_pop1_01.bam
+```
+
+When comparing them with an aligner, note that the same indel can be placed in several positions of a repeat, and that aligners can clip or misplace the ends of reads with indels near them. In these cases the positions are different, even if the read is in the right place.
+
+The files can also be made after a run, in Python. The lengths of the chromosomes are only needed for the coordinates of the genome:
+
+```python
+import radinitio
+
+genome = radinitio.load_genome('genome/reference.fa.gz')
+radinitio.write_sam_files(
+    out_dir='output_directory/rad_alignments',
+    sam_format='both',
+    popmap_file='output_directory/popmap.tsv',
+    reads_dir='output_directory/rad_reads',
+    alleles_dir='output_directory/rad_alleles',
+    loci_file='output_directory/ref_loci_vars/reference_rad_loci.fa.gz',
+    chrom_lens={ chrom_id : chrom.len for chrom_id, chrom in genome.items() })
+```
 
 ## Questions?
 
@@ -1115,6 +1166,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: The log now has a summary of the dropped alleles. `summarize_dropped_alleles()` gives the numbers of each sample and each locus in Python, and `get_sample_dropped_alleles()` the dropped alleles of one sample.
 * Feature: The headers of the alleles now have their real CIGAR, aligned to the reference locus (e.g., `cig=300M2D698M`). Previously, all the alleles had the same one, even with indels.
 * Feature: The names of the reads now have the CIGAR of their template molecule, before the number of the clone (e.g., `t5n:ri_pop1_01:a2:145M60N150M:1:1/1`). It shows where the two reads are in the reference locus, with an `N` for the bases between them. `get_sample_templates()` gives the exact insert sizes in Python. Scripts that split the names of the reads need to be updated, as they now have one more field.
+* Feature: Added the `--read-sam` option to save the true alignments of the reads in SAM format, with the coordinates of the genome, the RAD loci, or one file for each. `write_sam_files()` makes them from a finished run in Python. The reads are always saved.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.

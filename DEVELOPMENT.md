@@ -43,7 +43,7 @@ Next, in this order:
 
 - [ ] Fix the problems found in the review, in the order of section 11
 - [x] Add CIGARs to the alleles and reads (section 7)
-- [ ] Optional SAM output for the reads (section 7)
+- [x] Optional SAM output for the reads (section 7)
 - [ ] Add multiprocessing
 - [ ] Run the tests automatically with GitHub Actions
 - [ ] Release 1.3.0
@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 487 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 506 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -213,6 +213,7 @@ With each module:
 - [x] Loci: limits of the ddRAD insert range
 - [x] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
 - [x] `test_cigar.py`, `test_dropout.py`: CIGARs of alleles, random reads, and templates, and dropout at the level of the reads
+- [x] `test_sam.py`: every base of the alignments matches the genome, loci, and VCF, both coordinates agree, and flags, mates, and tags
 - [x] `test_command.py`: the help and README have all the options, with their default values, options that are not valid, and the output of each stage
 - [x] `test_sequencing.py`: reads match their allele when the error rate is 0, read 2 is reverse-complemented, sequencing errors along both reads, with and without barcodes, PCR mutations, clones, and samples with few alleles
 - [x] Options: settings that are not valid are rejected (library, mutation, demographic, PCR, and command-line options)
@@ -252,7 +253,8 @@ Later:
 | [x] | `cigar.py` | `build_cigar`, `split_cigar_str`, `extract_read_cigar`, `build_template_cigar`, `get_template_details` (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `read_dropped_alleles`, `summarize_dropped_alleles`, `get_sample_dropped_alleles`, `report_dropped_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
-| [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `format_read`, `sequence_sample`, `sequence_library`, `get_sample_templates` |
+| [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `format_read`, `sequence_sample`, `sequence_library`, `read_sample_pairs`, `get_sample_templates` |
+| [x] | `sam.py` | `read_loci_positions`, `get_reference_length`, `convert_to_genome`, `format_sam_pair`, `write_sample_sam`, `write_sam_files` |
 | [x] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq`, and their common steps: `print_target_sequences`, `set_recombination_rates`, `simulate_variants`, `simulate_library` |
 | [x] | `dropout.py` | `ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log` (unused, see below) |
 
@@ -289,12 +291,17 @@ CIGARs were removed from the read names in May 2019 (commit `1cb6f28`). Until ve
 - [x] The `N` hides the indels between the reads, so `get_template_details` and `get_sample_templates` find the exact insert size and gap, from the CIGAR of the allele. They are only in Python.
 - [x] `extract_read_cigar` returns the position in the locus and a standard CIGAR, instead of the `H` clips
 - [x] Test by placing every base of the reads in the reference locus with the CIGAR, and comparing the mismatches with the VCF
-- [ ] Optional SAM/BAM file with the reads, which does not have the limitations of the shared CIGAR. To decide: positions in the locus or in the genome. To compare with aligned reads they must be in the genome.
+- [x] Optional SAM files with the true alignments of the reads (`--read-sam`, `sam.py`), without the limitations of the shared CIGAR. **Decisions:**
+  - Two coordinates: the genome, to compare with aligned reads, and the locus, with positions from the cutsite. Off by default, and the reads are always written.
+  - Made from the files with the reads and alleles, so they do not change the results of a seed, and can be made after a run
+  - Plain text SAM, without compression, so that users can compress them with `samtools`. They are written in Python. `pysam` is not a dependency for now, so there is no BAM output.
+  - PCR duplicates are not marked in the flag. The clone is in the `MI` tag.
+- [x] Compared with `bwa mem` (2027-01-01, 22,660 reads with 10% indels): same chromosome and strand in all the reads, and same position in 99.8%. The mate information is the same as in `samtools fixmate`.
 
 Other code worth recovering:
 
 - [x] Position logic for negative-strand indels, from `extract_rad_loci.py` (bug 6)
-- [ ] SAM output with the true position of each read, from `radsims-fa2sam`. The leading and trailing `H` values count reference bases, so they must be converted to standard SAM. It also needs mate information and support for chromosome names with `.` or `-`.
+- [x] SAM output with the true position of each read, from `radsims-fa2sam` (now `sam.py`, see above)
 - [x] Per-locus VCF, including dropped alleles (section 9), from `extract_rad_loci.py`
 - [ ] Number of template molecules from ng of DNA, from `total_molecules_per_sample` in `extract_rad_reads.py`. The copy in `pcr.py` was removed, so this is the only one.
 - [ ] Label loci with a cutsite missing in all samples (`rm_fixed_absence`), from `extract_rad_loci.py`

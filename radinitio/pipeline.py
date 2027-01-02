@@ -34,6 +34,7 @@ from .mutations import MutationModel
 from .pcr import PCRDups
 from .population import (
     PopulationOptions, get_population_options, print_msp_params, save_demography, sim_all_chromosomes, write_popmap)
+from .sam import write_sam_files
 from .sequencing import sequence_library
 from .variants import create_rad_pos_set_dict, filter_rad_variants, get_sample_indexes, merge_vcf
 
@@ -116,7 +117,8 @@ def simulate_library(
         library_opts : LibraryOptions,
         mutation_opts : MutationModel,
         pcr_opts : PCRDups,
-        seed : int) -> None:
+        seed : int,
+        read_sam : str=None) -> None:
     '''
     Extract the RAD loci and the alleles of each sample, and sequence them.
     Args:
@@ -129,6 +131,8 @@ def simulate_library(
         mutation_opts :  (MutationModel) Model used to choose the PCR mutations
         pcr_opts :       (PCRDups) Model for the PCR duplicates and errors
         seed :           (int or None) Main seed of the run
+        read_sam :       (str or None) Coordinates of the SAM files with the true alignments of the
+                         reads: `genome`, `locus`, or `both`. None does not make them
     Returns:
         None
     '''
@@ -148,6 +152,10 @@ def simulate_library(
     pcr_opts.print_seq_clone_dist(out_dir)
     print('\nSequencing library...', flush=True)
     sequence_library(f'{out_dir}/rad_reads', popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts, seed)
+    if read_sam is not None:
+        print('\nWriting the alignments of the reads...', flush=True)
+        write_sam_files(f'{out_dir}/rad_alignments', read_sam, popmap_file, f'{out_dir}/rad_reads', rad_alleles_dir,
+                        f'{out_dir}/ref_loci_vars/reference_rad_loci.fa.gz', { chrom.id : chrom.len for chrom in genome_dict.values() })
 
 def simulate(
         out_dir,
@@ -160,7 +168,8 @@ def simulate(
         pcr_opts = PCRDups(),
         min_seq_len = 0,
         seed = None,
-        sim_out_fmt = 'trees'):
+        sim_out_fmt = 'trees',
+        read_sam = None):
     '''
     Run the whole pipeline: simulate the variants of a population, and then prepare and sequence a
     RAD library. This is the default of the `radinitio` command (`--simulate-all`).
@@ -179,6 +188,8 @@ def simulate(
         seed :                  (int) Main seed of the run. If None, the results are not repeatable
         sim_out_fmt :           (str) Format of the simulated variants of each chromosome: `trees` (tree
                                 sequences) or `vcf`
+        read_sam :              (str or None) Also save the true alignments of the reads, in SAM format,
+                                with the coordinates of the `genome`, the `locus`, or `both`
     Returns:
         None
     '''
@@ -202,7 +213,7 @@ def simulate(
         os.mkdir(f'{out_dir}/{name}')
     simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed, sim_out_fmt)
     simulate_library(out_dir, genome_dict, f'{out_dir}/ref_loci_vars', f'{out_dir}/popmap.tsv',
-                     library_opts, mutation_opts, pcr_opts, seed)
+                     library_opts, mutation_opts, pcr_opts, seed, read_sam)
 
 def make_population(
         out_dir,
@@ -276,7 +287,8 @@ def make_library_seq(
         mutation_opts = MutationModel(),
         pcr_opts = PCRDups(),
         min_seq_len = 0,
-        seed = None):
+        seed = None,
+        read_sam = None):
     '''
     Run only the second part of the pipeline: prepare and sequence a RAD library, with the variants
     of a previous run (`--make-library-seq`).
@@ -311,4 +323,4 @@ def make_library_seq(
     # After the input files are checked, so that the run can be repeated if there is an error in them
     for name in ['ref_loci_vars', 'rad_alleles', 'rad_reads']:
         os.mkdir(f'{out_dir}/{name}')
-    simulate_library(out_dir, genome_dict, genome_vcf_dir, popmap_file, library_opts, mutation_opts, pcr_opts, seed)
+    simulate_library(out_dir, genome_dict, genome_vcf_dir, popmap_file, library_opts, mutation_opts, pcr_opts, seed, read_sam)

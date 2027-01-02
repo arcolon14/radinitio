@@ -276,18 +276,20 @@ def sequence_library(
         seed_task(seed, 'sequence_library', sample)
         sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
 
-def get_sample_templates(sample : str, reads_dir : str, alleles_dir : str):
+def read_sample_pairs(sample : str, reads_dir : str, alleles_dir : str):
     '''
-    Find the exact insert size of each read pair of a sample, and the gap between the reads. It
-    combines the CIGARs in the names of the reads and those of the alleles. Exits if the files are
-    missing, or if they are not from the same simulation.
+    Read the pairs of a sample, and find the position of each read in its locus. It combines the
+    CIGARs in the names of the reads and those of the alleles. Exits if the files are missing, or
+    if they are not from the same simulation.
     Args:
         sample :      (str) Sample ID
         reads_dir :   (str) Path to the directory with the reads (`rad_reads`)
         alleles_dir : (str) Path to the directory with the alleles (`rad_alleles`)
     Yields:
-        name :    (str) Name of the read pair, without `/1` or `/2`
-        details : (dict) Insert size, gap, and the position and CIGAR of each read, see `get_template_details()`
+        name :      (str) Name of the read pair, without `/1` or `/2`
+        sequences : (list) Sequence of each read
+        qualities : (list) Qualities of each read, or `*` in FASTA files
+        details :   (dict) Insert size, gap, and the position and CIGAR of each read, see `get_template_details()`
     '''
     suffixes = [ suffix for suffix in ('fa', 'fq') if os.path.exists(f'{reads_dir}/{sample}.1.{suffix}.gz') ]
     if len(suffixes) != 1:
@@ -298,12 +300,26 @@ def get_sample_templates(sample : str, reads_dir : str, alleles_dir : str):
     lines_per_read = {'fa' : 2, 'fq' : 4}[suffixes[0]]
     with gzip.open(f'{reads_dir}/{sample}.1.{suffixes[0]}.gz', 'rt') as reads1, \
          gzip.open(f'{reads_dir}/{sample}.2.{suffixes[0]}.gz', 'rt') as reads2:
-        for i, (line1, line2) in enumerate(zip(reads1, reads2)):
-            if i % lines_per_read == 0:
-                name = line1[1:].rstrip('\n').removesuffix('/1')
-            elif i % lines_per_read == 1:
-                fields = name.split(':')
-                allele = ':'.join(fields[:3])
-                if len(fields) != 6 or allele not in cigars:
-                    sys.exit(f"Error: The allele and CIGAR of the read '{name}' were not found. The reads and alleles must be from the same simulation, made with version 1.3.0 or higher.")
-                yield name, get_template_details(fields[3], cigars[allele], len(line1.rstrip('\n')), len(line2.rstrip('\n')))
+        lines = ( (line1.rstrip('\n'), line2.rstrip('\n')) for line1, line2 in zip(reads1, reads2) )
+        # Each record has the lines of the two reads: names, sequences, and qualities (only in FASTQ)
+        for record in zip(*[lines] * lines_per_read):
+            name = record[0][0][1:].removesuffix('/1')
+            sequences = list(record[1])
+            qualities = list(record[3]) if lines_per_read == 4 else ['*', '*']
+            fields = name.split(':')
+            allele = ':'.join(fields[:3])
+            if len(fields) != 6 or allele not in cigars:
+                sys.exit(f"Error: The allele and CIGAR of the read '{name}' were not found. The reads and alleles must be from the same simulation, made with version 1.3.0 or higher.")
+            yield name, sequences, qualities, get_template_details(fields[3], cigars[allele], *map(len, sequences))
+
+def get_sample_templates(sample : str, reads_dir : str, alleles_dir : str):
+    '''
+    Find the exact insert size of each read pair of a sample, and the gap between the reads.
+    Args:
+        Same as in `read_sample_pairs()`
+    Yields:
+        name :    (str) Name of the read pair, without `/1` or `/2`
+        details : (dict) Insert size, gap, and the position and CIGAR of each read, see `get_template_details()`
+    '''
+    for name, _, _, details in read_sample_pairs(sample, reads_dir, alleles_dir):
+        yield name, details
