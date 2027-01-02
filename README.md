@@ -994,9 +994,13 @@ If you have any questions or are encountering any problems when running **RADini
 * Bug Fix: Demographic parameters are now checked. Previously, runs without migration between populations, or with a negative growth rate, could continue forever without any message.
 * Bug Fix: Simulations no longer have several variants at the same position.
 * Bug Fix: Variants are no longer simulated in regions with Ns, and the reported diversity does not include these regions.
+* Bug Fix: Sequencing errors in the reverse reads now increase towards the 3' end, as in the forward reads. Previously, they were more frequent at the start of the reverse reads. This affected previous releases, but not the total number of errors.
+* Bug Fix: The bases after a barcode now have the sequencing error rate of their position in the whole read, and PCR errors are only added to the bases that are sequenced.
+* Bug Fix: Each allele now has half of the coverage of a locus. Previously, one allele was not counted in samples with an odd number of them, so samples with a single allele had no reads. In FASTQ format, samples without alleles no longer stop the run.
 * Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
 * Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
 * Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.
+* Other: Reads are now written faster, with a lower compression level. The files are slightly larger.
 
 ### RADinitio `1.2.5` - 2026 Dec 27
 

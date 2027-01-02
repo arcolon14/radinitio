@@ -58,6 +58,8 @@ class LibraryOptions:
                             plus or minus two standard deviations
         cov, rlen :         (int) Coverage and read length
         bar_len, bar2_len : (int) Lengths of the barcodes
+        fw_len, rv_len :    (int) Bases of the insert in the forward and reverse reads, i.e., the
+                            read length without the barcode
         ierr, ferr :        (float) Probabilities of a sequencing error
         err_probs :         (tuple) Error probability at each position of a read, as integers:
                             (scale, array of probabilities x scale)
@@ -122,6 +124,8 @@ class LibraryOptions:
         assert barcode2_len < self.rlen, f"Barcode 2 length ({barcode_len}) must be smaller than read length ({self.rlen})"
         self.bar_len = barcode_len
         self.bar2_len = barcode2_len
+        self.fw_len = self.rlen - self.bar_len
+        self.rv_len = self.rlen - self.bar2_len
         # Sequencing error parameters
         assert 0.0 <= ierr < 1.0, f"Probability of error at the 5' end ({ierr}) must be between 0 and 1"
         assert 0.0 <= ferr < 1.0, f"Probability of error at the 3' end ({ferr}) must be between 0 and 1"

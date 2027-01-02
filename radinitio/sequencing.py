@@ -38,16 +38,19 @@ from .population import read_popmap_samples
 from .rng import seed_task
 from .utils import rev_comp
 
+# Compression of the reads. The default level (9) is about three times slower, for files 7% smaller
+GZIP_LEVEL = 6
+
 def target_reads(n_alleles : int, coverage : float) -> int:
     '''
     Number of read pairs to sequence in a sample.
     Args:
-        n_alleles : (int) Number of alleles, without the dropped ones. There are two per locus
+        n_alleles : (int) Number of alleles, without the dropped ones. Each one is half a locus
         coverage :  (int or float) Mean number of read pairs per locus
     Returns:
         n_reads : (int) Number of read pairs
     '''
-    return int((n_alleles // 2) * coverage)
+    return int(n_alleles * coverage / 2)
 
 def sample_a_template(alleles_list : list, library_opts : LibraryOptions=LibraryOptions()) -> tuple:
     '''
@@ -108,7 +111,8 @@ def introduce_pcr_mutation(
         library_opts : LibraryOptions=LibraryOptions(),
         mutation_opts : MutationModel=MutationModel()) -> str:
     '''
-    Mutate a random base of a template molecule, in the parts sequenced by the reads.
+    Mutate a random base of a template molecule, in the parts sequenced by the reads. These do not
+    include the bases lost to the barcodes.
     Args:
         seq :           (str) Sequence of the allele
         insert_len :    (int) Size of the insert, in bp
@@ -120,7 +124,7 @@ def introduce_pcr_mutation(
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
     # Positions of the forward and reverse reads
-    read_regions = list(range(0, library_opts.rlen)) + list(range((insert_len - library_opts.rlen), insert_len))
+    read_regions = list(range(0, library_opts.fw_len)) + list(range((insert_len - library_opts.rv_len), insert_len))
     pos = random.choice(read_regions)
     return seq[:pos] + mutation_opts.random_mutation(seq[pos]) + seq[pos+1:]
 
@@ -128,8 +132,9 @@ def seq_error(seq : str, err_probs : tuple, mutation_opts : MutationModel=Mutati
     '''
     Add sequencing errors to a sequence.
     Args:
-        seq :           (str) Sequence, with the same length as the reads
-        err_probs :     (tuple) Error probability at each position, see `LibraryOptions`
+        seq :           (str) Sequence, in the direction of the read
+        err_probs :     (tuple) Maximum value, and error probability at each position of the
+                        sequence, see `LibraryOptions`
         mutation_opts : (MutationModel) Model used to choose the new bases
     Returns:
         new_seq : (str) Sequence with errors
@@ -148,8 +153,9 @@ def seq_error(seq : str, err_probs : tuple, mutation_opts : MutationModel=Mutati
 
 def sequence_read_pair(allele : tuple, insert_len : int, library_opts : LibraryOptions=LibraryOptions()) -> tuple:
     '''
-    Sequence both ends of a template molecule, with sequencing errors. The reads are shorter than
-    the read length if there are barcodes, since these are not included.
+    Sequence both ends of a template molecule, with sequencing errors. Barcodes are at the start of
+    the reads, but are not included, so the reads are shorter than the read length. The bases after
+    a barcode have the error probabilities of their position in the whole read.
     Args:
         allele :       (tuple) Header and sequence of the allele
         insert_len :   (int) Size of the insert, in bp
@@ -160,12 +166,13 @@ def sequence_read_pair(allele : tuple, insert_len : int, library_opts : LibraryO
                   complement of the allele
     '''
     assert isinstance(library_opts, LibraryOptions)
-    read_len = library_opts.rlen
-    fw_read = seq_error(allele[1][:read_len], library_opts.err_probs)
-    # FIXME: Errors are added before the reverse complement, so they are more frequent at the start of the reverse read
-    rv_read = rev_comp(seq_error(allele[1][insert_len-read_len:insert_len], library_opts.err_probs))
-    # FIXME: Barcodes are at the start of the reads, but the bases (and their error probabilities) are removed from the end
-    return fw_read[:read_len - library_opts.bar_len], rv_read[:read_len - library_opts.bar2_len]
+    max_value, probabilities = library_opts.err_probs
+    fw_seq = allele[1][:library_opts.fw_len]
+    # The errors depend on the direction of the read, so they are added after the reverse complement
+    rv_seq = rev_comp(allele[1][insert_len - library_opts.rv_len:insert_len])
+    fw_read = seq_error(fw_seq, (max_value, probabilities[library_opts.bar_len:]))
+    rv_read = seq_error(rv_seq, (max_value, probabilities[library_opts.bar2_len:]))
+    return fw_read, rv_read
 
 def format_read(name : str, seq : str, out_fmt : str, score : str) -> str:
     '''
@@ -217,12 +224,8 @@ def sequence_sample(
     score = chr(def_score + phred_offet)
     remaining_reads = target_reads(len(alleles_list), library_opts.cov)
     clone_i = 0
-    with gzip.open(f'{out_dir}/{sample_n}.1.{suffix}.gz', 'wt') as reads1, \
-         gzip.open(f'{out_dir}/{sample_n}.2.{suffix}.gz', 'wt') as reads2:
-        if out_fmt == 'fastq':
-            # FIXME: This read pair is not used. Removing it changes the reads made by a given seed.
-            # It also fails if the sample has no alleles.
-            sequence_read_pair(*sample_a_template(alleles_list, library_opts), library_opts)
+    with gzip.open(f'{out_dir}/{sample_n}.1.{suffix}.gz', 'wt', compresslevel=GZIP_LEVEL) as reads1, \
+         gzip.open(f'{out_dir}/{sample_n}.2.{suffix}.gz', 'wt', compresslevel=GZIP_LEVEL) as reads2:
         while remaining_reads > 0:
             # Each clone starts from a random template
             allele, insert_len = sample_a_template(alleles_list, library_opts)

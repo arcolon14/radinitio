@@ -42,7 +42,7 @@ def read_records(path, lines_per_read):
     return [ lines[i:i+lines_per_read] for i in range(0, len(lines), lines_per_read) ]
 
 
-@pytest.mark.parametrize('n_alleles, coverage, expected', [(0, 20, 0), (10, 20, 100), (11, 20, 100), (4, 2.5, 5)])
+@pytest.mark.parametrize('n_alleles, coverage, expected', [(0, 20, 0), (10, 20, 100), (11, 20, 110), (1, 20, 10), (4, 2.5, 5)])
 def test_number_of_reads(n_alleles, coverage, expected):
     assert ri.target_reads(n_alleles, coverage) == expected
 
@@ -105,9 +105,34 @@ def test_sequencing_errors():
     assert np.all(np.abs(errors / n - expected) < 5 * np.sqrt(expected * (1 - expected) / n))
 
 
-def test_pcr_mutations():
-    '''One substitution, in the positions of the reads.'''
-    opts = library(read_len=100)
+@pytest.mark.parametrize('barcodes', [(0, 0), (5, 0), (0, 8), (6, 6)])
+def test_errors_along_reads(barcodes):
+    '''In both reads, errors increase from the start to the end. The barcode has the first positions.'''
+    opts = library(read_len=100, ierr=0.01, ferr=0.2, barcode_len=barcodes[0], barcode2_len=barcodes[1])
+    seq = random_sequence(1000, seed=1)
+    n = 5000
+    pairs = [ ri.sequence_read_pair(('t0p:one:a1 cig=1000M', seq), 400, opts) for _ in range(n) ]
+    for read_i, (barcode_len, template) in enumerate(zip(barcodes, (seq, ri.rev_comp(seq[:400])))):
+        reads = np.array([ list(pair[read_i]) for pair in pairs ])
+        assert reads.shape == (n, 100 - barcode_len)
+        errors = (reads != np.array(list(template[:100 - barcode_len]))).mean(axis=0)
+        expected = np.linspace(0.01, 0.2, 100)[barcode_len:]
+        assert np.all(np.abs(errors - expected) < 5 * np.sqrt(expected * (1 - expected) / n))
+
+
+@pytest.mark.parametrize('out_fmt, suffix', [('fasta', 'fa'), ('fastq', 'fq')])
+@pytest.mark.parametrize('n_alleles', [0, 1])
+def test_samples_with_few_alleles(tmp_path, out_fmt, suffix, n_alleles):
+    '''One allele has half of the coverage of a locus. Without alleles, the files are empty.'''
+    ri.sequence_sample('one', str(tmp_path), make_alleles()[:n_alleles], library(output_format=out_fmt))
+    for i in (1, 2):
+        assert len(read_records(tmp_path / f'one.{i}.{suffix}.gz', {'fa' : 2, 'fq' : 4}[suffix])) == 5 * n_alleles
+
+
+@pytest.mark.parametrize('barcodes', [(0, 0), (5, 8)])
+def test_pcr_mutations(barcodes):
+    '''One substitution, in the positions of the reads, without those lost to the barcodes.'''
+    opts = library(read_len=100, barcode_len=barcodes[0], barcode2_len=barcodes[1])
     seq = random_sequence(1000, seed=1)
     positions = set()
     for _ in range(3000):
@@ -116,7 +141,7 @@ def test_pcr_mutations():
         changed = [ i for i, (a, b) in enumerate(zip(mutated, seq)) if a != b ]
         assert len(changed) == 1
         positions.add(changed[0])
-    assert positions == set(range(100)) | set(range(300, 400))
+    assert positions == set(range(100 - barcodes[0])) | set(range(300 + barcodes[1], 400))
 
 
 def test_clones(tmp_path, monkeypatch):
@@ -130,8 +155,8 @@ def test_clones(tmp_path, monkeypatch):
     for i in range(0, 12, 4):
         ok, ok_2, mutated, mutated_2 = [ (read1[1], read2[1]) for read1, read2 in pairs[i:i+4] ]
         assert ok == ok_2 and mutated == mutated_2
-        # The mutation can be in the bases removed with the barcode, or in both reads if they overlap
-        assert sum( a != b for a, b in zip(''.join(ok), ''.join(mutated)) ) <= 2
+        # The mutation is in both reads if they overlap
+        assert sum( a != b for a, b in zip(''.join(ok), ''.join(mutated)) ) in (1, 2)
 
 
 def test_library_is_repeatable(tmp_path):

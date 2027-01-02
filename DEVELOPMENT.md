@@ -2,9 +2,9 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status (2026-12-27):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 12 are fixed on `dev`. Bug 13 is still open. The `msprime` update is done, except for sites with three or more alleles, which are postponed (section 8).
+**Status (2027-01-01):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is done, except for sites with three or more alleles, which are postponed (section 8).
 
-**Next:** fix the problems found in the review, starting with group 1 (reads, including bug 13), once Angel confirms the order in section 11.
+**Next:** fix the problems found in the review, in the order of section 11. Group 1 (reads) is done, and group 2 (samples) is next.
 
 ## Contents
 
@@ -41,7 +41,7 @@ Done:
 
 Next, in this order:
 
-- [ ] Fix the problems found in the review, in the order of section 11. This includes bug 13.
+- [ ] Fix the problems found in the review, in the order of section 11
 - [ ] Add CIGARs
 - [ ] Add multiprocessing
 - [ ] Run the tests automatically with GitHub Actions
@@ -54,7 +54,7 @@ Not scheduled yet:
 
 ## 2. Known bugs
 
-Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 are in all versions since 1.2.0, including 1.2.5. Bug 12 is also in 1.2.5. Bugs 9 to 12 are fixed on `dev`. Bug 13 is also in 1.2.5, and is not fixed yet.
+Bugs 1 to 8 are in version 1.2.4, and are fixed in version 1.2.5. Bugs 9 to 11 are in all versions since 1.2.0, including 1.2.5. Bugs 12 and 13 are also in 1.2.5. Bugs 9 to 13 are fixed on `dev`.
 
 The "Where" column has the names of the functions when each bug was found. Some have since been replaced.
 
@@ -72,7 +72,7 @@ The "Where" column has the names of the functions when each bug was found. Some 
 | 10 | [x] With a high depth/complexity ratio, the PCR duplicate rate is reported as 0% | `generate_pcr_dups_error_log_distrib` | `test_duplicate_rate_with_high_ratio` |
 | 11 | [x] PCR errors are underestimated in large clones | `mutated_node_freq`, `adjust_dist_of_ampl_errors` | `test_errors_increase_with_cycles` |
 | 12 | [x] Runs never finish with no migration between populations, or with a negative growth rate | `simple_msp_island_model` | `test_wrong_island_model_parameters` |
-| 13 | [ ] The sequencing errors of read 2 are reversed: more frequent at the start of the read | `sequence_read_pair` | To add |
+| 13 | [x] The sequencing errors of read 2 are reversed: more frequent at the start of the read | `sequence_read_pair` | `test_errors_along_reads` |
 
 Notes:
 
@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 329 tests in total (2026-12-27). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 340 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -214,12 +214,12 @@ With each module:
 - [x] Loci: known cutsites, loci too close together, near sequence ends, or with too many Ns
 - [x] `test_cigar.py`, `test_dropout.py`: CIGARs of random reads, and dropout at the level of the reads
 - [x] `test_command.py`: the help and README have all the options, with their default values, options that are not valid, and the output of each stage
-- [x] `test_sequencing.py`: reads match their allele when the error rate is 0, read 2 is reverse-complemented, sequencing errors, PCR mutations, and clones
+- [x] `test_sequencing.py`: reads match their allele when the error rate is 0, read 2 is reverse-complemented, sequencing errors along both reads, with and without barcodes, PCR mutations, clones, and samples with few alleles
 - [x] Options: settings that are not valid are rejected (library, mutation, demographic, PCR, and command-line options)
 - [x] Seeds: derived seeds do not change, and differ between tasks
 - [ ] Full runs with all combinations of sdRAD and ddRAD, FASTA and FASTQ, with and without PCR duplicates. The baseline covers each option, but not all combinations, e.g., ddRAD with FASTQ or PCR duplicates.
 - [ ] A genome without cutsites ends with a clear message (now it fails, section 11)
-- [ ] Sequencing errors increase along both reads (bug 13)
+- [x] Sequencing errors increase along both reads (bug 13)
 - [x] Read counts match the requested coverage (`test_sequencing.py`)
 
 Statistical checks (slower):
@@ -272,7 +272,7 @@ Time per step, in a 46-second run (6 Mb genome, EcoRI, 8 samples, 10x coverage).
 | `extract_rad_alleles` | 23% | sample |
 | All others | 10% | not needed yet |
 
-- [ ] Time the current code again, with a larger, more realistic genome, before starting. Adding the sequencing errors is now faster, and most of the time of `sequence_library` is the compression of the reads. A lower level (section 11) would change the table above.
+- [ ] Time the current code again, with a larger, more realistic genome, before starting. Adding the sequencing errors is now faster, and most of the time of `sequence_library` is the compression of the reads. The compression level is now lower (section 11), so the table above will change.
 - [x] Replace the lambdas in `LibraryOptions` (`ins_len`) and `MutationModel` (`indel_model`) with functions, since they cannot be sent to other processes
 - [ ] Open the log in one place; `tally_rad_loci` opens it again and replaces `sys.stdout`
 - [x] Split the per-sample part of `extract_rad_alleles` into its own function (`extract_sample_alleles`)
@@ -548,7 +548,7 @@ Proposed order for the fixes below. Each group is one commit. **To confirm (Ange
 
 Before 1.3.0, since the results are wrong or information is lost without an error:
 
-1. [ ] Reads (`sequencing.py`): errors of read 2 (bug 13), barcodes, unused FASTQ read pair, samples with few alleles, and compression level
+1. [x] Reads (`sequencing.py`): errors of read 2 (bug 13), barcodes, unused FASTQ read pair, samples with few alleles, and compression level
 2. [ ] Samples (`alleles.py`, `variants.py`, `population.py`): find the genotypes by name, with the new sample names (section 9)
 3. [ ] Loci (`loci.py`): loci with Ns, no kept loci, ddRAD loci near the start of a chromosome, and the insert size range
 4. [ ] Input genome (`genome.py`): missing or repeated chromosomes, empty sequences, and `chr1,chr2`
@@ -692,21 +692,22 @@ To decide:
 
 Wrong results without an error:
 
-- [ ] **The sequencing errors of read 2 are reversed (bug 13).** They are added before the reverse complement, so they are more frequent at the start of the read, instead of at the end. With `--lib-5-error 0.001` and `--lib-3-error 0.2`, the first 20 bases of read 1 have 1.4% of errors, and those of read 2 have 19%. This is also in 1.2.5. Add the errors after the reverse complement, and a test for the error rate of both reads.
-- [ ] Barcodes are at the start of the reads, but the bases are removed from the end. The first base after a barcode should have the error rate of its position in the read, and the last base that of the 3' end.
-- [ ] Samples with a single allele have no reads. The coverage counts pairs of alleles, so an odd number is rounded down.
+- [x] **The sequencing errors of read 2 are reversed (bug 13).** They are added before the reverse complement, so they are more frequent at the start of the read, instead of at the end. With `--lib-5-error 0.001` and `--lib-3-error 0.2`, the first 20 bases of read 1 have 1.4% of errors, and those of read 2 have 19%. This is also in 1.2.5. Add the errors after the reverse complement, and a test for the error rate of both reads.
+- [x] Barcodes are at the start of the reads, but the bases are removed from the end. The first base after a barcode should have the error rate of its position in the read, and the last base that of the 3' end.
+- [x] Samples with a single allele have no reads. The coverage counts pairs of alleles, so an odd number is rounded down. Now, each allele has half of the coverage of a locus.
+- [x] PCR mutations could be in the bases lost to the barcodes, so they were not in the reads: 5 of 300 positions with the default options. Now they are only in the sequenced bases, and the probability of an error only counts these bases (`n_bases` in `get_ampl_error_distrib`, and `fw_len` and `rv_len` in `LibraryOptions`).
 
 Errors:
 
-- [ ] In FASTQ format, a sample without any alleles fails with `IndexError`. In FASTA, its files are empty.
+- [x] In FASTQ format, a sample without any alleles fails with `IndexError`. In FASTA, its files are empty.
 - [ ] In sdRAD, an allele shorter than the read length makes `sample_a_template` run forever. This needs a very large deletion, which the default indel model does not make.
 - [ ] The error if a directory is not valid says `oops`
 
 Improvements:
 
-- [ ] FASTQ: remove the read pair that is sequenced and not used. This changes the reads of a given seed.
+- [x] FASTQ: remove the read pair that is sequenced and not used. This changes the reads of a given seed.
 - [ ] Low priority: model the PHRED scores in FASTQ. All the bases have a fixed quality of 37 on purpose, since modelling the errors in more detail was tried before and was very slow (Angel, 2026-12-27). To explore: scores that only depend on the position in the read, from its error rate. They are the same for all reads, so they only need to be calculated once.
-- [ ] Use a lower compression level for the reads. Compression takes most of the time of this step: with level 6 instead of 9, it takes a third of the time, and the files are 7% larger.
+- [x] Use a lower compression level for the reads. Compression takes most of the time of this step: with level 6 instead of 9, it takes a third of the time, and the files are 7% larger.
 
 ### Future fixes: `pipeline.py`, `__main__.py`
 

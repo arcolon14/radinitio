@@ -118,7 +118,7 @@ def group_mutated_molecules(n_mut : np.ndarray, probs : np.ndarray, n_groups : i
 
 def get_ampl_error_distrib(
         log_ampl_clone_size_distrib : list,
-        read_len : int,
+        n_bases : int,
         base : float,
         pol_error : float=4.4e-7,
         n_groups : int=100) -> list:
@@ -126,7 +126,8 @@ def get_ampl_error_distrib(
     Distribution of the number of mutated molecules in the amplified clones of each size class.
     Args:
         log_ampl_clone_size_distrib : (list) Probability of each size class. Only its length is used
-        read_len :  (int) Length of each read of the pair. Only errors in the reads are counted
+        n_bases :   (int) Number of bases of each molecule that are sequenced, in both reads.
+                    Only errors in these bases are counted
         base :      (float) Base of the logarithm that defines the classes
         pol_error : (float) Probability of an error, per base and copy. The default is the
                     fidelity of the Phusion HF polymerase
@@ -138,7 +139,7 @@ def get_ampl_error_distrib(
     '''
     max_exact = 2000    # Max clone size for the exact calculation
     # Probability of an error in the reads each time a molecule is copied
-    mut_prob = 1 - (1 - pol_error) ** (read_len * 2)
+    mut_prob = 1 - (1 - pol_error) ** n_bases
     sizes = [ get_clone_class_representative_value(log_a, base) for log_a in range(len(log_ampl_clone_size_distrib)) ]
     distribs = get_error_free_distribs({ min(a, max_exact) for a in sizes if a is not None }, mut_prob)
     error_distrib = []
@@ -428,7 +429,7 @@ class PCRDups:
                 sys.exit(f"ERROR: failed to parse model '{self.ampl_model}'")
             log_ampl_clone_size_distrib = ampl_model.get_ampl_cz_d(self.base)
             # Errors in the amplified clones
-            ampl_error_distrib = get_ampl_error_distrib(log_ampl_clone_size_distrib, library_opts.rlen, self.base, self.pol_er)
+            ampl_error_distrib = get_ampl_error_distrib(log_ampl_clone_size_distrib, library_opts.fw_len + library_opts.rv_len, self.base, self.pol_er)
             # Sizes and errors of the sequenced clones
             seq_pcr_error_distrib = generate_pcr_dups_error_log_distrib(
                 log_ampl_clone_size_distrib,

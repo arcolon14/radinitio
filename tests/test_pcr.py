@@ -43,7 +43,7 @@ def test_errors_match_simulated_clones(size, pol_error):
     n_ok = np.ones(n_clones)
     for n in range(1, size):
         n_ok += rng.random(n_clones) < n_ok / n * (1 - mut_prob)
-    distrib = ri.get_ampl_error_distrib([1.0] * (class_i + 1), 150, BASE, pol_error)[class_i]
+    distrib = ri.get_ampl_error_distrib([1.0] * (class_i + 1), 300, BASE, pol_error)[class_i]
     result = sequenced_errors(distrib, size, 4)
     for r in range(5):
         simulated = binom.pmf(r, 4, 1 - n_ok / size)
@@ -55,7 +55,7 @@ def test_errors_match_simulated_clones(size, pol_error):
 def test_groups_match_ungrouped_errors(pol_error, max_difference):
     '''Compare the full distribution with and without groups.'''
     distrib_size = 201
-    grouped, full = ( ri.get_ampl_error_distrib([1.0] * distrib_size, 150, BASE, pol_error, n_groups)
+    grouped, full = ( ri.get_ampl_error_distrib([1.0] * distrib_size, 300, BASE, pol_error, n_groups)
                       for n_groups in (100, None) )
     for size in (20, 200, 2000, 20_000, 1_000_000):
         class_i, size = clone_class(size)
@@ -74,13 +74,18 @@ def test_groups_match_ungrouped_errors(pol_error, max_difference):
                 assert a == pytest.approx(b, rel=0.01, abs=1e-9)
 
 
+def get_error_rate(pcr):
+    '''Proportion of the reads of a library with a PCR error.'''
+    n_reads, n_errors = np.array(pcr.seq_clone_errors_vals).T
+    return np.sum(n_errors * pcr.seq_clone_errors_freq) / np.sum(n_reads * pcr.seq_clone_errors_freq)
+
+
 def test_errors_increase_with_cycles():
     '''Clones could only have one mutation, so the errors became rarer in large clones (bug 11).'''
     rates = []
     for cycles in (4, 12, 20):
         pcr = ri.PCRDups('inheff', cycles, inheff_mean=0.7, inheff_sd=0.1, seed=1)
-        n_reads, n_errors = np.array(pcr.seq_clone_errors_vals).T
-        rates.append(np.sum(n_errors * pcr.seq_clone_errors_freq) / np.sum(n_reads * pcr.seq_clone_errors_freq))
+        rates.append(get_error_rate(pcr))
     assert rates == sorted(rates)
     assert rates[0] == pytest.approx(0.00025, rel=0.05)
     assert rates[-1] == pytest.approx(0.0015, rel=0.05)
@@ -92,7 +97,7 @@ def test_clone_and_error_probabilities():
     p_a = [ None if a is None else 1.0 for a in sizes ]
     total = sum( p for p in p_a if p is not None )
     p_a = [ None if p is None else p / total for p in p_a ]
-    errors = ri.get_ampl_error_distrib(p_a, 150, BASE, 1e-3)
+    errors = ri.get_ampl_error_distrib(p_a, 300, BASE, 1e-3)
     ratio = 0.5
     result = ri.generate_pcr_dups_error_log_distrib(p_a, ratio, BASE, errors)
     mean = sum( a * p for a, p in zip(sizes, p_a) if a is not None )
@@ -222,3 +227,12 @@ def test_models_that_decoratio_rejects():
         ri.PCRDups('inheffbeta', 6, inheff_mean=0.5, inheff_sd=0.9)
     with pytest.raises(SystemExit, match='PCR cycles must not be None'):
         ri.PCRDups('inheff', inheff_mean=0.5, inheff_sd=0.1)
+
+
+def test_errors_only_in_sequenced_bases():
+    '''Bases lost to the barcodes do not count for the PCR errors.'''
+    options = dict(pcr_cycles=8, deco_ratio=1.0, pol_error=1e-5, seed=1)
+    def error_rate(**library_options):
+        return get_error_rate(ri.PCRDups('inheff', inheff_mean=0.7, inheff_sd=0.1, library_opts=ri.LibraryOptions(**library_options), **options))
+    without, with_barcodes = ( error_rate(barcode_len=a, barcode2_len=b) for a, b in ((0, 0), (30, 30)) )
+    assert with_barcodes / without == pytest.approx(240 / 300, rel=0.02)
