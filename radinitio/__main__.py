@@ -109,9 +109,10 @@ Additional options:
                           Runs with the same seed, inputs, and options produce the same
                           results. If not provided, a random seed is chosen and reported
                           in the log.  (default = None)
-    --cpus:               Number of processes used to make the alleles, the reads, and the SAM
-                          files. Each one works on a different sample. The results are the
-                          same with any number.  (default = 1)
+    --cpus:               Number of processes. Each one works on a different chromosome when
+                          simulating the variants, and on a different sample when making the
+                          alleles, the reads, and the SAM files. The results are the same with
+                          any number, but the memory needed increases.  (default = 1)
     -V, --version:        Print program version.
     -h, --help:           Display this help message.
 
@@ -196,7 +197,7 @@ LIBRARY_OPTIONS = (
     'lib_min_dist', 'lib_base_len', 'lib_max_prop_n')
 UNUSED_OPTIONS = {
     'simulate' :         (),
-    'make_population' :  (*LIBRARY_OPTIONS, 'read_sam', 'cpus', 'pcr_model', *PCR_OPTIONS),
+    'make_population' :  (*LIBRARY_OPTIONS, 'read_sam', 'pcr_model', *PCR_OPTIONS),
     'make_library_seq' : POPULATION_OPTIONS,
     'tally_rad_loci' :   (*POPULATION_OPTIONS, 'read_sam', 'cpus', 'pcr_model', *PCR_OPTIONS) }
 
@@ -516,6 +517,7 @@ def main() -> None:
                 msprime_simulate_args=get_population_opts(args),
                 mutation_opts=mutation_opts,
                 seed=args.seed,
+                cpus=args.cpus,
                 **options)
         elif pipeline == 'tally_rad_loci':
             ri.tally_rad_loci(library_opts=library_opts, **options)

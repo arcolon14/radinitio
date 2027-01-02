@@ -27,7 +27,7 @@ import os
 import pickle
 import sys
 import tempfile
-from concurrent.futures import FIRST_EXCEPTION, ProcessPoolExecutor, wait
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 
 # Arguments shared by all the tasks. Only set in the processes started by `run_tasks()`.
@@ -54,7 +54,7 @@ def _run_task(function, task : dict):
     '''Run one task inside a process.'''
     return function(**task, **_shared)
 
-def run_tasks(function, tasks : list, shared : dict, cpus : int=1) -> list:
+def run_tasks(function, tasks : list, shared : dict, cpus : int=1, report=None) -> list:
     '''
     Run a function once for each task, e.g., for each sample. With several processes, they are
     started here, and closed when all the tasks are done. There are never more processes than tasks.
@@ -66,13 +66,20 @@ def run_tasks(function, tasks : list, shared : dict, cpus : int=1) -> list:
         tasks :    (list) Arguments of each task, as dictionaries
         shared :   (dict) Arguments that are the same in all the tasks
         cpus :     (int) Maximum number of processes. With 1, the tasks run in the current process
+        report :   (function or None) Called in the main process with each task, when it and all the
+                   previous ones are done, e.g., to write the progress to the log
     Returns:
         results : (list) Output of the function for each task, in the order of the tasks
     '''
     check_cpus(cpus)
     n_processes = min(cpus, len(tasks))
     if n_processes <= 1:
-        return [ function(**task, **shared) for task in tasks ]
+        results = []
+        for task in tasks:
+            results.append(function(**task, **shared))
+            if report is not None:
+                report(task)
+        return results
     # The shared arguments are in a temporary file, and not in `initargs`, since starting a process
     # waits until it has read them. With large arguments, the processes would start one by one.
     with tempfile.TemporaryDirectory(prefix='radinitio_') as tmp_dir:
@@ -84,10 +91,13 @@ def run_tasks(function, tasks : list, shared : dict, cpus : int=1) -> list:
                                    initializer=_start_process, initargs=(shared_path,))
         try:
             futures = [ pool.submit(_run_task, function, task) for task in tasks ]
-            done, _ = wait(futures, return_when=FIRST_EXCEPTION)
-            for future in futures:
-                if future in done:
-                    future.result() # Raises the error of the task, if any
+            n_reported = 0
+            for future in as_completed(futures):
+                future.result() # Raises the error of the task, if any
+                while report is not None and n_reported < len(tasks) and futures[n_reported].done():
+                    futures[n_reported].result()
+                    report(tasks[n_reported])
+                    n_reported += 1
             return [ future.result() for future in futures ]
         except BrokenProcessPool:
             sys.exit('Error: One of the processes stopped unexpectedly. This can happen if there is not enough memory: '

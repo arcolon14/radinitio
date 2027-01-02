@@ -87,7 +87,8 @@ def simulate_variants(
         population_opts : PopulationOptions,
         mutation_opts : MutationModel,
         seed : int,
-        sim_out_fmt : str='trees') -> None:
+        sim_out_fmt : str='trees',
+        cpus : int=1) -> None:
     '''
     Simulate the variants of all the chromosomes, and save them with the population map and the
     demographic model.
@@ -99,12 +100,13 @@ def simulate_variants(
         mutation_opts :   (MutationModel) Model for the mutations
         seed :            (int or None) Main seed of the run
         sim_out_fmt :     (str) Format of the variants of each chromosome: `trees` or `vcf`
+        cpus :            (int) Number of processes to simulate the chromosomes
     Returns:
         None
     '''
     variants_dir = f'{out_dir}/{VARIANTS_DIR}'
     print('\nSimulating chromosomes with msprime...', flush=True)
-    sim_all_chromosomes(population_opts, genome_dict, variants_dir, seed, mutation_opts, sim_out_fmt)
+    sim_all_chromosomes(population_opts, genome_dict, variants_dir, seed, mutation_opts, sim_out_fmt, cpus)
     print('\nWriting the popmap.tsv...', flush=True)
     write_popmap(f'{out_dir}/popmap.tsv', population_opts)
     save_demography(population_opts, f'{out_dir}/demography.yaml')
@@ -195,8 +197,9 @@ def simulate(
                                 sequences) or `vcf`
         read_sam :              (str or None) Also save the true alignments of the reads, in SAM format,
                                 with the coordinates of the `genome`, the `locus`, or `both`
-        cpus :                  (int) Number of processes. Each one has a different sample when making the
-                                alleles, the reads, and the SAM files. The results are the same with any
+        cpus :                  (int) Number of processes. Each one has a different chromosome when simulating
+                                the variants, and a different sample when making the alleles, the reads,
+                                and the SAM files. The results are the same with any
                                 number. With more than 1, scripts must run their code inside
                                 `if __name__ == '__main__':`
     Returns:
@@ -221,7 +224,7 @@ def simulate(
     # After the input files are checked, so that the run can be repeated if there is an error in them
     for name in [VARIANTS_DIR, 'ref_loci_vars', 'rad_alleles', 'rad_reads']:
         os.mkdir(f'{out_dir}/{name}')
-    simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed, sim_out_fmt)
+    simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed, sim_out_fmt, cpus)
     simulate_library(out_dir, genome_dict, f'{out_dir}/ref_loci_vars', f'{out_dir}/popmap.tsv',
                      library_opts, mutation_opts, pcr_opts, seed, read_sam, cpus)
 
@@ -234,7 +237,8 @@ def make_population(
         mutation_opts = MutationModel(),
         min_seq_len = 0,
         seed = None,
-        sim_out_fmt = 'trees'):
+        sim_out_fmt = 'trees',
+        cpus = 1):
     '''
     Run only the first part of the pipeline: simulate the variants of a population
     (`--make-population`). The output can be used in several runs of `make_library_seq()`.
@@ -245,6 +249,7 @@ def make_population(
     '''
     population_opts = get_population_options(msprime_simulate_args)
     assert isinstance(mutation_opts, MutationModel)
+    check_cpus(cpus)
     assert os.path.exists(genome_fa)
     assert os.path.exists(out_dir)
     out_dir = out_dir.rstrip('/')
@@ -258,7 +263,7 @@ def make_population(
     # After the input files are checked, so that the run can be repeated if there is an error in them
     for name in [VARIANTS_DIR, 'ref_loci_vars']:
         os.mkdir(f'{out_dir}/{name}')
-    simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed, sim_out_fmt)
+    simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed, sim_out_fmt, cpus)
 
 def tally_rad_loci(
         out_dir,

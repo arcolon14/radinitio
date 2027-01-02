@@ -40,7 +40,7 @@ from .population import (
     PopulationOptions, get_population_names, check_island_model_parameters,
     island_model, demography_model, simple_msp_island_model, get_population_options,
     check_population_names, write_popmap, read_popmap_samples, save_demography, print_msp_params, remove_invariant_sites,
-    get_mutation_rate_map, sim_substitutions, add_indels, add_names_to_trees, sim_one_chromosome, PopulationDiversity, sim_all_chromosomes)
+    get_mutation_rate_map, sim_substitutions, add_indels, add_names_to_trees, sim_one_chromosome, PopulationDiversity, sim_chromosome_diversity, sim_all_chromosomes)
 from .mutations import substitution_kappas, substitution_matrices, get_substitution_matrix, default_indel_model, MutationModel
 from .loci import (
     RADTag, ReferenceRADLocus, double_digest, def_rad_tag, is_too_close, find_loci,

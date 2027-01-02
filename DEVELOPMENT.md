@@ -44,7 +44,7 @@ Next, in this order:
 - [ ] Fix the problems found in the review, in the order of section 11
 - [x] Add CIGARs to the alleles and reads (section 7)
 - [x] Optional SAM output for the reads (section 7)
-- [ ] Add multiprocessing: done for the samples (`--cpus`), the chromosomes are next (section 6)
+- [x] Add multiprocessing (`--cpus`), for the chromosomes and the samples (section 6)
 - [ ] Run the tests automatically with GitHub Actions
 - [ ] Release 1.3.0
 
@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 523 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 528 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -248,7 +248,7 @@ Later:
 | [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `join_ids`, `fix_genome_bases` |
 | [x] | `demography.py` | `load_demography`, `check_demography`, `get_reachable_populations`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
-| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `add_names_to_trees`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
+| [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `sim_chromosome_diversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `add_names_to_trees`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [x] | `variants.py` | `RADVariant`, `read_trees`, `read_vcf`, `read_simulated_variants`, `remove_unused_alleles`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants`, `write_loci_vcf` |
 | [x] | `cigar.py` | `build_cigar`, `split_cigar_str`, `extract_read_cigar`, `build_template_cigar`, `get_template_details` (section 7) |
@@ -300,11 +300,11 @@ Speed of a prototype, with the same output files in all the cases:
 
 ### Plan
 
-Commits 1 and 2 are done. Commit 3 is not started:
+The three commits are done:
 
 - [x] **Commit 1, compression.** All the compressed files use `GZIP_LEVEL`, which is now 4 instead of 6. **Decision:** the same level in all of them, without choosing one for each type of file. The contents of the files do not change.
 - [x] **Commit 2, samples in parallel** (2027-01-02). `run_tasks` (`parallel.py`) runs a function for each task, and returns the results in order. It is used in `extract_rad_alleles`, `sequence_library`, and `write_sam_files`, with the `--cpus` option (`cpus` in Python).
-- [ ] **Commit 3, chromosomes in parallel.** In `sim_all_chromosomes`. The diversity is calculated in each process, and added in the order of the chromosomes, instead of returning the tree sequences.
+- [x] **Commit 3, chromosomes in parallel** (2027-01-02). In `sim_all_chromosomes`. `sim_chromosome_diversity` returns the diversity of each chromosome, instead of the tree sequence, and they are added in the order of the IDs. The log reports each chromosome when it is done, in a fixed order.
 
 Design:
 
@@ -316,7 +316,8 @@ Design:
 - The results do not depend on the number of processes, since each sample and chromosome has its own seed (`seed_task`)
 - Only the main process writes to the log. The others return what they have to report.
 - Errors (`SystemExit`) in a process are sent to the main one, which cancels the tasks that have not started
-- Start the longest chromosomes first, since the total time is at least that of the longest one
+- The longest chromosomes start first, since the total time is at least that of the longest one
+- Each process only receives the sequence of its chromosome. The genome is not one of the shared arguments, since every process would load it.
 - Memory: each process has a copy of the loci and their variants for the alleles (14 MB in this run, before it is loaded). The chromosomes need the most: 340 MB for 4 Mb, and 570 MB for 12 Mb, with 10 samples. Large genomes may need fewer processes for the chromosomes than for the samples.
 - Python scripts that use several processes need `if __name__ == '__main__':`. This has to be in the README.
 
@@ -327,7 +328,7 @@ Decisions (Angel, 2027-01-02):
 - Start and close the processes in each step
 - The option is `--cpus`, and the default is 1
 
-To decide, with commit 3: use the same number for the chromosomes, or a separate limit for them due to the memory. Recommended: the same, and explain it in the README.
+- The chromosomes use the same number as the samples. The README explains the memory, and how to use a different number in each part with `--make-population` and `--make-library-seq`.
 
 Time of `make_library_seq` with the genome above, with the same output files in both cases:
 
@@ -337,6 +338,13 @@ Time of `make_library_seq` with the genome above, with the same output files in 
 | `sequence_library` | 16.9 s | 6.8 s |
 | `write_sam_files` | 8.2 s | 4.1 s |
 | **Total** | 30.1 s | 16.5 s |
+
+Simulation of the 4 chromosomes of 4 Mb (`sim_all_chromosomes`), with the same variants in all the cases. The memory is the maximum of all the processes together:
+
+| | 1 process | 2 processes | 4 processes |
+|---|---|---|---|
+| Time | 17.1 s | 9.7 s | 5.9 s |
+| Memory | 380 MB | 895 MB | 1,510 MB |
 
 The alleles of this run are too fast to gain from it: 0.3 seconds per sample, and the start takes longer. The gain is larger with more samples, loci, or coverage.
 

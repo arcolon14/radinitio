@@ -31,6 +31,11 @@ def get_start(task, shared):
     return os.getpid(), len(shared)
 
 
+def wait_and_return(task):
+    time.sleep(0.4 if task == 0 else 0)
+    return task
+
+
 def divide(task):
     return 1 / task
 
@@ -53,6 +58,14 @@ def test_no_new_processes(n_tasks, cpus):
     '''Nothing is started with one process, or when there is only one task.'''
     results = ri.run_tasks(get_process, [ {'task' : i} for i in range(n_tasks) ], {'shared' : 'a'}, cpus)
     assert results == [ (i, 'a', os.getpid()) for i in range(n_tasks) ]
+
+
+@pytest.mark.parametrize('cpus', [1, 2])
+def test_reports_in_order(cpus):
+    '''The progress has the order of the tasks, even if the first one is the last to finish.'''
+    reported = []
+    ri.run_tasks(wait_and_return, [ {'task' : i} for i in range(4) ], {}, cpus, report=lambda task : reported.append(task['task']))
+    assert reported == [0, 1, 2, 3]
 
 
 def test_error_in_a_process(tmp_path):
@@ -114,6 +127,31 @@ def test_same_outputs_from_a_population(genome, tmp_path):
     runs = [ read_outputs(run_command(tmp_path / f'out{cpus}', '--genome', genome, '--make-library-seq', '--make-pop-sim-dir', tmp_path / 'pop',
                                       '--coverage', 5, '--seed', 1, '--cpus', cpus)) for cpus in (1, 2) ]
     assert runs[0] == runs[1]
+
+
+@pytest.mark.parametrize('sim_out_fmt', ['trees', 'vcf'])
+def test_same_chromosomes(tmp_path, sim_out_fmt):
+    '''Same variants, diversity, and log with any number of processes, with chromosomes of several lengths.'''
+    path = tmp_path / 'genome.fa.gz'
+    write_fasta(path, { f'chr{i}' : random_sequence(length, seed=i) for i, length in enumerate([3000, 20000, 9000, 20000, 500]) })
+    runs = [ read_outputs(run_command(tmp_path / f'out{cpus}', '--genome', path, '--make-population', '--sim-out-fmt', sim_out_fmt,
+                                      '--genome-mut-rate', 1e-6, '--mut-indel-prob', 0.1, '--seed', 1, '--cpus', cpus)) for cpus in (1, 3) ]
+    assert len([ name for name in runs[0] if name.startswith('msprime_variants/') ]) == 5
+    assert runs[0] == runs[1]
+    # The longest ones are first
+    assert [ line.split(':')[0].strip() for line in runs[0]['radinitio.log'].splitlines() if line.endswith(': done') ] == ['chr1', 'chr3', 'chr2', 'chr0', 'chr4']
+
+
+def test_chromosomes_differ_without_a_seed(tmp_path):
+    '''Each process has a different random state.'''
+    genome = {}
+    for i in range(4):
+        genome[f'chr{i}'] = ri.Chromosome(f'chr{i}', random_sequence(20000, seed=1))
+        genome[f'chr{i}'].rec = 3e-8
+    ri.sim_all_chromosomes(ri.island_model(n_seq_indv=2, mutation_rate=1e-6), genome, str(tmp_path), cpus=2)
+    variants = [ list(ri.read_trees(tmp_path / f'chr{i}.trees.tsz'))[1:] for i in range(4) ]
+    assert all( len(v) > 50 for v in variants )
+    assert all( variants[i] != variants[j] for i in range(4) for j in range(i) )
 
 
 def test_samples_differ_without_a_seed(genome, tmp_path):

@@ -37,6 +37,7 @@ import tszip
 from .demography import check_demography, get_present_populations, load_demography
 from .genome import Chromosome, join_ids
 from .mutations import MutationModel
+from .parallel import run_tasks
 from .rng import derive_seed, seed_task
 from .utils import GZIP_LEVEL
 
@@ -610,6 +611,16 @@ class PopulationDiversity:
         if self.pairs:
             self.between += tree_seq.divergence(samples, indexes=self.pairs, span_normalise=False)
         self.length += tree_seq.sequence_length if length is None else length
+    def merge(self, other) -> None:
+        '''
+        Add the chromosomes of another object, with the same populations.
+        Args:
+            other : (PopulationDiversity) Diversity of other chromosomes
+        '''
+        assert self.pops == other.pops
+        self.within += other.within
+        self.between += other.between
+        self.length += other.length
     def diversity(self) -> dict:
         '''Nucleotide diversity (pi): { population : pi }. It is NaN if the length is 0.'''
         length = self.length or float('nan')
@@ -640,14 +651,36 @@ class PopulationDiversity:
                 text += f'\n    Mean: {np.mean(values):.4f}; range: {min(values):.4f} - {max(values):.4f} ({len(fst):,} pairs)'
         return text
 
-# TODO: Update reporting here
+def sim_chromosome_diversity(
+        chromosome : Chromosome,
+        population_opts : PopulationOptions,
+        out_dir : str,
+        suffix : str,
+        seed : int=None,
+        mutation_opts : MutationModel=MutationModel()) -> PopulationDiversity:
+    '''
+    Simulate one chromosome of `sim_all_chromosomes()`. Only the diversity is returned, and not the
+    tree sequence, since it can be large and may have to be sent from another process.
+    Args:
+        chromosome : (Chromosome) Chromosome, including its recombination rate
+        suffix :     (str) Extension of the output file
+        The others are the same as in `sim_all_chromosomes()`
+    Returns:
+        diversity : (PopulationDiversity) Diversity of this chromosome
+    '''
+    tree_seq = sim_one_chromosome(population_opts, chromosome, f'{out_dir}/{chromosome.id}.{suffix}', seed, mutation_opts)
+    diversity = PopulationDiversity(population_opts)
+    diversity.add(tree_seq, chromosome.len - chromosome.seq.count('N'))
+    return diversity
+
 def sim_all_chromosomes(
         population_opts,
         genome_dict : dict,
         out_dir : str,
         seed : int=None,
         mutation_opts : MutationModel=MutationModel(),
-        out_fmt : str='trees') -> PopulationDiversity:
+        out_fmt : str='trees',
+        cpus : int=1) -> PopulationDiversity:
     '''
     Simulate the variants of all the chromosomes, and print the diversity of the populations.
     Args:
@@ -657,18 +690,21 @@ def sim_all_chromosomes(
         seed :            (int or None) Main seed of the run
         mutation_opts :   (MutationModel) Model for the substitutions and indels
         out_fmt :         (str) Format of the files: `trees` (tree sequences) or `vcf`
+        cpus :            (int) Number of processes, each one with a different chromosome
     Returns:
         diversity : (PopulationDiversity) Diversity of the simulated populations
     '''
     population_opts = get_population_options(population_opts)
     assert os.path.isdir(out_dir)
     suffix = {'trees' : 'trees.tsz', 'vcf' : 'vcf.gz'}[out_fmt]
+    # Start with the longest chromosomes, so that one of them is not left alone at the end. Each
+    # process only receives the sequence of its chromosome, and not the genome, to save memory.
+    chromosomes = sorted(genome_dict.values(), key=lambda chromosome : (-chromosome.len, chromosome.id))
+    shared = dict(population_opts=population_opts, out_dir=out_dir.rstrip('/'), suffix=suffix, seed=seed, mutation_opts=mutation_opts)
+    results = run_tasks(sim_chromosome_diversity, [ dict(chromosome=chromosome) for chromosome in chromosomes ], shared, cpus,
+                        report=lambda task : print(f"    {task['chromosome'].id}: done", flush=True))
     diversity = PopulationDiversity(population_opts)
-    for chrom_name in sorted(genome_dict):
-        print(f'    {chrom_name}...', flush=True)
-        chromosome = genome_dict[chrom_name]
-        out_path = f'{out_dir.rstrip("/")}/{chrom_name}.{suffix}'
-        tree_seq = sim_one_chromosome(population_opts, chromosome, out_path, seed, mutation_opts)
-        diversity.add(tree_seq, chromosome.len - chromosome.seq.count('N'))
+    for _, result in sorted(zip([ chromosome.id for chromosome in chromosomes ], results), key=lambda item : item[0]):
+        diversity.merge(result)
     print(f'\n{diversity}', flush=True)
     return diversity

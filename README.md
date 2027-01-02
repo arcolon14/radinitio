@@ -181,7 +181,7 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 `--seed` : (*int*) Seed for the random number generators, an integer of 0 or larger. Runs with the same seed, inputs, and options produce the same results. If not provided, a random seed is chosen and reported in the log. (default = `None`)
 
-`--cpus` : (*int*) Number of processes used to make the alleles, the reads, and the SAM files. Each one works on a different sample, so more processes than samples are not used. The results are the same with any number. See [Using several processes](#using-several-processes). (default = `1`)
+`--cpus` : (*int*) Number of processes. Each one works on a different chromosome when simulating the variants, and on a different sample when making the alleles, the reads, and the SAM files. The results are the same with any number, but the memory needed increases. See [Using several processes](#using-several-processes). (default = `1`)
 
 `-V,` `--version` : Print program version.
 
@@ -717,7 +717,7 @@ Results can differ between versions of **RADinitio** and its dependencies. These
 
 ### Using several processes
 
-By default, **RADinitio** uses a single process. With the `--cpus` option, it works on several samples at the same time when making the alleles, the reads, and the SAM files:
+By default, **RADinitio** uses a single process. With the `--cpus` option, it simulates several chromosomes at the same time, and then works on several samples at the same time when making the alleles, the reads, and the SAM files:
 
 ```sh
 radinitio --simulate-all \
@@ -728,11 +728,13 @@ radinitio --simulate-all \
     --cpus 4
 ```
 
-The results for a given seed are the same with any number of processes. The simulation of the variants of each chromosome still uses one process. Starting the processes takes a few seconds in each run, so they are more useful with many samples, loci, or reads.
+The results for a given seed are the same with any number of processes. There are never more processes than chromosomes or samples. Starting them takes a few seconds in each run, so they are more useful in large simulations. The total time is at least that of the longest chromosome.
 
-Each process has its own copy of the loci and their variants, so the memory needed increases with the number of processes. If one of them stops unexpectedly, try again with a smaller number. In a server with a job scheduler, request the same number of CPUs for the job.
+The memory needed increases with the number of processes, mostly when simulating the chromosomes. With 10 samples and the default model, each process used about 340 MB for a chromosome of 4 Mb, and 570 MB for one of 12 Mb. From these, we estimate about 3 GB for a chromosome of 100 Mb. More samples, larger populations, and higher recombination rates need more. For large genomes, first try with a small number, e.g., `--cpus 2`, and check the memory used. If one of the processes stops unexpectedly, try again with fewer.
 
-In Python, `simulate()` and `make_library_seq()` have the same option (`cpus=4`). Scripts that use more than one process must run their code inside `if __name__ == '__main__':`, since each new process imports the script:
+To use fewer processes for the chromosomes than for the samples, run the two parts separately, with [`--make-population`](#simulating-a-population-and-generating-genomic-variants) and [`--make-library-seq`](#simulate-a-library-from-an-existing-population-and-variants), each one with its own `--cpus`. In a server with a job scheduler, request the same number of CPUs for the job.
+
+In Python, `simulate()`, `make_population()`, and `make_library_seq()` have the same option (`cpus=4`). Scripts that use more than one process must run their code inside `if __name__ == '__main__':`, since each new process imports the script:
 
 ```python
 import radinitio
@@ -1198,7 +1200,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: The headers of the alleles now have their real CIGAR, aligned to the reference locus (e.g., `cig=300M2D698M`). Previously, all the alleles had the same one, even with indels.
 * Feature: The names of the reads now have the CIGAR of their template molecule, before the number of the clone (e.g., `t5n:ri_pop1_01:a2:145M60N150M:1:1/1`). It shows where the two reads are in the reference locus, with an `N` for the bases between them. `get_sample_templates()` gives the exact insert sizes in Python. Scripts that split the names of the reads need to be updated, as they now have one more field.
 * Feature: Added the `--read-sam` option to save the true alignments of the reads in SAM format, with the coordinates of the genome, the RAD loci, or one file for each. `write_sam_files()` makes them from a finished run in Python. The reads are always saved.
-* Feature: Added the `--cpus` option to make the alleles, the reads, and the SAM files of several samples at the same time. The results for a given seed are the same with any number of processes.
+* Feature: Added the `--cpus` option to simulate several chromosomes at the same time, and to make the alleles, the reads, and the SAM files of several samples. The results for a given seed are the same with any number of processes. Each process needs its own memory.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.
