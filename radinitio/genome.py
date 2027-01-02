@@ -110,7 +110,7 @@ def load_genome(fasta_f : str, chrom_selection : list=None, min_seq_len : int=0)
     Load a genome sequence in FASTA format. Sequences are converted to uppercase, and
     their IDs are the first word of the header. Exits if:
       - The file is not a valid FASTA: no sequences, or headers without an ID
-      - Any of the selected IDs are not in the genome, or are repeated
+      - Any of the selected IDs are not in the genome, are repeated, or have a `/`
       - The selected sequences are empty, or have characters other than A, C, G, T, and N
       - None of the selected sequences have the minimum length
     Args:
@@ -177,6 +177,11 @@ def load_genome(fasta_f : str, chrom_selection : list=None, min_seq_len : int=0)
     repeated = [ chrom for chrom, n in fasta_ids.items() if n > 1 and (chrom_selection is None or chrom in chrom_selection) ]
     if len(repeated) > 0:
         sys.exit(f'{fasta_error}: several sequences have the same ID, which is the first word of the header: {join_ids(repeated)}')
+    # The IDs are the names of the files with the variants of each sequence
+    slashes = [ chrom for chrom in fasta_ids if '/' in chrom and (chrom_selection is None or chrom in chrom_selection) ]
+    if len(slashes) > 0:
+        sys.exit(f"{fasta_error}: sequence IDs cannot have a '/', since they are used as file names: {join_ids(slashes)}\n"
+                  '    Rename these sequences, or leave them out with a chromosome list (--chromosomes).')
     # Empty sequences are also under the minimum length, if there is one
     if len(empty_ids) > 0 and min_seq_len <= 0:
         sys.exit(f'{fasta_error}: these sequences are empty: {join_ids(empty_ids)}')

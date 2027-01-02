@@ -66,6 +66,17 @@ def test_errors_in_the_fasta(tmp_path, text, message):
         load(tmp_path, text)
 
 
+def test_slashes_in_ids(tmp_path):
+    '''They are file names. They do not matter in other sequences, or after the ID.'''
+    path = tmp_path / 'genome.fa'
+    path.write_text('>chr1 a/b\nACGT\n>chr2/a\nACGT\n')
+    with pytest.raises(SystemExit, match=r"genome FASTA \(.*genome.fa\): sequence IDs cannot have a '/'.*: chr2/a\n"):
+        ri.load_genome(str(path))
+    with pytest.raises(SystemExit, match="cannot have a '/'"):
+        ri.load_genome(str(path), ['chr2/a'])
+    assert list(ri.load_genome(str(path), ['chr1'])) == ['chr1']
+
+
 def test_problems_in_other_sequences(tmp_path):
     '''Repeated and empty sequences do not matter if they are not selected, or are too short.'''
     text = '>chr1\nACGT\n>chr2\nAC\n>chr2\nAC\n>chr3\n'

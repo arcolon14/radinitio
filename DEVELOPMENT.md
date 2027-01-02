@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 431 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 432 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -614,7 +614,7 @@ All of these errors say which file is wrong, the FASTA or the chromosome list, a
 
 ### Future fixes: `demography.py`, `population.py`
 
-- [ ] Chromosome IDs with a `/` fail with `FileNotFoundError`, since the ID is the name of the VCF
+- [x] Chromosome IDs with a `/` fail with `FileNotFoundError`, since the ID is the name of the VCF
 - [ ] The files in `msprime_vcfs/` have `1` as the ID of the chromosome, and a length that is 1 bp too long. `ri_master.vcf.gz` is correct.
 - [ ] The diversity in the log includes the variants that `merge_vcf` removes: sites with three or more alleles, and those that overlap with indels
 - [ ] Very high mutation rates can take too long, without a message. In Python, a rate of 2 for 2 kb did not finish in 20 s. The command line only rejects rates of 1 or more. Add a warning, or a lower limit.
