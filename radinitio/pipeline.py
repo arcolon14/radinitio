@@ -26,7 +26,7 @@ import gzip
 import os
 import sys
 
-from .alleles import extract_rad_alleles
+from .alleles import extract_rad_alleles, report_dropped_alleles
 from .genome import load_genome
 from .library import LibraryOptions
 from .loci import extract_reference_rad_loci
@@ -141,8 +141,10 @@ def simulate_library(
     rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, genome_vcf_dir, genome_dict, library_opts)
     print('\nExtracting RAD alleles...', flush=True)
     # Closed by `extract_rad_alleles()`
-    allele_log = gzip.open(f'{rad_alleles_dir}/dropped_alleles.tsv.gz', 'wt')
+    dropped_path = f'{rad_alleles_dir}/dropped_alleles.tsv.gz'
+    allele_log = gzip.open(dropped_path, 'wt')
     extract_rad_alleles(ref_loci_dict, rad_variants, popmap_file, f'{genome_vcf_dir}/ri_master.vcf.gz', rad_alleles_dir, library_opts, log_f=allele_log)
+    report_dropped_alleles(dropped_path)
     pcr_opts.print_seq_clone_dist(out_dir)
     print('\nSequencing library...', flush=True)
     sequence_library(f'{out_dir}/rad_reads', popmap_file, rad_alleles_dir, library_opts, mutation_opts, pcr_opts, seed)

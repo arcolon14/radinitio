@@ -980,6 +980,33 @@ Some alleles are not sequenced because of variants in the cutsites (allele dropo
 
 An allele with both problems has a `1`.
 
+The `radinitio.log` file has a summary of this table. To get the number of dropped alleles of each sample and each locus in Python, use `summarize_dropped_alleles()`:
+
+```python
+import radinitio
+
+samples, loci = radinitio.summarize_dropped_alleles('output_directory/rad_alleles/dropped_alleles.tsv.gz')
+samples['ri_pop1_01']
+# {'alleles': 702, 'dropped': 31, 'main_cutsite': 20, 'second_cutsite': 11, 'loci_one_allele': 15, 'loci_missing': 8}
+loci['t00n']
+# {'alleles': 40, 'dropped': 3, 'main_cutsite': 3, 'second_cutsite': 0, 'samples_one_allele': 3, 'samples_missing': 0}
+```
+
+* `alleles` and `dropped`: the total number of alleles, and how many of them are dropped.
+* `main_cutsite` and `second_cutsite`: the number of alleles dropped for each reason.
+* `loci_one_allele` (or `samples_one_allele`): the sample only has one of its two alleles in these loci, so it looks homozygous.
+* `loci_missing` (or `samples_missing`): the sample does not have any alleles in these loci.
+
+To find which alleles were dropped in one sample, use `get_sample_dropped_alleles()` with its ID. It returns the loci with any dropped alleles, and the cutsite that each allele lost:
+
+```python
+dropped = radinitio.get_sample_dropped_alleles('output_directory/rad_alleles/dropped_alleles.tsv.gz', 'ri_pop1_01')
+dropped['t00n']
+# {'a1': 'main_cutsite', 'a2': 'kept'}
+```
+
+If you use **pandas**, `pandas.DataFrame.from_dict(samples, orient='index')` converts each summary into a table.
+
 ```sh
 locus  allele  ri_pop1_01  ri_pop1_02  ri_pop1_03
 t00n   a1      0           1           0
@@ -1053,6 +1080,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: The simulated variants of each chromosome are now saved as compressed tree sequences by default (e.g., `chr1.trees.tsz`). These also have the genealogies, and can be opened with `tszip.load()` and analyzed with `tskit`. This adds `tszip` to the dependencies. Use `--sim-out-fmt vcf` to save VCFs, as before. The directory is now `msprime_variants/`, instead of `msprime_vcfs/`, for both formats. The other results are the same.
 * Feature: Added a VCF with the variants of the RAD loci (`rad_alleles/rad_loci.vcf.gz`), with their position in the locus and in the genome. Dropped alleles have missing genotypes, and the variants that alter the main cutsite are labelled.
 * Feature: The `dropped_alleles.tsv.gz` file now has the reason why each allele was dropped: `1` if it lost the main cutsite, and `2` if it lost the second cutsite in ddRAD libraries. Previously, all the dropped alleles had a `1`.
+* Feature: The log now has a summary of the dropped alleles. `summarize_dropped_alleles()` gives the numbers of each sample and each locus in Python, and `get_sample_dropped_alleles()` the dropped alleles of one sample.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.

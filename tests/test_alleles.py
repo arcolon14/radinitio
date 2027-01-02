@@ -182,6 +182,34 @@ def test_allele_files(sdrad, tmp_path, with_log):
             assert table.read() == 'locus\tallele\tone\ttwo\nt1p\ta1\t0\t0\nt1p\ta2\t1\t0\nt2p\ta1\t0\t0\nt2p\ta2\t0\t0\n'
 
 
+def test_summary_of_dropped_alleles(tmp_path, capsys):
+    path = str(tmp_path / 'dropped.tsv.gz')
+    with gzip.open(path, 'wt') as table:
+        table.write('locus\tallele\ta\tb\tc\n')
+        for row in ('t0n a1 0 1 1', 't0n a2 0 2 0', 't0p a1 0 0 0', 't0p a2 0 0 0', 't1p a1 1 1 2', 't1p a2 2 1 1'):
+            table.write(row.replace(' ', '\t') + '\n')
+    samples, loci = ri.summarize_dropped_alleles(path)
+    def counts(name, *values):
+        return dict(zip(('alleles', 'dropped', 'main_cutsite', 'second_cutsite', f'{name}_one_allele', f'{name}_missing'), values))
+    assert samples == {'a' : counts('loci', 6, 2, 1, 1, 0, 1), 'b' : counts('loci', 6, 4, 3, 1, 0, 2), 'c' : counts('loci', 6, 3, 2, 1, 1, 1)}
+    assert loci == {'t0n' : counts('samples', 6, 3, 2, 1, 1, 1), 't0p' : counts('samples', 6, 0, 0, 0, 0, 0), 't1p' : counts('samples', 6, 6, 4, 2, 0, 3)}
+    assert all( type(value) == int for group in (samples, loci) for values in group.values() for value in values.values() )
+    ri.report_dropped_alleles(path)
+    log = capsys.readouterr().out
+    for text in ('Dropped 9 (50.00%) of the 18 alleles', 'main cutsite: 6', '(ddRAD): 3', 'The average sample lost 3.0 of its 6 alleles (range: 2 - 4)', 'alleles: 2 (66.67%) of 3',
+                 'all the samples: 1', 'homozygous: 1 (11.11%)', 'missing: 4 (44.44%)'):
+        assert text in log
+    assert ri.get_sample_dropped_alleles(path, 'b') == {
+        't0n' : {'a1' : 'main_cutsite', 'a2' : 'second_cutsite'}, 't1p' : {'a1' : 'main_cutsite', 'a2' : 'main_cutsite'}}
+    assert ri.get_sample_dropped_alleles(path, 'c')['t0n'] == {'a1' : 'main_cutsite', 'a2' : 'kept'}
+    with pytest.raises(SystemExit, match="'d' is not in .*dropped.tsv.gz, which has: a, b, c"):
+        ri.get_sample_dropped_alleles(path, 'd')
+    with gzip.open(path, 'wt') as table:
+        table.write('#CHROM\tPOS\n')
+    with pytest.raises(SystemExit, match='not a table of dropped alleles'):
+        ri.summarize_dropped_alleles(path)
+
+
 def test_popmap_samples(tmp_path):
     ri.write_popmap(str(tmp_path / 'popmap.tsv'), ri.island_model(n_seq_indv=6))
     assert ri.read_popmap_samples(str(tmp_path / 'popmap.tsv')) == [ f'ri_pop{pop}_{i}' for pop in (1, 2) for i in range(1, 7) ]

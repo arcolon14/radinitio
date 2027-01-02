@@ -177,7 +177,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 451 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 452 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -249,7 +249,7 @@ Later:
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
 | [x] | `variants.py` | `RADVariant`, `read_trees`, `read_vcf`, `read_simulated_variants`, `remove_unused_alleles`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants`, `write_loci_vcf` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
-| [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `load_sample_alleles` |
+| [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `read_dropped_alleles`, `summarize_dropped_alleles`, `get_sample_dropped_alleles`, `report_dropped_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
 | [x] | `sequencing.py` | `target_reads`, `sample_a_template`, `build_base_template_name`, `introduce_pcr_mutation`, `seq_error`, `sequence_read_pair`, `format_read`, `sequence_sample`, `sequence_library` |
 | [x] | `pipeline.py` | `simulate`, `make_population`, `tally_rad_loci`, `make_library_seq`, and their common steps: `print_target_sequences`, `set_recombination_rates`, `simulate_variants`, `simulate_library` |
@@ -487,6 +487,7 @@ Requested by Angel:
   - Variants in the part of the cutsite outside of the locus sequence are not included (Angel). The alleles that they drop are still missing in the other variants.
   - Tested by making all the alleles again from this VCF and the sequences of the loci
   - `dropped_alleles.tsv.gz` is kept (Angel). It has all the dropped alleles, including those in loci without any variants in the VCF, e.g., if the only one is in the part of the cutsite outside of the locus. It also has the reason: `1` for the main cutsite, and `2` for the second.
+  - `summarize_dropped_alleles` counts the dropped alleles of each sample and each locus from this file, including how many genotypes have only one allele, which look homozygous, or none. `get_sample_dropped_alleles` gives the dropped alleles of one sample. The log has a summary.
 
 - [ ] **Incomplete digestion in ddRAD** (2026-12-27, to discuss). Loci with an earlier second cutsite are kept on purpose, since real datasets have fragments from incomplete digestions. The first cutsite should be sampled more often than the others.
   - Now, `sample_a_template` (`sequencing.py`) chooses any of the cutsites in the insert size range with the same probability. Cutsites before the range are ignored, so these loci have the same coverage as those without them.

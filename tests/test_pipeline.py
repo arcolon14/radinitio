@@ -195,6 +195,15 @@ def test_dropped_allele_log_matches_alleles(run):
                 for sample in run.samples for locus in run.loci for allele in (0, 1)
                 if (locus.id, allele) not in run.alleles[sample] }
     assert missing == set(run.dropped_log)
+    samples, loci = ri.summarize_dropped_alleles(str(run.run_dir / 'rad_alleles/dropped_alleles.tsv.gz'))
+    assert list(samples) == run.samples and sorted(loci) == sorted( locus.id for locus in run.loci )
+    for sample in run.samples:
+        found = ri.get_sample_dropped_alleles(str(run.run_dir / 'rad_alleles/dropped_alleles.tsv.gz'), sample)
+        dropped = { (sample, locus_id, int(allele[1:]) - 1) for locus_id, alleles in found.items() for allele, status in alleles.items() if status != 'kept' }
+        assert dropped == { key for key in missing if key[0] == sample } and len(dropped) == samples[sample]['dropped']
+    for column, counts in ((0, samples), (1, loci)):
+        for name, values in counts.items():
+            assert values['dropped'] == values['main_cutsite'] + values['second_cutsite'] == sum( key[column] == name for key in missing )
 
 
 @pytest.mark.parametrize('column', [3, 4])

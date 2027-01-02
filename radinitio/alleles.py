@@ -23,7 +23,12 @@ Alleles of each sample at the RAD loci.
 #
 
 import gzip
+import itertools
+import sys
 
+import numpy as np
+
+from .genome import join_ids
 from .library import LibraryOptions
 from .loci import double_digest
 from .utils import check_alleles_dir, make_out_dir
@@ -158,7 +163,6 @@ def extract_rad_alleles(
     make_out_dir(out_dir)
     sample_indexes = get_sample_indexes(popmap_file, vcf_file)
     # TODO: Run samples in parallel
-    # TODO: Report the number of alleles, and of dropped alleles, to the log
     dropped = { sample : extract_sample_alleles(loci_dict, rad_variants_dict, sample, sample_i, out_dir, library_opts, ploidy)
                 for sample, sample_i in sample_indexes.items() }
     write_loci_vcf(loci_dict, rad_variants_dict, sample_indexes, dropped, f'{out_dir}/rad_loci.vcf.gz')
@@ -170,6 +174,111 @@ def extract_rad_alleles(
             for allele in range(ploidy):
                 status = [ str(sample_dropped.get((loc_id, allele), 0)) for sample_dropped in dropped.values() ]
                 log_f.write('\t'.join([loc_id, f'a{allele+1}'] + status) + '\n')
+
+def read_dropped_alleles(path : str):
+    '''
+    Read `dropped_alleles.tsv.gz`. Exits if it is another file.
+    Args:
+        path : (str) Path to the file
+    Yields:
+        First, the names of the samples: (list). Then, for each locus, its ID and the reasons: (array)
+        with one row per allele and one column per sample. See `create_allele()`
+    '''
+    with gzip.open(path, 'rt') as table:
+        header = table.readline().rstrip('\n').split('\t')
+        if header[:2] != ['locus', 'allele']:
+            sys.exit(f'Error: {path} is not a table of dropped alleles.')
+        yield header[2:]
+        rows = ( line.rstrip('\n').split('\t', 2) for line in table )
+        for locus_id, alleles in itertools.groupby(rows, key=lambda row: row[0]):
+            # The values have a single character, separated by tabs
+            yield locus_id, np.array([ np.frombuffer(row[2].encode(), dtype=np.uint8)[::2] for row in alleles ]) - ord('0')
+
+def summarize_dropped_alleles(path : str) -> tuple:
+    '''
+    Count the dropped alleles of each sample and of each locus, from `dropped_alleles.tsv.gz`.
+    Args:
+        path : (str) Path to the file
+    Returns:
+        samples : (dict) { sample ID : counts }, in the order of the file. The counts are:
+            alleles :         number of alleles, including those that are dropped
+            dropped :         number of dropped alleles
+            main_cutsite :    dropped alleles that lost the main cutsite
+            second_cutsite :  dropped alleles without a second cutsite in the insert size range
+            loci_one_allele : loci with only one of the alleles, which look homozygous
+            loci_missing :    loci without any alleles
+        loci : (dict) { locus ID : counts }, in the order of the file. Same as above, but with the
+               number of samples with one allele (`samples_one_allele`) or none (`samples_missing`)
+    '''
+    table = read_dropped_alleles(path)
+    names = next(table)
+    totals = np.zeros((5, len(names)), dtype=int)
+    loci = dict()
+    n_alleles = 0
+    for locus_id, reasons in table:
+        n_dropped = np.count_nonzero(reasons, axis=0)
+        counts = np.array([
+            n_dropped,
+            np.count_nonzero(reasons == DROPPED_MAIN_CUTSITE, axis=0),
+            np.count_nonzero(reasons == DROPPED_SECOND_CUTSITE, axis=0),
+            (n_dropped > 0) & (n_dropped < len(reasons)),
+            n_dropped == len(reasons)])
+        totals += counts
+        n_alleles += len(reasons)
+        loci[locus_id] = dict(zip(
+            ('alleles', 'dropped', 'main_cutsite', 'second_cutsite', 'samples_one_allele', 'samples_missing'),
+            (reasons.size, *counts.sum(axis=1).tolist())))
+    fields = ('alleles', 'dropped', 'main_cutsite', 'second_cutsite', 'loci_one_allele', 'loci_missing')
+    samples = { name : dict(zip(fields, (n_alleles, *counts))) for name, counts in zip(names, totals.T.tolist()) }
+    return samples, loci
+
+def get_sample_dropped_alleles(path : str, sample : str) -> dict:
+    '''
+    Find which alleles of a sample are dropped, from `dropped_alleles.tsv.gz`. Exits if the sample
+    is not in the file. See `summarize_dropped_alleles()` for the total numbers.
+    Args:
+        path :   (str) Path to the file
+        sample : (str) Sample ID
+    Returns:
+        loci : (dict) Loci with any dropped alleles: { locus ID : { allele : status } }. The alleles are
+               `a1` and `a2`, as in the files with their sequences. The status is `kept`,
+               `main_cutsite`, or `second_cutsite`. The last two are the cutsite that was lost.
+    '''
+    table = read_dropped_alleles(path)
+    names = next(table)
+    if sample not in names:
+        sys.exit(f"Error: The sample '{sample}' is not in {path}, which has: {join_ids(names)}")
+    column = names.index(sample)
+    status = {0 : 'kept', DROPPED_MAIN_CUTSITE : 'main_cutsite', DROPPED_SECOND_CUTSITE : 'second_cutsite'}
+    return { locus_id : { f'a{i}' : status[int(reason)] for i, reason in enumerate(reasons[:,column], start=1) }
+             for locus_id, reasons in table if np.any(reasons[:,column]) }
+
+def report_dropped_alleles(path : str) -> None:
+    '''
+    Print a summary of the dropped alleles to the log. See `summarize_dropped_alleles()`.
+    Args:
+        path : (str) Path to `dropped_alleles.tsv.gz`
+    Returns:
+        None
+    '''
+    samples, loci = summarize_dropped_alleles(path)
+    def total(field):
+        return sum( counts[field] for counts in samples.values() )
+    def percent(number, of):
+        return f'{number:,} ({number / max(of, 1):.2%})'
+    n_genotypes = len(samples) * len(loci)
+    per_sample = [ counts['dropped'] for counts in samples.values() ]
+    n_loci = sum( counts['dropped'] > 0 for counts in loci.values() )
+    n_lost = sum( counts['dropped'] == counts['alleles'] for counts in loci.values() )
+    print(f'''    Dropped {percent(total('dropped'), total('alleles'))} of the {total('alleles'):,} alleles:
+        Without the main cutsite: {total('main_cutsite'):,}
+        Without a second cutsite in the insert size range (ddRAD): {total('second_cutsite'):,}
+    The average sample lost {np.mean(per_sample):,.1f} of its {total('alleles') // len(samples):,} alleles (range: {min(per_sample):,} - {max(per_sample):,}).
+    Loci with dropped alleles: {percent(n_loci, len(loci))} of {len(loci):,}
+        Dropped in all the samples: {n_lost:,}
+    Genotypes (one sample in one locus) with dropped alleles:
+        With one allele, which look homozygous: {percent(total('loci_one_allele'), n_genotypes)}
+        Without any alleles, which are missing: {percent(total('loci_missing'), n_genotypes)}''', flush=True)
 
 def load_sample_alleles(sample_name : str, alleles_dir : str, library_opts : LibraryOptions=LibraryOptions()) -> list:
     '''
