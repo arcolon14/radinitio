@@ -31,7 +31,7 @@ from .enzymes import known_enzymes, known_enz_names, known_enz_set, RestrictionE
 from .library import LibraryOptions
 from .genome import (
     Chromosome, load_genome, check_invalid_chars_in_genome, parse_chrom_file,
-    check_brackets_in_chr_ids, fix_genome_bases)
+    check_brackets_in_chr_ids, join_ids, fix_genome_bases)
 from .demography import (
     get_example_demographies, copy_example_demographies, load_demography,
     get_present_populations, parse_samples, get_reachable_populations, check_demography)

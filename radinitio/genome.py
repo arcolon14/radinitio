@@ -46,11 +46,25 @@ class Chromosome:
     def __str__(self):
         return f'{self.id} : {self.len:,} bp : {self.rec}'
 
+def join_ids(ids : list, max_ids : int=5) -> str:
+    '''
+    Join the IDs for an error message.
+    Args:
+        ids :     (list) Sequence IDs
+        max_ids : (int) Maximum number of IDs in the message
+    Returns:
+        text : (str) First IDs, and the number of those left out
+    '''
+    text = ', '.join(ids[:max_ids])
+    if len(ids) > max_ids:
+        text += f', and {len(ids) - max_ids:,} more'
+    return text
+
 def parse_chrom_file(chrom_f : str) -> list:
     '''
     Parse the list of chromosomes to simulate. The file has one ID per line. Empty
-    lines and comments (#) are skipped. Exits if the file does not exist, or if it
-    has more than one column.
+    lines and comments (#) are skipped. Exits if the file does not exist, has more
+    than one column, has IDs that start with `>`, or does not have any IDs.
     Args:
         chrom_f : (str) Path to the chromosome file
     Returns:
@@ -60,7 +74,7 @@ def parse_chrom_file(chrom_f : str) -> list:
         sys.exit(f'Error: chromosome file ({chrom_f}) not found!')
     chromosomes = list()
     with open(chrom_f) as fh:
-        for line in fh:
+        for line_n, line in enumerate(fh, start=1):
             line = line.strip()
             # Skip empty lines and comments
             if len(line) == 0 or line.startswith('#'):
@@ -69,30 +83,36 @@ def parse_chrom_file(chrom_f : str) -> list:
             # TODO: Second column for recombination rate?
             fields = re.split(', | |\t|;', line)
             if len(fields) > 1:
-                sys.exit('Error: chromosomes file must contain a single column')
+                sys.exit(f"Error in the chromosome list ({chrom_f}): line {line_n} has more than one column: '{line}'. The list must have a single column, with one ID per line.")
             chromosomes.append(fields[0])
+    if len(chromosomes) == 0:
+        sys.exit(f'Error in the chromosome list ({chrom_f}): it does not have any IDs.')
     # Check for fasta headers
-    check_brackets_in_chr_ids(chromosomes)
+    check_brackets_in_chr_ids(chromosomes, chrom_f)
     return chromosomes
 
-def check_brackets_in_chr_ids(chromosomes : list) -> None:
+def check_brackets_in_chr_ids(chromosomes : list, chrom_f : str) -> None:
     '''
-    Print a warning if any chromosome ID starts with the bracket of the FASTA
-    headers (>). The warning goes to both the log and the standard error.
+    Exit if any chromosome ID starts with the bracket of the FASTA headers (>). It is not
+    part of the ID, so these never match the genome.
     Args:
         chromosomes : (list) Chromosome IDs
+        chrom_f :     (str) Path to the chromosome file, for the message
     Returns:
         None
     '''
-    if any( chromosome.startswith('>') for chromosome in chromosomes ):
-        print('    Warning: \'>\' found in the chromosome list.', flush=True)
-        sys.stderr.write('Warning: \'>\' found in the chromosome list. Program will run assuming these are part of the sequence IDs.\n')
+    wrong = [ chromosome for chromosome in chromosomes if chromosome.startswith('>') ]
+    if len(wrong) > 0:
+        sys.exit(f"Error in the chromosome list ({chrom_f}): the '>' of the FASTA headers is not part of the IDs, and must be removed: {join_ids(wrong)}")
 
 def load_genome(fasta_f : str, chrom_selection : list=None, min_seq_len : int=0) -> dict:
     '''
     Load a genome sequence in FASTA format. Sequences are converted to uppercase, and
-    their IDs are the first word of the header. Exits if the loaded sequences have
-    characters other than A, C, G, T, and N.
+    their IDs are the first word of the header. Exits if:
+      - The file is not a valid FASTA: no sequences, or headers without an ID
+      - Any of the selected IDs are not in the genome, or are repeated
+      - The selected sequences are empty, or have characters other than A, C, G, T, and N
+      - None of the selected sequences have the minimum length
     Args:
         fasta_f :         (str) Path to genome FASTA (can be gzipped)
         chrom_selection : (list or None) IDs of the sequences to load. None loads all of them
@@ -104,57 +124,92 @@ def load_genome(fasta_f : str, chrom_selection : list=None, min_seq_len : int=0)
     if chrom_selection is not None:
         chrom_selection = set(chrom_selection)
     genome_dict = dict()
+    fasta_error = f'Error in the genome FASTA ({fasta_f})'
+    fasta_ids = dict()  # Number of sequences with each ID
+    empty_ids = list()
     # Add a sequence to the genome, if it passes the filters
     def add_sequence(name, seq):
         if chrom_selection is None or name in chrom_selection:
             chrom_sequence = ''.join(seq)
-            if len(chrom_sequence) >= min_seq_len:
+            if len(chrom_sequence) == 0:
+                empty_ids.append(name)
+            elif len(chrom_sequence) >= min_seq_len:
                 genome_dict[name] = Chromosome(name, chrom_sequence)
-    seqs_read = 0
     with gzip.open(fasta_f, 'rt') if fasta_f.endswith('.gz') else open(fasta_f) as f:
         name = None
         seq = list()
-        for line in f:
+        for line_n, line in enumerate(f, start=1):
             line = line.strip('\n')
             # Ignore empty lines
             if len(line) == 0:
                 continue
             if line.startswith('>'):
                 # A header is also the end of the previous sequence
-                seqs_read += 1
                 if name is not None:
                     add_sequence(name, seq)
-                name = line.lstrip('>').split()[0]
+                fields = line.lstrip('>').split()
+                if len(fields) == 0:
+                    sys.exit(f'{fasta_error}: the header in line {line_n:,} does not have an ID.')
+                name = fields[0]
+                fasta_ids[name] = fasta_ids.get(name, 0) + 1
                 seq = list()
             elif line[0] in ['#', '.']:
                 # Ignore comment lines
                 continue
+            elif name is None:
+                sys.exit(f"{fasta_error}: line {line_n:,} is before the first header. Headers must start with '>'.")
             else:
                 seq.append(line.upper())
+    if name is None:
+        sys.exit(f'{fasta_error}: it does not have any sequences.')
     # Add the last sequence
     add_sequence(name, seq)
-    print(f'    Read {seqs_read:,} sequences from the input FASTA.', flush=True)
+    print(f'    Read {sum(fasta_ids.values()):,} sequences from the input FASTA.', flush=True)
+    # Problems in the sequences that are not selected do not matter
+    if chrom_selection is not None:
+        missing = sorted( chrom for chrom in chrom_selection if chrom not in fasta_ids )
+        if len(missing) > 0:
+            message = f'Error in the chromosome list: {len(missing):,} of its {len(chrom_selection):,} IDs are not in the genome FASTA ({fasta_f}): {join_ids(missing)}'
+            message += f'\n    The IDs must be the same as in the FASTA, which has: {join_ids(list(fasta_ids))}'
+            if any( ',' in chrom for chrom in missing ):
+                message += '\n    If a line has several IDs separated by commas, write one per line.'
+            sys.exit(message)
+    repeated = [ chrom for chrom, n in fasta_ids.items() if n > 1 and (chrom_selection is None or chrom in chrom_selection) ]
+    if len(repeated) > 0:
+        sys.exit(f'{fasta_error}: several sequences have the same ID, which is the first word of the header: {join_ids(repeated)}')
+    # Empty sequences are also under the minimum length, if there is one
+    if len(empty_ids) > 0 and min_seq_len <= 0:
+        sys.exit(f'{fasta_error}: these sequences are empty: {join_ids(empty_ids)}')
+    if len(genome_dict) == 0:
+        sys.exit(f'Error: None of the selected sequences of the genome FASTA ({fasta_f}) have the minimum length (--min-seq-len) of {min_seq_len:,} bp.')
     print(f'    Loaded {len(genome_dict):,} chromosome/scaffold sequences.', flush=True)
-    check_invalid_chars_in_genome(genome_dict)
+    check_invalid_chars_in_genome(genome_dict, fasta_f)
     return genome_dict
 
-def check_invalid_chars_in_genome(genome_dict : dict) -> None:
+def check_invalid_chars_in_genome(genome_dict : dict, fasta_f : str) -> None:
     '''
     Exit if the genome has characters other than A, C, G, T, and N.
     Args:
         genome_dict : (dict) Genome sequences, from `load_genome()`
+        fasta_f :     (str) Path to the genome FASTA, for the message
     Returns:
         None
     '''
     assert type(genome_dict) == dict
-    found_chars = set()
+    invalid_chars = set()
+    wrong = list()
     for chromosome in genome_dict.values():
         assert isinstance(chromosome, Chromosome)
-        found_chars.update(chromosome.seq)
-    if not found_chars.issubset('ACGTN'):
-        sys.exit('''ERROR: Genome contains non-canonical characters.
-Only characters allowed in the sequence are 'A', 'C', 'G', 'T', and 'N'.
-Check the `radinitio.fix_genome_bases()` function for how to correct the FASTA sequence.''')
+        invalid = set(chromosome.seq) - set('ACGTN')
+        if len(invalid) > 0:
+            invalid_chars.update(invalid)
+            wrong.append(chromosome.id)
+    if len(wrong) > 0:
+        characters = ' '.join( repr(character) for character in sorted(invalid_chars) )
+        sys.exit(f'''Error in the genome FASTA ({fasta_f}): non-canonical characters in the sequences.
+    Characters: {characters}
+    Sequences: {join_ids(wrong)}
+    Only 'A', 'C', 'G', 'T', and 'N' are allowed. Replace any other bases, e.g., with 'N', and remove any spaces.''')
 
 def fix_genome_bases(genome_dict : dict, output_fa_path : str, line_width : int=60) -> None:
     '''

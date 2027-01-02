@@ -20,6 +20,7 @@ RADinitio 1.3.0 - Unreleased
     Bug Fix: ddRAD loci near the start of a sequence are no longer removed if they fit in it.
     Bug Fix: The insert size range of ddRAD libraries now includes the remainder of the second cutsite. Previously, inserts could be longer than the maximum by a few bp, e.g., 3 bp with MspI.
     Bug Fix: Runs without any retained RAD loci now report it in the log, and stop with a clear error if there is a library to simulate. Previously, they failed with a `KeyError`.
+    Bug Fix: RADinitio now stops with a clear error if there are problems in the input files: chromosomes in the list (`--chromosomes`) that are not in the genome, IDs that start with `>`, and repeated, empty, or missing sequences in the FASTA. Previously, some of these were ignored. Errors are now also written to the log.
     Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
     Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
     Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.

@@ -4,7 +4,7 @@ Working plan for version 1.3.0, developed on the `dev` branch. Update this file 
 
 **Status (2027-01-01):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is done, except for sites with three or more alleles, which are postponed (section 8).
 
-**Next:** fix the problems found in the review, in the order of section 11. Group 1 (reads) and group 3 (loci) are done. Group 2 (samples) is postponed, to work on the bugs first (Angel, 2027-01-01).
+**Next:** fix the problems found in the review, in the order of section 11. Groups 1 (reads), 3 (loci), and 4 (input genome) are done. Group 5 (command line and log) is next. Group 2 (samples) is postponed, to work on the bugs first (Angel, 2027-01-01).
 
 ## Contents
 
@@ -156,7 +156,6 @@ Results barely change up to 12 cycles. PCR duplicate rates do not change.
 
 - [ ] Order of the fixes (section 11, Priorities)
 - [ ] Sample names for custom populations, and for the default ones (section 9)
-- [ ] Overlapping cutsites: approve the plan in section 11, `loci.py`
 - [ ] Should `--min-insert` and `--max-insert` be limits in sdRAD? (section 11, `library.py`)
 - [ ] Digestion efficiency in ddRAD (section 9)
 - [ ] Unused functions and arguments to keep or remove: `avg_num_reads`, `fix_genome_bases`, the read dropout group (section 5), `RestrictionEnzyme.olap_len`, `ploidy` in `extract_rad_alleles`, and `library_opts` in `load_sample_alleles` (section 11)
@@ -179,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 364 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 375 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -244,7 +243,7 @@ Later:
 | [x] | `rng.py` | `derive_seed`, `seed_task` |
 | [x] | `enzymes.py` | `known_enzymes`, `known_enz_names`, `known_enz_set`, `RestrictionEnzyme` |
 | [x] | `library.py` | `LibraryOptions` |
-| [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `fix_genome_bases` |
+| [x] | `genome.py` | `Chromosome`, `load_genome`, `check_invalid_chars_in_genome`, `parse_chrom_file`, `check_brackets_in_chr_ids`, `join_ids`, `fix_genome_bases` |
 | [x] | `demography.py` | `load_demography`, `check_demography`, `get_reachable_populations`, `parse_samples`, `get_present_populations`, `get_example_demographies`, `copy_example_demographies` |
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
 | [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_island_model_parameters` |
@@ -260,7 +259,7 @@ Later:
 Unused functions, which nothing in the package calls:
 
 - [x] Removed `simulate_pcr_inherited_efficiency`, `get_library_clone_size_distribution`, and `log_convert_ampl_clone_dist` (deprecated in 1.2.0), `chrom_set` (replaced by `parse_chrom_file`), and the standalone `determine_seq_clone_size_error` (`PCRDups` has its own)
-- [ ] TODO: keep or remove `avg_num_reads` (now in `loci.py`), `fix_genome_bases` (now in `genome.py`; the error for invalid characters in the genome tells users to run it), and the read dropout group (`ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log`, now in `dropout.py`)
+- [ ] TODO: keep or remove `avg_num_reads` (now in `loci.py`), `fix_genome_bases` (now in `genome.py`), and the read dropout group (`ri_read`, `extract_sample_reads`, `extract_reads_all_samples`, `write_read_dropout_log`, now in `dropout.py`)
   - `fix_genome_bases` needs a genome loaded with `load_genome`, but `load_genome` stops when it finds the characters that `fix_genome_bases` would replace. If we keep it, it needs a way to load those genomes.
 
 ## 6. Multiprocessing
@@ -465,7 +464,8 @@ Requested by Angel:
 
 - [ ] **Enzymes with ambiguous cutsites** (2026-12-27): IUPAC codes such as `R`, `Y`, `W`, or `N`, e.g., ApeKI (`G/CWGC`). All the enzymes available now only have `A`, `C`, `G`, and `T`. Only the cutsite is ambiguous: the genome must still have only `A`, `C`, `G`, `T`, and `N`.
   - Use a single function to check if a sequence matches a cutsite, and use it in all the steps below. An `N` in the genome is an unknown base, so it should not match any code.
-  - Finding cutsites: `find_loci` and `double_digest` (`loci.py`) search for the exact sequence. Convert the codes to a pattern, e.g., `GC[AT]GC`, that also finds cutsites that overlap (section 11).
+  - Finding cutsites: `find_loci` and `double_digest` (`loci.py`) search for the exact sequence. Convert the codes to a pattern, e.g., `GC[AT]GC`, that also finds cutsites that overlap.
+  - Cutsites that overlap: do this at the same time, following the plan in section 11, `loci.py`. Group them as a single cutsite, and drop an allele only if it loses all of them.
   - Both strands: the code assumes that the cutsite is its own reverse complement, so it only searches one strand. For the others, search for both.
   - Mutations: `variant_vcf_to_rad` (`variants.py`) drops the allele with any substitution in the cutsite. With `GCWGC`, an `A` to `T` at the `W` keeps the cutsite, but an `A` to `G` does not. Apply the variants to the cutsite, and check if the result still matches. This also solves the indels that leave the cutsite intact (section 11).
   - Alleles that keep the cutsite must have their variant in the reads, since it is now real variation inside the remainder
@@ -552,8 +552,8 @@ Before 1.3.0, since the results are wrong or information is lost without an erro
 1. [x] Reads (`sequencing.py`): errors of read 2 (bug 13), barcodes, unused FASTQ read pair, samples with few alleles, and compression level
 2. [ ] Samples (`alleles.py`, `variants.py`, `population.py`): find the genotypes by name, with the new sample names (section 9)
 3. [x] Loci (`loci.py`): loci with Ns, no kept loci, ddRAD loci near the start of a chromosome, and the insert size range. Overlapping cutsites will be done with the ambiguous ones (section 9).
-4. [ ] Input genome (`genome.py`): missing or repeated chromosomes, empty sequences, and `chr1,chr2`
-5. [ ] Command line and log: do not erase the log of a previous run, ignored PCR options, empty runs, add the command to the log, clear errors for options that are not valid, and typos
+4. [x] Input genome (`genome.py`): missing or repeated chromosomes, empty sequences, and `chr1,chr2`
+5. [ ] Command line and log: do not erase the log of a previous run, ignored PCR options, add the command to the log, clear errors for options that are not valid, and typos
 
 If there is time, or in a later version:
 
@@ -571,19 +571,22 @@ All were confirmed by running the code.
 
 Wrong or missing results without an error:
 
-- [ ] `load_genome`: IDs in the chromosome list that are not in the genome are ignored. A typo removes a chromosome from the simulation without a warning.
-- [ ] `load_genome`: if two sequences have the same ID, only the last one is kept
-- [ ] `load_genome`: an empty file, or one without headers, loads a sequence with `None` as its ID
-- [ ] `parse_chrom_file`: `chr1,chr2` (without a space) is accepted as a single ID, while `chr1, chr2` is an error
+- [x] `load_genome`: IDs in the chromosome list that are not in the genome are ignored. A typo removes a chromosome from the simulation without a warning.
+- [x] `load_genome`: if two sequences have the same ID, only the last one is kept
+- [x] `load_genome`: an empty file, or one without headers, loads a sequence with `None` as its ID
+- [x] `parse_chrom_file`: `chr1,chr2` (without a space) is accepted as a single ID, while `chr1, chr2` is an error. It is still accepted, since some assemblies have commas in their IDs, but it is now an error if it is not in the genome. The message suggests writing one ID per line.
 - [ ] `fix_genome_bases`: a path that ends in `.gz` can lose other characters: `zebra.fa.gz` is written to `ebra.fa.gz`, and `./genome.fa.gz` becomes `/genome.fa.gz`, in the root directory. Use `removesuffix()`.
 - [ ] `fix_genome_bases`: replaces an existing file without a warning, if the path is given without `.gz`
 
 Unclear errors:
 
-- [ ] `load_genome`: sequences without any bases are loaded, and `msprime` then fails with `Position values not strictly increasing`
-- [ ] `load_genome`: a header without an ID fails with `IndexError`
-- [ ] `check_invalid_chars_in_genome`: report the characters found and their sequences. A space at the end of a line is also an error, and the message does not make this clear.
-- [ ] `check_invalid_chars_in_genome`: the message suggests `fix_genome_bases`, which cannot load these genomes (section 5)
+- [x] `load_genome`: sequences without any bases are loaded, and `msprime` then fails with `Position values not strictly increasing`
+- [x] `load_genome`: a header without an ID fails with `IndexError`
+- [x] `check_invalid_chars_in_genome`: report the characters found and their sequences. A space at the end of a line is also an error, and the message does not make this clear.
+- [x] `check_invalid_chars_in_genome`: the message suggests `fix_genome_bases`, which cannot load these genomes (section 5). It now suggests replacing the bases with `N`.
+- [ ] `load_genome`: a gzipped file without `.gz` in its name, or the opposite, fails with an unclear error (`UnicodeDecodeError` or `BadGzipFile`)
+
+All of these errors say which file is wrong, the FASTA or the chromosome list, and are also written to the log. Problems in sequences that are not selected are ignored.
 
 ### Future fixes: `utils.py`, `rng.py`, `enzymes.py`
 
@@ -635,7 +638,7 @@ Wrong results without an error:
   - In a real digestion, a molecule can only be cut at one of them, since the cut separates the bases of the other. They should count as a single cutsite, with two loci.
   - A simple search for all of them keeps the same number of loci, since the loci between both cutsites are too close. But it counts four loci instead of two, so the total for the coverage calculations is too high: 38,932 instead of 36,780 for HinP1I.
   - The real problem is with the variants: if one removes the first cutsite, the allele is dropped, although the enzyme can still cut the second one
-  - Plan, along with the ambiguous cutsites (section 9), which change the same code and will make overlaps more common:
+  - **Postponed** (Angel, 2027-01-01): to be done along with the ambiguous cutsites (section 9), which change the same code and will make overlaps more common. Plan:
     1. One function to find the cutsites, including those that overlap, for `find_loci` and `double_digest`
     2. Group the cutsites that overlap, including longer chains (`GCGCGCGC`). Each group has two loci, and the coordinates of its first cutsite, as now.
     3. Drop an allele only if its variants remove all the cutsites of the group
@@ -726,13 +729,13 @@ Improvements:
 ### Future fixes: `pipeline.py`, `__main__.py`
 
 - [ ] **A new run in the same directory erases the log of the previous one**, including its random seed, and then fails with `FileExistsError`. Check the output directory before opening the log. This is also the case if `--make-library-seq` is given the directory of the population as its output.
-- [ ] Runs that do not simulate anything, e.g., if none of the chromosomes are found, end as `completed`, without an error
+- [x] Runs that do not simulate anything, e.g., if none of the chromosomes are found, end as `completed`, without an error
 - [ ] `--make-library-seq` ignores the options of the population, such as `--n-pops`, without a warning
 - [ ] `tally_rad_loci` opens the log by itself. From Python, everything printed afterwards also goes to the log.
 - [ ] `--pcr-cycles`, `--min-insert`, and `--max-insert` fail with a `ValueError` if they are not integers. Use `type=int`.
 - [ ] A wrong `--make-pop-sim-dir` fails with an empty `AssertionError`
 - [ ] In Python, the recombination rate cannot be an integer (0)
-- [ ] Typos: `completed completed` in the last line of the log, and `raditio version` in the help
+- [ ] Typo: `raditio version` in the help
 - [ ] Add the command to the log, to be able to repeat a run
 
 ### Future fixes: `cigar.py`, `dropout.py`

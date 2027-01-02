@@ -424,7 +424,12 @@ def main() -> None:
                 seed=args.seed,
                 **options)
 
-        print(f'\nradinitio.{pipeline} completed completed on {ri.now()}.', flush=True)
+        print(f'\nradinitio.{pipeline} completed on {ri.now()}.', flush=True)
+    except SystemExit as error:
+        # Errors go to the standard error. Add them to the log, if it is open.
+        if isinstance(error.code, str) and sys.stdout is not sys_stdout_bak:
+            print(f'\n{error.code}', flush=True)
+        raise
     finally:
         sys.stdout = sys_stdout_bak
 

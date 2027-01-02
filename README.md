@@ -242,7 +242,7 @@ chr3
 ...
 ```
 
-Only the sequences on the list will be used as input for the simulations. This is important when working with highly fragmented assemblies or those with many small unplaced scaffolds, allowing the user to simulate only over the chromosome-scale sequences, for example. If this option is not provided, **RADinitio** will simulate over all the sequences in the input fasta.
+Only the sequences on the list will be used as input for the simulations. This is important when working with highly fragmented assemblies or those with many small unplaced scaffolds, allowing the user to simulate only over the chromosome-scale sequences, for example. If this option is not provided, **RADinitio** will simulate over all the sequences in the input fasta. The IDs must be the same as in the fasta (the first word of each header). **RADinitio** stops with an error if any of them are missing or repeated in the fasta.
 
 Here we run the same default **RADinitio** simulation as before, but instead we provide a `chrom_list.txt` file containing the IDs of the target sequences of interest.
 
@@ -1001,6 +1001,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Bug Fix: ddRAD loci near the start of a sequence are no longer removed if they fit in it.
 * Bug Fix: The insert size range of ddRAD libraries now includes the remainder of the second cutsite. Previously, inserts could be longer than the maximum by a few bp, e.g., 3 bp with MspI.
 * Bug Fix: Runs without any retained RAD loci now report it in the log, and stop with a clear error if there is a library to simulate. Previously, they failed with a `KeyError`.
+* Bug Fix: RADinitio now stops with a clear error if there are problems in the input files: chromosomes in the list (`--chromosomes`) that are not in the genome, IDs that start with `>`, and repeated, empty, or missing sequences in the FASTA. Previously, some of these were ignored. Errors are now also written to the log.
 * Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
 * Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
 * Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.

@@ -131,9 +131,7 @@ def simulate_library(
     rad_alleles_dir = f'{out_dir}/rad_alleles'
     ref_loci_dict = extract_reference_rad_loci(genome_dict, f'{out_dir}/ref_loci_vars', library_opts)
     if not any(ref_loci_dict.values()):
-        message = 'Error: No RAD loci were retained, so there is nothing to sequence. Check the enzymes, the insert sizes, and the length of the sequences.'
-        print(f'\n{message}', flush=True)
-        sys.exit(message)
+        sys.exit('Error: No RAD loci were retained, so there is nothing to sequence. Check the enzymes, the insert sizes, and the length of the sequences.')
     print('\nFiltering RAD variants...', flush=True)
     loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
     rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, genome_vcf_dir, library_opts)
@@ -191,9 +189,6 @@ def simulate(
     print(f'\n{pcr_opts}', flush=True)
 
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
-    if len(genome_dict) == 0:
-        print('No chromosomes/scaffolds loaded.', flush=True)
-        return
     set_recombination_rates(genome_dict, chrom_recomb_rates)
     simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed)
     simulate_library(out_dir, genome_dict, f'{out_dir}/ref_loci_vars', f'{out_dir}/popmap.tsv',
@@ -229,9 +224,6 @@ def make_population(
     print(f'\n{mutation_opts}', flush=True)
 
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
-    if len(genome_dict) == 0:
-        print('No chromosomes/scaffolds loaded.', flush=True)
-        return
     set_recombination_rates(genome_dict, chrom_recomb_rates)
     simulate_variants(out_dir, genome_dict, population_opts, mutation_opts, seed)
 
@@ -270,9 +262,6 @@ def tally_rad_loci(
     print(f'\n{library_opts}', flush=True)
 
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
-    if len(genome_dict) == 0:
-        print('No chromosomes/scaffolds loaded.', flush=True)
-        return
     extract_reference_rad_loci(genome_dict, reference_dir, library_opts)
 
 def make_library_seq(
@@ -316,7 +305,4 @@ def make_library_seq(
     print(f'\n{pcr_opts}', flush=True)
 
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
-    if len(genome_dict) == 0:
-        print('No chromosomes/scaffolds loaded.', flush=True)
-        return
     simulate_library(out_dir, genome_dict, genome_vcf_dir, popmap_file, library_opts, mutation_opts, pcr_opts, seed)

@@ -138,6 +138,15 @@ def test_genome_without_loci(tmp_path, stage):
     assert ('Error: No RAD loci were retained' in log) == (stage == '--simulate-all')
 
 
+def test_input_errors_are_in_the_log(genome, tmp_path, capsys):
+    path = tmp_path / 'chromosomes.txt'
+    path.write_text('chr1\nmissing\n')
+    with pytest.raises(SystemExit, match='not in the genome FASTA') as error:
+        run_command(tmp_path / 'out', '--genome', genome, '--chromosomes', path)
+    log = (tmp_path / 'out/radinitio.log').read_text()
+    assert error.value.code in log and 'completed' not in log
+
+
 def test_library_needs_a_population(genome, tmp_path):
     with pytest.raises(SystemExit, match='Need to specify'):
         run_command(tmp_path / 'out', '--genome', genome, '--make-library-seq')
