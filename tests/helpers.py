@@ -121,7 +121,7 @@ def alleles_from_variants(seq, variants, library_opts, work_dir):
     loci = { locus.dir : locus for locus in loci_dict['chr1'].values() }
     assert sorted(loci) == ['negative', 'positive']
     positions = ri.create_rad_pos_set_dict(loci_dict)
-    rad_variants = ri.filter_rad_variants(loci_dict, positions, str(work_dir), library_opts)
+    rad_variants = ri.filter_rad_variants(loci_dict, positions, str(work_dir), genome, library_opts)
     alleles = {}
     for sample in range(len(variants[0][3]) // 2):
         for direction, locus in loci.items():

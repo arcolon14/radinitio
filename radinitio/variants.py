@@ -194,6 +194,85 @@ class RADVariant:
     def __str__(self):
         return f'{self.loc}\t{self.pos}\t{self.ref}\t{self.alt}\t{self.geno}\t{self.cut_variant}'
 
+def is_in_cutsite(vcf_pos : int, vcf_ref : str, vcf_alt : str, cut_start : int, cut_end : int) -> bool:
+    '''
+    Find if a variant changes any of the bases of a cutsite, or adds bases between them.
+    Args:
+        vcf_pos :   (int) Position in the chromosome. 0-based, unlike in the VCF
+        vcf_ref :   (str) Reference allele
+        vcf_alt :   (str) Alternative allele
+        cut_start : (int) First position of the cutsite
+        cut_end :   (int) Position after the last one of the cutsite
+    Returns:
+        in_cutsite : (bool) True if the variant is in the cutsite
+    '''
+    if len(vcf_ref) > len(vcf_alt):
+        # Deletions, if any of the deleted bases are in the cutsite
+        return vcf_pos + 1 < cut_end and vcf_pos + len(vcf_ref) > cut_start
+    if len(vcf_ref) < len(vcf_alt):
+        # Insertions, if they are between two bases of the cutsite
+        return cut_start <= vcf_pos < cut_end - 1
+    # Substitutions
+    return cut_start <= vcf_pos < cut_end
+
+def move_indel_from_cutsite(
+        rad_locus : ReferenceRADLocus,
+        vcf_pos : int,
+        vcf_ref : str,
+        vcf_alt : str,
+        chrom_seq : str,
+        cutsite_len : int) -> tuple:
+    '''
+    Some indels in the cutsite leave its sequence intact, e.g., deleting the first of the two `C`
+    in GAATTCC. They are the same as an indel next to the cutsite, such as deleting the second `C`.
+    Move these indels, so that they are not counted as variants of the cutsite. The sequence of the
+    chromosome with the variant does not change.
+    Args:
+        rad_locus :   (ReferenceRADLocus) Locus with the variant
+        vcf_pos :     (int) Position in the chromosome. 0-based, unlike in the VCF
+        vcf_ref :     (str) Reference allele
+        vcf_alt :     (str) Alternative allele
+        chrom_seq :   (str) Sequence of the chromosome
+        cutsite_len : (int) Length of the cutsite
+    Returns:
+        vcf_pos, vcf_ref, vcf_alt : Equivalent indel outside of the cutsite, or the same variant if it
+                                    is not in the cutsite, or if it alters it
+    '''
+    variant = (vcf_pos, vcf_ref, vcf_alt)
+    cut_sta = rad_locus.cut
+    cut_end = cut_sta + cutsite_len
+    # Only for indels with a single base before the change
+    if len(vcf_ref) == len(vcf_alt) or min(len(vcf_ref), len(vcf_alt)) != 1 or vcf_ref[0] != vcf_alt[0]:
+        return variant
+    if not is_in_cutsite(*variant, cut_sta, cut_end) or not chrom_seq.startswith(vcf_ref, vcf_pos):
+        return variant
+    change = len(vcf_alt) - len(vcf_ref)
+    size = abs(change)
+    # Sequence around the cutsite with the variant. Includes all the bases needed below.
+    offset = max(0, min(vcf_pos, cut_sta) - size - 1)
+    region_end = max(vcf_pos + len(vcf_ref), cut_end) + size
+    mutated = chrom_seq[offset:vcf_pos] + vcf_alt + chrom_seq[vcf_pos + len(vcf_ref):region_end]
+    cutsite = chrom_seq[cut_sta:cut_end]
+    def indel_at(position):
+        '''Indel with the same length, with its first changed base at this position.'''
+        before = chrom_seq[position-1]
+        if change < 0:
+            return position - 1, chrom_seq[position-1:position+size], before
+        return position - 1, before, before + mutated[position-offset:position-offset+size]
+    # If the bases after the cutsite are the same, the indel can be before it
+    position = cut_sta - size if change < 0 else cut_sta
+    before = None
+    if vcf_pos + len(vcf_ref) <= cut_end and position > 0 and mutated.startswith(cutsite, cut_sta + change - offset):
+        before = indel_at(position)
+    # If the bases before the cutsite are the same, the indel can be after it
+    after = None
+    if vcf_pos + 1 >= cut_sta and mutated.startswith(cutsite, cut_sta - offset):
+        after = indel_at(cut_end)
+    # If both are possible there are two cutsites. Each locus starts from the closest one, and does not change.
+    if rad_locus.dir == 'positive':
+        return before or after or variant
+    return after or before or variant
+
 def variant_vcf_to_rad(
         rad_locus : ReferenceRADLocus,
         vcf_pos : int,
@@ -203,7 +282,8 @@ def variant_vcf_to_rad(
         library_opts : LibraryOptions=LibraryOptions()) -> RADVariant:
     '''
     Convert a variant from the chromosome to the coordinates and strand of a locus, and find if
-    it alters the main cutsite.
+    it alters the main cutsite. Indels that leave the cutsite intact must be moved before, with
+    `move_indel_from_cutsite()`.
     Args:
         rad_locus :        (ReferenceRADLocus) Locus with the variant
         vcf_pos :          (int) Position in the chromosome. 0-based, unlike in the VCF
@@ -234,18 +314,8 @@ def variant_vcf_to_rad(
         ref_al = anchor + rev_comp(vcf_ref[1:])
         alt_al = anchor + rev_comp(vcf_alt[1:])
     # Find the variants that alter the main cutsite
-    # FIXME: Some indels leave the same sequence in the cutsite, e.g., GAATTC[C>-]C, or a G inserted after the first G
-    cut_sta = rad_locus.cut
-    cut_end = cut_sta + len(library_opts.renz_1.cutsite)
-    if len(vcf_ref) > len(vcf_alt):
-        # Deletions, if any of the deleted bases are in the cutsite
-        cut_var = vcf_pos + 1 < cut_end and vcf_pos + len(vcf_ref) > cut_sta
-    elif len(vcf_ref) < len(vcf_alt):
-        # Insertions, if they are between two bases of the cutsite
-        cut_var = cut_sta <= vcf_pos < cut_end - 1
-    else:
-        # Substitutions
-        cut_var = cut_sta <= vcf_pos < cut_end
+    cut_end = rad_locus.cut + len(library_opts.renz_1.cutsite)
+    cut_var = is_in_cutsite(vcf_pos, vcf_ref, vcf_alt, rad_locus.cut, cut_end)
     return RADVariant(rad_locus.id, column, ref_al, alt_al, vcf_genotype_str, cut_var=cut_var)
 
 def get_sample_indexes(popmap_file : str, vcf_file : str) -> dict:
@@ -281,6 +351,7 @@ def filter_rad_variants(
         loci_dict : dict,
         pos_set_dict : dict,
         m_vcf_dir : str,
+        genome_dict : dict,
         library_opts : LibraryOptions=LibraryOptions()) -> dict:
     '''
     Find the variants in each locus, from the merged VCF (`ri_master.vcf.gz`). A variant can be in
@@ -289,6 +360,7 @@ def filter_rad_variants(
         loci_dict :    (dict) Loci from `extract_reference_rad_loci()`: { chromosome : { locus ID : ReferenceRADLocus } }
         pos_set_dict : (dict) Loci at each position, from `create_rad_pos_set_dict()`
         m_vcf_dir :    (str) Path to the directory with the merged VCF
+        genome_dict :  (dict) Chromosome objects, by their ID
         library_opts : (LibraryOptions) Library options
     Returns:
         rad_variants_dict : (dict) { locus ID : [ RADVariant, ... ] }, in the order of the VCF.
@@ -296,6 +368,7 @@ def filter_rad_variants(
     '''
     assert type(loci_dict) == dict
     assert type(pos_set_dict) == dict
+    assert type(genome_dict) == dict
     assert isinstance(library_opts, LibraryOptions)
     rad_variants_dict = dict()
     # TODO: Report the number of variants in the loci, and in their cutsites, to the log
@@ -321,6 +394,7 @@ def filter_rad_variants(
             genotypes = ''.join( genotype[0] + genotype[2] for genotype in fields[9:] )
             for locus_id in sorted(loci):
                 locus = loci_dict[chrom][locus_id]
-                variant = variant_vcf_to_rad(locus, pos, ref, alt, genotypes, library_opts)
+                variant = move_indel_from_cutsite(locus, pos, ref, alt, genome_dict[chrom].seq, len(library_opts.renz_1.cutsite))
+                variant = variant_vcf_to_rad(locus, *variant, genotypes, library_opts)
                 rad_variants_dict.setdefault(locus.id, []).append(variant)
     return rad_variants_dict

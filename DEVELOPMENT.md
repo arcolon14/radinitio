@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 413 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 420 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -248,7 +248,7 @@ Later:
 | [x] | `mutations.py` | `substitution_kappas`, `substitution_matrices`, `get_substitution_matrix`, `default_indel_model`, `MutationModel` |
 | [x] | `population.py` | `PopulationOptions`, `island_model`, `demography_model`, `save_demography`, `PopulationDiversity`, `simple_msp_island_model`, `get_population_options`, `print_msp_params`, `remove_invariant_sites`, `get_mutation_rate_map`, `sim_substitutions`, `add_indels`, `sim_one_chromosome`, `sim_all_chromosomes`, `write_popmap`, `read_popmap_samples`, `get_population_names`, `check_population_names`, `check_island_model_parameters` |
 | [x] | `loci.py` | `RADTag`, `ReferenceRADLocus`, `double_digest`, `def_rad_tag`, `is_too_close`, `find_loci`, `report_locus_stats`, `extract_reference_rad_loci`, `avg_num_reads` |
-| [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants` |
+| [x] | `variants.py` | `RADVariant`, `merge_vcf`, `create_rad_pos_set_dict`, `is_in_cutsite`, `move_indel_from_cutsite`, `variant_vcf_to_rad`, `get_sample_indexes`, `filter_rad_variants` |
 | [x] | `cigar.py` | `split_cigar_str`, `extract_read_cigar`, and later the new code to build CIGARs (section 7) |
 | [x] | `alleles.py` | `create_allele`, `extract_sample_alleles`, `extract_rad_alleles`, `load_sample_alleles` |
 | [x] | `pcr.py` | `PCRDups` and its clone size and error functions |
@@ -465,7 +465,7 @@ Requested by Angel:
   - Finding cutsites: `find_loci` and `double_digest` (`loci.py`) search for the exact sequence. Convert the codes to a pattern, e.g., `GC[AT]GC`, that also finds cutsites that overlap.
   - Cutsites that overlap: do this at the same time, following the plan in section 11, `loci.py`. Group them as a single cutsite, and drop an allele only if it loses all of them.
   - Both strands: the code assumes that the cutsite is its own reverse complement, so it only searches one strand. For the others, search for both.
-  - Mutations: `variant_vcf_to_rad` (`variants.py`) drops the allele with any substitution in the cutsite. With `GCWGC`, an `A` to `T` at the `W` keeps the cutsite, but an `A` to `G` does not. Apply the variants to the cutsite, and check if the result still matches. This also solves the indels that leave the cutsite intact (section 11).
+  - Mutations: `variant_vcf_to_rad` (`variants.py`) drops the allele with any substitution in the cutsite. With `GCWGC`, an `A` to `T` at the `W` keeps the cutsite, but an `A` to `G` does not. Apply the variants to the cutsite, and check if the result still matches. The indels that leave the cutsite intact are already moved outside of it by `move_indel_from_cutsite`, which compares the exact sequence of the cutsite.
   - Alleles that keep the cutsite must have their variant in the reads, since it is now real variation inside the remainder
   - `create_allele` (`alleles.py`) checks that the allele starts with the exact remainder. Use the same function.
   - `rev_comp` (`utils.py`) changes all codes other than `A`, `C`, `G`, and `T` to `N`. The cutsites need the complement of each code, e.g., `R` to `Y`.
@@ -556,7 +556,7 @@ Before 1.3.0, since the results are wrong or information is lost without an erro
 If there is time, or in a later version:
 
 6. [ ] Weights for the incomplete digestion in ddRAD (section 9). Discuss first.
-7. [ ] Remaining small fixes: cutsite indels, headers in `msprime_vcfs/`, enzyme names, warnings, and Python-only errors
+7. [ ] Remaining small fixes: cutsite indels (done), headers in `msprime_vcfs/`, enzyme names, warnings, and Python-only errors
 8. [ ] Decide if VCFs from other programs are supported
 
 Low priority: PHRED scores, `cigar.py` (with the new CIGARs), and `dropout.py`.
@@ -661,7 +661,9 @@ Small differences, only in the reported status:
 
 With the simulated variants:
 
-- [ ] Some indels in the cutsite leave the same sequence, but the allele is dropped, e.g., deleting the first of the two `C` in `GAATTCC`. This was the case for 10% of the deletions and 12% of the insertions counted as cutsite variants, with EcoRI and SbfI.
+- [x] Some indels in the cutsite leave the same sequence, but the allele is dropped, e.g., deleting the first of the two `C` in `GAATTCC`. This was the case for 10% of the deletions and 12% of the insertions counted as cutsite variants, with EcoRI and SbfI.
+  - `move_indel_from_cutsite` replaces them with the same indel outside of the cutsite. The sequence of the chromosome is the same, so the alleles of both loci are correct. Tested with all the small indels around the cutsite, compared with digesting the mutated sequence.
+  - Simplification: each variant is checked by itself. An allele is still kept if it has one of these indels and also a substitution that, with the indel, alters the cutsite. This should be very rare.
 - [ ] `merge_vcf`: variants after the end of the chromosome, or at an N, are removed without being reported in the log
 
 With VCFs from other programs, or edited files. Decide if these should be supported:

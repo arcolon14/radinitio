@@ -90,9 +90,9 @@ def test_filter_variants(seq, loci_dict, library_opts, tmp_path):
     variants.append((before, seq[before:before+4], seq[before], '1000'))
     write_master_vcf(tmp_path / 'ri_master.vcf.gz', variants)
     positions = ri.create_rad_pos_set_dict(loci_dict)
-    found = ri.filter_rad_variants(loci_dict, positions, str(tmp_path), library_opts)
+    found = ri.filter_rad_variants(loci_dict, positions, str(tmp_path), {'chr1' : ri.Chromosome('chr1', seq)}, library_opts)
     assert [ (v.type, v.cut_variant, v.geno) for v in found[negative.id] ] \
         == [('deletion', False, '1000'), ('substitution', False, '0110'), ('substitution', True, '0110')]
     assert [ (v.type, v.cut_variant) for v in found[positive.id] ] == [('substitution', True), ('substitution', False)]
     write_master_vcf(tmp_path / 'ri_master.vcf.gz', variants, chrom='chr2')
-    assert ri.filter_rad_variants(loci_dict, positions, str(tmp_path), library_opts) == {}
+    assert ri.filter_rad_variants(loci_dict, positions, str(tmp_path), {'chr1' : ri.Chromosome('chr1', seq)}, library_opts) == {}

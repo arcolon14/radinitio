@@ -6,11 +6,12 @@ is one positive and one negative locus. Only the first allele of the first
 sample carries the variant (genotypes = '1000').
 '''
 import gzip
+import itertools
 
 import pytest
 
 import radinitio as ri
-from helpers import alleles_from_variants, expected_allele, make_variant, plant, random_sequence
+from helpers import alleles_from_variants, expected_allele, make_variant, other_base, plant, random_sequence
 
 ECORI = 'GAATTC'
 MSPI = 'CCGG'
@@ -172,3 +173,61 @@ def test_vcf_without_samples(tmp_path):
     (tmp_path / 'popmap.tsv').write_text('s0\tpop0\n')
     with pytest.raises(SystemExit, match='variants file .*does not have any samples'):
         ri.get_sample_indexes(str(tmp_path / 'popmap.tsv'), write_vcf_header(tmp_path, []))
+
+
+def digest(mutated, change, locus, enzyme):
+    '''
+    Allele of a locus from the sequence of the chromosome with one indel, or None if the cutsite is lost.
+    The cutsite can only be at the same distance as before from one of the two ends of the chromosome.
+    '''
+    size = len(enzyme.cutsite)
+    cuts = sorted( cut for cut in {locus.cut, locus.cut + change} if mutated.startswith(enzyme.cutsite, cut) )
+    if not cuts:
+        return None
+    if locus.dir == 'positive':
+        return mutated[cuts[-1] + size - len(enzyme.remainder):locus.end + 1 + change]
+    return ri.rev_comp(mutated[locus.sta:cuts[0] + len(enzyme.remainder)])
+
+
+@pytest.mark.parametrize('enzyme, before, after', [
+    ('EcoRI', 'ACG', 'CCA'), ('EcoRI', 'AAG', 'TCT'), ('EcoRI', 'GAA', 'TTC'), ('EcoRI', 'TTC', 'ATTC'), ('SbfI', 'CCC', 'GGT'), ('SbfI', 'TGC', 'AGG')])
+def test_indels_at_the_cutsite(tmp_path, enzyme, before, after):
+    '''All the small indels around the cutsite, compared with digesting the sequence of each allele.'''
+    library_opts = ri.LibraryOptions(renz_1=enzyme)
+    cutsite = library_opts.renz_1.cutsite
+    seq = plant(random_sequence(6000, seed=3, avoid=[cutsite]), CUT - len(before), before + cutsite + after)
+    assert seq.count(cutsite) == 1
+    loci = ri.extract_reference_rad_loci({'chr1' : ri.Chromosome('chr1', seq)}, str(tmp_path), library_opts)['chr1'].values()
+    assert sorted( locus.dir for locus in loci ) == ['negative', 'positive']
+    bases = [ ''.join(b) for n in (1, 2, 3) for b in itertools.product('ACGT', repeat=n) ]
+    # These make two cutsites
+    copies = [cutsite, cutsite[1:] + cutsite[:1], cutsite[-1:] + cutsite[:-1]]
+    kept = dropped = 0
+    for position in range(CUT - 5, CUT + len(cutsite) + 4):
+        base = seq[position]
+        indels = [ (seq[position:position+n+1], base) for n in range(1, 9) ] + [ (base, base + b) for b in bases ]
+        # Next to the cutsite, they are new cutsites, which are not supported
+        indels += [ (base, base + b) for b in copies if ri.is_in_cutsite(position, base, base + b, CUT, CUT + len(cutsite)) ]
+        for ref, alt in indels:
+            mutated = seq[:position] + alt + seq[position+len(ref):]
+            for locus in loci:
+                moved = ri.move_indel_from_cutsite(locus, position, ref, alt, seq, len(cutsite))
+                assert seq[:moved[0]] + moved[2] + seq[moved[0]+len(moved[1]):] == mutated
+                variant = ri.variant_vcf_to_rad(locus, *moved, '01', library_opts)
+                allele, _, discard = ri.create_allele(locus.seq, [variant], 1, 0, library_opts)
+                expected = digest(mutated, len(alt) - len(ref), locus, library_opts.renz_1)
+                assert discard == (expected is None), (position, ref, alt, locus.dir)
+                if not discard:
+                    assert allele == expected, (position, ref, alt, locus.dir)
+                if ri.is_in_cutsite(position, ref, alt, CUT, CUT + len(cutsite)):
+                    kept += not discard
+                    dropped += discard
+    assert kept > 20 and dropped > 20
+
+
+def test_indels_that_are_not_moved(seq, sdrad, tmp_path):
+    '''Substitutions, variants outside of the cutsite, and those from another genome.'''
+    locus = next(iter(ri.extract_reference_rad_loci({'chr1' : ri.Chromosome('chr1', seq)}, str(tmp_path), sdrad)['chr1'].values()))
+    other = other_base(seq[CUT])
+    for variant in [(CUT, 'G', 'A'), (CUT + 100, seq[CUT+100], seq[CUT+100] + 'A'), (CUT, other, other + 'G'), (CUT, 'GA', 'TTT')]:
+        assert ri.move_indel_from_cutsite(locus, *variant, seq, 6) == variant

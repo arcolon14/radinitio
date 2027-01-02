@@ -133,7 +133,7 @@ def simulate_library(
         sys.exit('Error: No RAD loci were retained, so there is nothing to sequence. Check the enzymes, the insert sizes, and the length of the sequences.')
     print('\nFiltering RAD variants...', flush=True)
     loci_pos_set = create_rad_pos_set_dict(ref_loci_dict)
-    rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, genome_vcf_dir, library_opts)
+    rad_variants = filter_rad_variants(ref_loci_dict, loci_pos_set, genome_vcf_dir, genome_dict, library_opts)
     print('\nExtracting RAD alleles...', flush=True)
     # Closed by `extract_rad_alleles()`
     allele_log = gzip.open(f'{rad_alleles_dir}/dropped_alleles.tsv.gz', 'wt')
