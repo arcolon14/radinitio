@@ -198,7 +198,14 @@ def test_sampled_clones():
 
 @pytest.mark.parametrize('options, model', [
     (dict(), None),
-    (dict(pcr_cycles=12), None),
+    (dict(pcr_cycles=0), None),
+    (dict(pcr_cycles=None), None),
+    # Default model and parameters, which are the same as in the command line
+    (dict(pcr_cycles=12), 'inheff:12:0.7:0.1'),
+    (dict(pcr_main_model='inheff', pcr_cycles=12), 'inheff:12:0.7:0.1'),
+    (dict(pcr_main_model='inheffbeta', pcr_cycles=12, inheff_mean=0.5), 'inheffbeta:12:0.5:0.1'),
+    (dict(pcr_main_model='lognormal'), 'lognormal:0.2'),
+    (dict(pcr_main_model='logskewnormal'), 'logskewnormal:0.2:-1'),
     (dict(pcr_main_model='LogNormal', log_normal_sd=0.2, inheff_mean=0.7), 'lognormal:0.2'),
     (dict(pcr_main_model='logskewnormal', log_normal_sd=0.2, log_normal_skew=-1), 'logskewnormal:0.2:-1'),
     (dict(pcr_main_model='inheff', pcr_cycles=12, inheff_mean=0.7, inheff_sd=0.1), 'inheff:12:0.7:0.1'),
@@ -210,10 +217,12 @@ def test_model_description(options, model):
 @pytest.mark.parametrize('options', [
     dict(pcr_main_model='other'),
     dict(pcr_main_model='lognormal', log_normal_sd=0.0),
-    dict(pcr_main_model='logskewnormal', log_normal_skew=1),
+    dict(pcr_main_model='logskewnormal', log_normal_skew=float('nan')),
     dict(pcr_main_model='inheff'),
     dict(pcr_main_model='inheff', pcr_cycles=51),
-    dict(pcr_main_model='inheff', pcr_cycles=12, inheff_mean=0.7),
+    dict(pcr_main_model='inheff', pcr_cycles=0),
+    dict(pcr_cycles=-1),
+    dict(pcr_cycles=2.5),
     dict(pcr_main_model='inheff', pcr_cycles=12, inheff_mean=1.0, inheff_sd=0.1),
     dict(deco_ratio=0.0),
     dict(pol_error=1.0),
@@ -227,10 +236,17 @@ def test_integers_are_valid():
     assert ri.PCRDups('lognormal', log_normal_sd=1, deco_ratio=1, pol_error=0).ampl_model == 'lognormal:1'
 
 
+@pytest.mark.parametrize('options', [dict(pcr_main_model=model, pcr_cycles=cycles) for model, cycles in
+                                     [(None, 6), ('inheff', 6), ('inheffbeta', 6), ('lognormal', 0), ('logskewnormal', 0)]])
+def test_default_parameters(options):
+    '''All the models work without their parameters.'''
+    assert 0 < ri.PCRDups(**options, seed=1).perc_duplicates < 1
+
+
 def test_models_that_decoratio_rejects():
     with pytest.raises(SystemExit, match='inheffbeta:6:0.5:0.9'):
         ri.PCRDups('inheffbeta', 6, inheff_mean=0.5, inheff_sd=0.9)
-    with pytest.raises(SystemExit, match='need the number of PCR cycles'):
+    with pytest.raises(SystemExit, match='needs the number of PCR cycles'):
         ri.PCRDups('inheff', inheff_mean=0.5, inheff_sd=0.1)
 
 

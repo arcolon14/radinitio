@@ -159,9 +159,9 @@ radinitio --genome path --out-dir dir [pipeline-stage] [--chromosomes path] \
 
 #### PCR model options
 
-`-c`, `--pcr-model` : (*str*) PCR amplification model from **decoratio**. Available models are log-normal (`lognormal`), log-skew-normal (`logskewnormal`), inherited efficiency (`inheff`), and inherited efficiency beta (`inheffbeta`). (default = `None`)
+`-c`, `--pcr-model` : (*str*) PCR amplification model from **decoratio**. Available models are log-normal (`lognormal`), log-skew-normal (`logskewnormal`), inherited efficiency (`inheff`), and inherited efficiency beta (`inheffbeta`). If it is not selected, the model is `inheff` when there are PCR cycles. (default = `None`)
 
-`-y`, `--pcr-cycles` : (*int*) Number of PCR cycles. (default = `None`)
+`-y`, `--pcr-cycles` : (*int*) Number of PCR cycles, for the `inheff` and `inheffbeta` models. There is no PCR with 0 cycles, unless a log-normal model is selected, since these do not use cycles. (default = `0`)
 
 `--pcr-deco-ratio` : (*float*) **De**pth/**co**mplexity ratio.  (default = 0.1)
 
@@ -316,18 +316,20 @@ More advanced parameters for the library preparation options are available in th
 
 The **RADinitio** pipeline can simulate a PCR model, which generates a distribution of PCR clone sizes and errors, which are then used when sampling sequencing reads. This model introduces both PCR duplicate reads and mutations in the sequencing reads, mimicking the error patterns seen in real-life RADseq libraries. The generation of this PCR model is off by default; however, the user can define the parameters of an amplification model from the `radinitio` wrapper command line options, or with the `radinitio.PCRDups()` class in the Python API.
 
-When no `--pcr-model` is selection, the `radinitio.log` reports the following information:
+By default, there are no PCR cycles, and the `radinitio.log` reports the following information:
 
 ```sh
 PCR model options:
     PCR amplification model:   None (No PCR)
-    PCR cycles:              None
+    PCR cycles:              0
     PCR duplicate rate:      0.00%
 ```
 
-We see that no PCR model was selected (defaults to `None`). Thus, there were no PCR cycles applied, and the PCR duplicate rate is 0% (i.e., each individual sequencing reads was sampled from an unique template).
+We see that there is no PCR amplification model (`None`), and no PCR cycles were applied. Thus, the PCR duplicate rate is 0% (i.e., each individual sequencing reads was sampled from an unique template).
 
-In contrast, the user can choose and apply a PCR model to the downstream data. Since version `1.2.0`, **RADinitio** uses the PCR models described by the **decoratio** software ([Rochette et al. 2023](https://doi.org/10.1111/1755-0998.13800)). These PCR models are largely comprised of two steps: 1) an amplification model (which describes the amplification probability and noise applied over some number of PCR cycles) and 2) a depth/complexity ratio which describes how the sequenced reads are sampled from the pool of amplified molecules.
+The simplest way to add PCR duplicates is to select the number of cycles, e.g., `--pcr-cycles 12`. This uses the `inheff` model, described below, with its default parameters.
+
+The user can also choose and apply other PCR models to the downstream data. Since version `1.2.0`, **RADinitio** uses the PCR models described by the **decoratio** software ([Rochette et al. 2023](https://doi.org/10.1111/1755-0998.13800)). These PCR models are largely comprised of two steps: 1) an amplification model (which describes the amplification probability and noise applied over some number of PCR cycles) and 2) a depth/complexity ratio which describes how the sequenced reads are sampled from the pool of amplified molecules.
 
 The different PCR models can be specified in `radinitio` using the `--pcr-model` flag. Two main types of models are available, each with two main variants (4 models total). First, the inherited efficiency models described in [Best. et al. (2015)](https://doi.org/10.1038/srep14629). When choosing `--pcr-model inheff` the user controls the amplification probability and noise by controlling the mean (`--pcr-inheff-mean`) and standard deviation (`--pcr-inheff-sd`) of a normal distribution defining the amplification probability of the virtual molecules across a number of PCR amplification cycles (`--pcr-cycles`). A related model, `inheffbeta`, uses a beta distribution for parametrization purposes instead of the normal distribution, and produces similar results. By default, `radinitio` uses 0.7 and 0.1 for the mean and standard deviation of these distributions, respectively.
 
@@ -652,7 +654,7 @@ This mode will generate four main outputs (see description of outputs below):
 
 Using the `--make-library-seq` option from the `radinitio` wrapper, the user can generate an *in silico* RADseq library using an existing population simulation. Most commonly, this existing population will be the product of an `radinitio --make-populations` run; however, `--make-library-seq` can be generated from a custom **msprime** (or other simulators such as **SLiM** or **stdpopsim**) run made by the user.
 
-To run `radinitio` in the `--make-library-seq` pipeline stage, the user must provide a directory containing an existing population simulation (`--make-pop-sim-dir`). This directory must not be the same output directory for the run, and must contain a genome-wide master VCF as well as a population map, as described above for `--make-population`.
+To run `radinitio` in the `--make-library-seq` pipeline stage, the user must provide a directory containing an existing population simulation (`--make-pop-sim-dir`). This directory must not be the same output directory for the run, and must contain a genome-wide master VCF as well as a population map, as described above for `--make-population`. The genome must be the same one used in the simulation, and all the selected sequences must have been simulated. Otherwise, the run stops with an error.
 
 Here, we take our previous simulation of 6 populations and 150 individuals and simulate a single-digest RADseq library. The library will have a mean insert size of 450 bp (stdev of 50bp), will be PCR amplified using a default inherited efficiency model for 9 cycles, and sequenced to 30x of coverage. The output of 2x100 bp reads will be exported in fastq format (`--read-out-fmt fastq`). We will additionally simulate over a specific set of chromosomes in the reference sequence.
 
@@ -1201,6 +1203,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: The names of the reads now have the CIGAR of their template molecule, before the number of the clone (e.g., `t5n:ri_pop1_01:a2:145M60N150M:1:1/1`). It shows where the two reads are in the reference locus, with an `N` for the bases between them. `get_sample_templates()` gives the exact insert sizes in Python. Scripts that split the names of the reads need to be updated, as they now have one more field.
 * Feature: Added the `--read-sam` option to save the true alignments of the reads in SAM format, with the coordinates of the genome, the RAD loci, or one file for each. `write_sam_files()` makes them from a finished run in Python. The reads are always saved.
 * Feature: Added the `--cpus` option to simulate several chromosomes at the same time, and to make the alleles, the reads, and the SAM files of several samples. The results for a given seed are the same with any number of processes. Each process needs its own memory.
+* Feature: `--pcr-cycles` now selects the `inheff` model if there is no `--pcr-model`. The default is 0 cycles, without PCR. In Python, the parameters of the PCR models now have the same default values as in the command line.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.
@@ -1216,7 +1219,10 @@ If you have any questions or are encountering any problems when running **RADini
 * Bug Fix: Runs without any retained RAD loci now report it in the log, and stop with a clear error if there is a library to simulate. Previously, they failed with a `KeyError`.
 * Bug Fix: RADinitio now stops with a clear error if there are problems in the input files: chromosomes in the list (`--chromosomes`) that are not in the genome, IDs that start with `>` or have a `/`, and repeated, empty, or missing sequences in the FASTA. Previously, some of these were ignored. Errors are now also written to the log.
 * Bug Fix: RADinitio now stops if the output directory has the results of a previous run. Previously, it erased the log of that run, including its random seed, before failing.
-* Bug Fix: PCR options without a PCR model (`--pcr-model`), or that do not apply to the selected one, now stop with an error. Previously, they were ignored, although the log reported them.
+* Bug Fix: PCR options without PCR cycles or a PCR model, or that do not apply to the selected model, now stop with an error. Previously, they were ignored, although the log reported them.
+* Bug Fix: `--make-library-seq` now stops if the variants were simulated with a different genome, or if any of the selected sequences were not simulated. Previously, the alleles were wrong, or did not have any variants, without an error.
+* Bug Fix: Gzipped genomes are now found from their contents, so they can have any extension.
+* Bug Fix: `fix_genome_bases()` only removes the `.gz` extension from the path, and does not replace an existing file. Previously, `zebra.fa.gz` was written to `ebra.fa.gz`.
 * Bug Fix: Options that are not valid now stop with a clear error, including a coverage of 0 or less, and a wrong `--make-pop-sim-dir`. Options that a pipeline stage does not use have a warning.
 * Bug Fix: sdRAD libraries with a mean insert size close to the read length are no longer rejected, e.g., 200 bp with reads of 150 bp.
 * Bug Fix: The genotypes of each sample are now found by its name. Previously, they were found by the order of the samples in `popmap.tsv`, so removing or reordering samples before `--make-library-seq` gave them the genotypes of other samples. Samples that are repeated, or that are not in the simulated variants, now stop with an error. In scripts, `extract_rad_alleles()` now also needs the path to the merged VCF.
@@ -1224,6 +1230,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Other: Python 3.11 or higher is now required, since older versions have reached their end of life.
 * Other: Moved the package configuration from `setup.py` to `pyproject.toml`.
 * Other: Split the code into modules, and removed five unused functions: `simulate_pcr_inherited_efficiency()`, `get_library_clone_size_distribution()`, `log_convert_ampl_clone_dist()`, `determine_seq_clone_size_error()`, and `chrom_set()`.
+* Other: Added warnings when the number of sampled individuals is larger than the population size, and for very high mutation rates.
 * Other: The reads, alleles, and all other compressed files are now written several times faster, with a lower compression level. The files are slightly larger.
 * Other: The log now includes the versions of Python, `tskit`, and `demes`.
 * Other: The log now shows the position of the cut of enzymes with a 3' overhang, e.g., `CCTGCA/GG` for SbfI instead of `CC/TGCAGG`. The loci and reads were already correct. Also fixed the name of HindIII.

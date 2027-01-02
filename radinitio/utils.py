@@ -24,6 +24,7 @@ Small functions used by all the other modules.
 
 import collections
 import datetime
+import gzip
 import importlib.metadata
 import os
 import platform
@@ -77,6 +78,31 @@ def check_option(is_valid : bool, message : str) -> None:
     '''
     if not is_valid:
         sys.exit(f'Error: {message}')
+
+def warn(message : str) -> None:
+    '''
+    Print a warning. If the output goes to the log, also print it to the standard error.
+    Args:
+        message : (str) Description of the problem
+    Returns:
+        None
+    '''
+    print(f'\nWarning: {message}', flush=True)
+    if sys.stdout is not sys.__stdout__:
+        print(f'Warning: {message}', file=sys.stderr)
+
+def open_text(path : str):
+    '''
+    Open a text file to read it. It can be gzipped, which is found from its contents and not from
+    its name.
+    Args:
+        path : (str) Path to the file
+    Returns:
+        text_file : (file) Open file
+    '''
+    with open(path, 'rb') as binary_file:
+        is_gzipped = binary_file.read(2) == b'\x1f\x8b'
+    return gzip.open(path, 'rt') if is_gzipped else open(path)
 
 def make_out_dir(out_dir : str) -> None:
     '''

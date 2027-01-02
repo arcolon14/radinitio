@@ -313,9 +313,16 @@ def calculate_perc_duplicates(dup_distrib : list) -> float:
         mean_size += (clone_size * prob)
     return 1 - (1 / mean_size)
 
+# Model used with PCR cycles, if none is selected, and default parameters of the models
+DEFAULT_PCR_MODEL = 'inheff'
+DEFAULT_LOGNORMAL_SD = 0.2
+DEFAULT_LOGNORMAL_SKEW = -1
+DEFAULT_INHEFF_MEAN = 0.7
+DEFAULT_INHEFF_SD = 0.1
+
 def check_input_pcrmodel_parameters(
         pcr_main_model : str=None,
-        pcr_cycles : int=None,
+        pcr_cycles : int=0,
         log_normal_sd : float=None,
         log_normal_skew : float=None,
         inheff_mean : float=None,
@@ -325,46 +332,45 @@ def check_input_pcrmodel_parameters(
     `decoratio`, e.g., `inheff:12:0.7:0.1`. Options of the other models are ignored.
     Args:
         pcr_main_model :  (str or None) Amplification model: lognormal, logskewnormal, inheff, or
-                          inheffbeta. If None, there is no PCR
-        pcr_cycles :      (int) Number of PCR cycles, for inheff and inheffbeta
-        log_normal_sd :   (float) Standard deviation, for lognormal and logskewnormal
-        log_normal_skew : (int or float) Skew, for logskewnormal
-        inheff_mean :     (float) Mean amplification efficiency, for inheff and inheffbeta
-        inheff_sd :       (float) Standard deviation of the efficiency, for inheff and inheffbeta
+                          inheffbeta. If None, it is inheff with 1 or more cycles, and there is no
+                          PCR with 0 cycles
+        pcr_cycles :      (int) Number of PCR cycles. The lognormal and logskewnormal models do not
+                          use it
+        log_normal_sd :   (float) Standard deviation, for lognormal and logskewnormal. The default
+                          is 0.2
+        log_normal_skew : (int or float) Skew, for logskewnormal. The default is -1
+        inheff_mean :     (float) Mean amplification efficiency, for inheff and inheffbeta. The
+                          default is 0.7
+        inheff_sd :       (float) Standard deviation of the efficiency, for inheff and inheffbeta.
+                          The default is 0.1
     Returns:
         model : (str or None) Description of the model, or None if there is no PCR
     '''
-    # The other PCR options are ignored. The `radinitio` command checks that they are not used.
+    if pcr_cycles is None:
+        pcr_cycles = 0
+    check_option(type(pcr_cycles) is int and 0 <= pcr_cycles <= 50, f"Number of PCR cycles ({pcr_cycles}) must be an integer between 0 and 50.")
     if pcr_main_model is None:
-        return None
-    pcr_main_model = pcr_main_model.lower()
-    check_option(pcr_main_model in {'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'}, f"PCR model ({pcr_main_model}) must be one of: lognormal, logskewnormal, inheff, inheffbeta.")
-    model = pcr_main_model
-    # Check parameters for the lognormal and logskewnormal
-    if pcr_main_model in {'lognormal', 'logskewnormal'}:
-        # FIXME: Without a standard deviation, decoratio fails later with an unclear error. Same for the skew, and for the mean in inheff.
-        if log_normal_sd is not None:
-            check_option(0 < log_normal_sd < math.inf, f"Standard deviation of the lognormal PCR models ({log_normal_sd}) must be greater than 0.")
-            model += f':{log_normal_sd}'
-        if pcr_main_model == 'logskewnormal':
-            if log_normal_skew is not None:
-                check_option(math.isfinite(log_normal_skew), f"Skew of the logskewnormal PCR model ({log_normal_skew}) must be a number.")
-                check_option(log_normal_sd is not None, "The skew of the logskewnormal PCR model also needs the standard deviation.")
-                model += f':{log_normal_skew}'
-    # Check parameters for the inheff models
-    elif pcr_main_model in {'inheff', 'inheffbeta'}:
-        check_option(pcr_cycles is not None, "The inheff and inheffbeta PCR models need the number of PCR cycles (--pcr-cycles).")
-        check_option(type(pcr_cycles) is int and 1 <= pcr_cycles <= 50, f"Number of PCR cycles ({pcr_cycles}) must be an integer between 1 and 50.")
-        model += f':{pcr_cycles}'
-        if inheff_mean is not None:
-            check_option(inheff_sd is not None, 'The mean of the inheff PCR models also needs the standard deviation.')
-            check_option(0 < inheff_mean < 1, f"Mean of the inheff PCR models ({inheff_mean}) must be greater than 0, and smaller than 1.")
-            model += f':{inheff_mean}'
-        if inheff_sd is not None:
-            check_option(inheff_mean is not None, 'The standard deviation of the inheff PCR models also needs the mean.')
-            check_option(0 < inheff_sd < 1, f"Standard deviation of the inheff PCR models ({inheff_sd}) must be greater than 0, and smaller than 1.")
-            model += f':{inheff_sd}'
-    return model
+        # The other PCR options are ignored. The `radinitio` command checks that they are not used.
+        if pcr_cycles == 0:
+            return None
+        pcr_main_model = DEFAULT_PCR_MODEL
+    model = pcr_main_model.lower()
+    check_option(model in {'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'}, f"PCR model ({model}) must be one of: lognormal, logskewnormal, inheff, inheffbeta.")
+    if model in {'lognormal', 'logskewnormal'}:
+        sd = DEFAULT_LOGNORMAL_SD if log_normal_sd is None else log_normal_sd
+        check_option(0 < sd < math.inf, f"Standard deviation of the lognormal PCR models ({sd}) must be greater than 0.")
+        if model == 'lognormal':
+            return f'{model}:{sd}'
+        skew = DEFAULT_LOGNORMAL_SKEW if log_normal_skew is None else log_normal_skew
+        check_option(math.isfinite(skew), f"Skew of the logskewnormal PCR model ({skew}) must be a number.")
+        return f'{model}:{sd}:{skew}'
+    # If the model is selected, 0 cycles is probably a mistake
+    check_option(pcr_cycles > 0, f"The {model} PCR model needs the number of PCR cycles (--pcr-cycles), which must be 1 or more.")
+    mean = DEFAULT_INHEFF_MEAN if inheff_mean is None else inheff_mean
+    sd = DEFAULT_INHEFF_SD if inheff_sd is None else inheff_sd
+    check_option(0 < mean < 1, f"Mean of the inheff PCR models ({mean}) must be greater than 0, and smaller than 1.")
+    check_option(0 < sd < 1, f"Standard deviation of the inheff PCR models ({sd}) must be greater than 0, and smaller than 1.")
+    return f'{model}:{pcr_cycles}:{mean}:{sd}'
 
 class PCRDups:
     '''
@@ -380,7 +386,7 @@ class PCRDups:
         seed :         (int) Main seed of the run. If None, the random state is not changed
     Attributes:
         ampl_model :      (str or None) Description of the amplification model. None without PCR
-        pcr_cyc :         (int or None) Number of PCR cycles
+        pcr_cyc :         (int or None) Number of PCR cycles. None for the log-normal models
         ratio :           (float) Depth/complexity ratio
         base :            (float) Base of the logarithm for the size classes
         pol_er :          (float) Probability of a PCR error
@@ -390,7 +396,7 @@ class PCRDups:
     '''
     def __init__(self,
                  pcr_main_model=None,
-                 pcr_cycles=None,
+                 pcr_cycles=0,
                  log_normal_sd=None,
                  log_normal_skew=None,
                  inheff_mean=None,
@@ -405,7 +411,9 @@ class PCRDups:
         assert type(base) is float
         check_option(0 <= pol_error < 1, f"Probability of PCR errors ({pol_error}) must be 0 or more, and smaller than 1.")
         self.ampl_model = check_input_pcrmodel_parameters(pcr_main_model, pcr_cycles, log_normal_sd, log_normal_skew, inheff_mean, inheff_sd)
-        self.pcr_cyc = pcr_cycles
+        # The log-normal models do not have a number of cycles
+        uses_cycles = self.ampl_model is None or self.ampl_model.startswith('inheff')
+        self.pcr_cyc = (pcr_cycles or 0) if uses_cycles else None
         self.ratio = deco_ratio
         self.base = base
         self.pol_er = pol_error
@@ -466,6 +474,6 @@ class PCRDups:
         else:
             return f'''PCR model options:
     PCR amplification model: {self.ampl_model}
-    PCR cycles:              {self.pcr_cyc}
+    PCR cycles:              {'not used by this model' if self.pcr_cyc is None else self.pcr_cyc}
     depth/complexity ratio:  {(self.ratio):0.6g}
     PCR duplicates rate:     {self.perc_duplicates:.3%}'''

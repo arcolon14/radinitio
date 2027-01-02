@@ -34,10 +34,10 @@ from .mutations import MutationModel
 from .parallel import check_cpus
 from .pcr import PCRDups
 from .population import (
-    PopulationOptions, get_population_options, print_msp_params, save_demography, sim_all_chromosomes, write_popmap)
+    PopulationOptions, get_population_options, print_msp_params, save_demography, sim_all_chromosomes, warn_about_population, write_popmap)
 from .sam import write_sam_files
 from .sequencing import sequence_library
-from .variants import create_rad_pos_set_dict, filter_rad_variants, get_sample_indexes, merge_vcf
+from .variants import check_variants_genome, create_rad_pos_set_dict, filter_rad_variants, get_sample_indexes, merge_vcf
 from .utils import GZIP_LEVEL
 
 # The four stages of the pipeline are `simulate()`, `make_population()`, `make_library_seq()`, and
@@ -215,6 +215,7 @@ def simulate(
 
     print_target_sequences(chromosomes, min_seq_len)
     print_msp_params(population_opts, sys.stdout)
+    warn_about_population(population_opts)
     print(f'\n{mutation_opts}', flush=True)
     print(f'\n{library_opts}', flush=True)
     print(f'\n{pcr_opts}', flush=True)
@@ -256,6 +257,7 @@ def make_population(
 
     print_target_sequences(chromosomes, min_seq_len)
     print_msp_params(population_opts, sys.stdout)
+    warn_about_population(population_opts)
     print(f'\n{mutation_opts}', flush=True)
 
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
@@ -337,6 +339,7 @@ def make_library_seq(
     print(f'\n{pcr_opts}', flush=True)
 
     genome_dict = load_genome(genome_fa, chromosomes, min_seq_len)
+    check_variants_genome(f'{genome_vcf_dir}/ri_master.vcf.gz', genome_dict)
     # After the input files are checked, so that the run can be repeated if there is an error in them
     for name in ['ref_loci_vars', 'rad_alleles', 'rad_reads']:
         os.mkdir(f'{out_dir}/{name}')

@@ -25,7 +25,7 @@ they can be used directly, e.g., `radinitio.simulate()`.
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
-from .utils import __version__, now, date, make_out_dir, check_alleles_dir, print_dependencies, rev_comp
+from .utils import __version__, now, date, make_out_dir, warn, open_text, check_alleles_dir, print_dependencies, rev_comp
 from .rng import derive_seed, seed_task
 from .parallel import check_cpus, run_tasks
 from .enzymes import known_enzymes, known_enz_names, known_enz_set, RestrictionEnzyme
@@ -39,7 +39,7 @@ from .demography import (
 from .population import (
     PopulationOptions, get_population_names, check_island_model_parameters,
     island_model, demography_model, simple_msp_island_model, get_population_options,
-    check_population_names, write_popmap, read_popmap_samples, save_demography, print_msp_params, remove_invariant_sites,
+    check_population_names, write_popmap, read_popmap_samples, save_demography, print_msp_params, warn_about_population, remove_invariant_sites,
     get_mutation_rate_map, sim_substitutions, add_indels, add_names_to_trees, sim_one_chromosome, PopulationDiversity, sim_chromosome_diversity, sim_all_chromosomes)
 from .mutations import substitution_kappas, substitution_matrices, get_substitution_matrix, default_indel_model, MutationModel
 from .loci import (
@@ -47,7 +47,7 @@ from .loci import (
     report_locus_stats, extract_reference_rad_loci, avg_num_reads)
 from .variants import (
     RADVariant, read_trees, read_vcf, read_simulated_variants, remove_unused_alleles, merge_vcf, create_rad_pos_set_dict, is_in_cutsite, move_indel_from_cutsite, variant_vcf_to_rad,
-    get_sample_indexes, filter_rad_variants, write_loci_vcf)
+    get_sample_indexes, check_variants_genome, filter_rad_variants, write_loci_vcf)
 from .cigar import build_cigar, split_cigar_str, extract_read_cigar, build_template_cigar, get_template_details
 from .alleles import (
     create_allele, extract_sample_alleles, extract_rad_alleles, read_dropped_alleles, summarize_dropped_alleles,
@@ -57,7 +57,7 @@ from .pcr import (
     get_error_free_distribs, group_mutated_molecules, get_ampl_error_distrib,
     get_amplification_factor, generate_pcr_dups_error_log_distrib,
     get_seq_pcr_error_lists, get_duplicate_only_distrib, calculate_perc_duplicates,
-    check_input_pcrmodel_parameters, PCRDups)
+    DEFAULT_PCR_MODEL, check_input_pcrmodel_parameters, PCRDups)
 from .sequencing import (
     read_sample_pairs, get_sample_templates, target_reads, sample_a_template, build_base_template_name,
     introduce_pcr_mutation, seq_error, sequence_read_pair, format_read, sequence_sample,

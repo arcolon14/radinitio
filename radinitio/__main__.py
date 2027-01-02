@@ -91,7 +91,10 @@ PCR model options
                           log-normal ('lognormal'), log-skew-normal ('logskewnormal'),
                           inherited efficiency ('inheff'), and inherited efficiency beta
                           ('inheffbeta').  (default = None)
-    -y, --pcr-cycles:     Number of PCR cycles.  (default = None)
+                          If not selected, it is 'inheff' when there are PCR cycles.
+    -y, --pcr-cycles:     Number of PCR cycles, for the 'inheff' and 'inheffbeta' models.
+                          There is no PCR with 0 cycles, unless a log-normal model is
+                          selected.  (default = 0)
     --pcr-deco-ratio:     Depth/complexity ratio.  (default = 0.1)
     --pcr-inheff-mean:    Mean amplification factor for inherited efficiency models.
                           (default = 0.7)
@@ -225,11 +228,14 @@ def check_pcr_options(pcr_model : str, given : set) -> None:
     Returns:
         None
     '''
+    # The default model with PCR cycles, as in `PCRDups`
+    if pcr_model is None and 'pcr_cycles' in given:
+        pcr_model = ri.DEFAULT_PCR_MODEL
     for option, models in PCR_OPTIONS.items():
         if option not in given or pcr_model in models:
             continue
         if pcr_model is None:
-            sys.exit(f'Error: {option_name(option)} needs a PCR model. Select one with --pcr-model: {", ".join(models)}.')
+            sys.exit(f'Error: {option_name(option)} is not used, since there is no PCR. Add PCR cycles with --pcr-cycles, or select a model with --pcr-model: {", ".join(models)}.')
         sys.exit(f'Error: {option_name(option)} does not apply to the {pcr_model} PCR model. It is used by: {", ".join(models)}.')
 
 def check_population_dir(pop_dir : str, out_dir : str) -> None:
@@ -394,7 +400,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument('-j', '--min-insert',       type=int, default=None)
     p.add_argument('-x', '--max-insert',       type=int, default=None)
     p.add_argument('-c', '--pcr-model',        default=None, choices=[None, 'lognormal', 'logskewnormal', 'inheff', 'inheffbeta'])
-    p.add_argument('-y', '--pcr-cycles',       type=int, default=None)
+    p.add_argument('-y', '--pcr-cycles',       type=int, default=0)
     p.add_argument(      '--pcr-deco-ratio',   type=float, default=0.1)
     p.add_argument(      '--pcr-lognormal-sd', type=float, default=0.2)
     p.add_argument(      '--pcr-lognormal-skew', type=float, default=-1)

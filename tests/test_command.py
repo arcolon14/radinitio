@@ -93,8 +93,8 @@ def test_options_reach_the_simulation(genome, tmp_path):
     (['--mut-kappa', '2', '--mut-subs-model', 'ts'], 'cannot be used together'),
     (['--samples', 'pop1=1', '--n-seq-indv', '2'], 'cannot be used together'),
     (['--demography', 'founder', '--n-pops', '3'], 'only applies to the island model'),
-    (['--pcr-cycles', '12'], '--pcr-cycles needs a PCR model.*: inheff, inheffbeta'),
-    (['--pcr-deco-ratio', '0.1'], '--pcr-deco-ratio needs a PCR model'),
+    (['--pcr-deco-ratio', '0.1'], '--pcr-deco-ratio is not used, since there is no PCR.*--pcr-cycles'),
+    (['--pcr-cycles', '12', '--pcr-lognormal-sd', '0.2'], 'does not apply to the inheff'),
     (['--pcr-model', 'lognormal', '--pcr-cycles', '12'], '--pcr-cycles does not apply to the lognormal'),
     (['--pcr-model', 'lognormal', '--pcr-lognormal-skew', '1'], 'does not apply'),
     (['--pcr-model', 'inheff', '--pcr-cycles', '12', '--pcr-lognormal-sd', '0.2'], 'does not apply'),
@@ -104,6 +104,23 @@ def test_options_reach_the_simulation(genome, tmp_path):
 def test_invalid_options(genome, tmp_path, options, message):
     with pytest.raises(SystemExit, match=message):
         parse(genome, tmp_path, *options)
+
+
+@pytest.mark.parametrize('options, model, cycles', [
+    ([], None, 0),
+    (['--pcr-cycles', 0], None, 0),
+    (['--pcr-cycles', 0, '--pcr-inheff-mean', 0.5], None, 0),
+    (['--pcr-cycles', 12], 'inheff:12:0.7:0.1', 12),
+    (['--pcr-cycles', 12, '--pcr-inheff-mean', 0.5], 'inheff:12:0.5:0.1', 12),
+    (['--pcr-cycles', 12, '--pcr-model', 'inheffbeta'], 'inheffbeta:12:0.7:0.1', 12),
+    (['--pcr-model', 'lognormal'], 'lognormal:0.2', None),
+])
+def test_default_pcr_model(genome, tmp_path, options, model, cycles):
+    '''There is no PCR without cycles, and `inheff` is the default model with them.'''
+    args = parse(genome, tmp_path, *options)
+    pcr = command.get_pcr_opts(args, command.get_library_opts(args))
+    assert (pcr.ampl_model, pcr.pcr_cyc) == (model, cycles)
+    assert (pcr.perc_duplicates > 0) == (model is not None)
 
 
 @pytest.mark.parametrize('option', ['--pcr-cycles', '--min-insert', '--max-insert'])
@@ -264,3 +281,89 @@ def test_formats_of_the_variants(genome, tmp_path):
     assert 'of the kept variants have three or more alleles' in trees['radinitio.log']
     assert trees.pop('msprime_variants/chr1.trees.tsz') and vcf.pop('msprime_variants/chr1.vcf.gz')
     assert trees == vcf
+
+
+SBFI = 'CCTGCAGG'
+
+
+@pytest.fixture(scope='module')
+def population(tmp_path_factory):
+    '''Genome of three sequences, and a population with the first two.'''
+    path = tmp_path_factory.mktemp('population')
+    genome = { f'chr{i}' : plant(random_sequence(8000, seed=i, avoid=[SBFI]), 4000, SBFI) for i in (1, 2, 3) }
+    write_fasta(path / 'genome.fa.gz', genome)
+    (path / 'list').write_text('chr1\nchr2\n')
+    run_command(path / 'pop', '--genome', path / 'genome.fa.gz', '--chromosomes', path / 'list', '--make-population',
+                '--n-seq-indv', 2, '--genome-mut-rate', 5e-6, '--seed', 1)
+    return path, genome
+
+
+def run_library(path, tmp_path, genome, chromosomes):
+    write_fasta(tmp_path / 'genome.fa.gz', genome)
+    (tmp_path / 'list').write_text('\n'.join(chromosomes))
+    return run_command(tmp_path / 'out', '--genome', tmp_path / 'genome.fa.gz', '--chromosomes', tmp_path / 'list',
+                       '--make-library-seq', '--make-pop-sim-dir', path / 'pop', '--coverage', 2, '--seed', 1)
+
+
+def test_library_with_some_chromosomes(population, tmp_path):
+    '''Not all the simulated chromosomes are needed.'''
+    path, genome = population
+    out_dir = run_library(path, tmp_path, genome, ['chr2'])
+    assert (out_dir / 'rad_reads').exists()
+
+
+def test_chromosome_without_variants(population, tmp_path):
+    path, genome = population
+    with pytest.raises(SystemExit, match=r'1 of the 2 selected sequences do not have simulated variants.*: chr3\n.*has: chr1, chr2'):
+        run_library(path, tmp_path, genome, ['chr1', 'chr3'])
+    # The directory can be used again
+    assert [ file.name for file in (tmp_path / 'out').iterdir() ] == ['radinitio.log']
+
+
+def test_genome_with_other_lengths(population, tmp_path):
+    path, genome = population
+    with pytest.raises(SystemExit, match=r'different genome.*chr2 \(8,000 bp in the variants, and 8,001 bp in the genome\)'):
+        run_library(path, tmp_path, { **genome, 'chr2' : genome['chr2'] + 'A' }, ['chr1', 'chr2'])
+    assert not (tmp_path / 'out/rad_reads').exists()
+
+
+def test_genome_with_other_bases(population, tmp_path):
+    '''Same lengths, but one base is different in a variant of a locus.'''
+    path, genome = population
+    with gzip.open(path / 'pop/ref_loci_vars/ri_master.vcf.gz', 'rt') as vcf:
+        variants = [ line.split('\t')[:4] for line in vcf if line.startswith('chr1\t') ]
+    position, ref = next( (int(v[1]), v[3]) for v in variants if 4100 < int(v[1]) < 4900 )
+    base = next( base for base in 'ACGT' if base != ref[0] )
+    other = { **genome, 'chr1' : genome['chr1'][:position-1] + base + genome['chr1'][position:] }
+    with pytest.raises(SystemExit, match=f'different genome. In position {position:,} of chr1, their reference allele is {ref}, but the genome has {base}'):
+        run_library(path, tmp_path, other, ['chr1', 'chr2'])
+
+
+def test_lengths_of_other_programs_are_not_checked(tmp_path):
+    '''`tskit`, for example, writes lengths that are 1 bp longer.'''
+    genome = {'chr1' : ri.Chromosome('chr1', 'ACGT')}
+    path = str(tmp_path / 'ri_master.vcf.gz')
+    for source, is_valid in [('tskit 1.0.0', True), ('RADinitio version 1.2.5 - radinitio.merge_vcf()', False)]:
+        with gzip.open(path, 'wt') as vcf:
+            vcf.write(f'##fileformat=VCFv4.2\n##source={source}\n##contig=<ID=chr1,length=5>\n#CHROM\n')
+        if is_valid:
+            ri.check_variants_genome(path, genome)
+        else:
+            with pytest.raises(SystemExit, match='different genome'):
+                ri.check_variants_genome(path, genome)
+
+
+@pytest.mark.parametrize('options, message', [
+    ([], None),
+    (['--n-seq-indv', 5, '--pop-eff-size', 4], r'5 individuals are sampled from the population `pop1`, but its effective size is only 4\.'),
+    (['--genome-mut-rate', 2e-4, '--n-seq-indv', 1], r'The mutation rate \(0.0002\) is very high'),
+])
+def test_warnings(genome, tmp_path, capsys, options, message):
+    '''Warnings are in the log and in the standard error, and the run continues.'''
+    out_dir = run_command(tmp_path / 'out', '--genome', genome, '--make-population', '--seed', 1, *options)
+    log, errors = (out_dir / 'radinitio.log').read_text(), capsys.readouterr().err
+    assert 'completed' in log
+    if message is None:
+        assert 'Warning' not in log + errors
+    else:
+        assert re.search(f'\nWarning: {message}', log) and re.search(f'Warning: {message}', errors)

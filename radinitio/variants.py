@@ -24,6 +24,7 @@ Merge the simulated variants and find those in RAD loci.
 
 import gzip
 import os
+import re
 import sys
 
 import numpy as np
@@ -451,6 +452,38 @@ def get_sample_indexes(popmap_file : str, vcf_file : str) -> dict:
                  f'    Samples can be removed or reordered, but not renamed. The variants file has: {join_ids(vcf_samples)}')
     return { sample : indexes[sample] for sample in samples }
 
+def check_variants_genome(vcf_file : str, genome_dict : dict) -> None:
+    '''
+    Exit if the variants were simulated with a different genome, or without some of its chromosomes,
+    by comparing the IDs and lengths in the header of the VCF. It can have other chromosomes. Files
+    from other programs are not checked here, but `filter_rad_variants()` also compares the bases.
+    Args:
+        vcf_file :    (str) Path to the merged VCF (`ri_master.vcf.gz`)
+        genome_dict : (dict) Chromosome objects, by their ID
+    Returns:
+        None
+    '''
+    lengths, from_radinitio = {}, False
+    with gzip.open(vcf_file, 'rt') as vcf:
+        for line in vcf:
+            if not line.startswith('##'):
+                break
+            from_radinitio |= line.startswith('##source=RADinitio')
+            contig = re.match(r'##contig=<ID=(.*),length=(\d+)>$', line)
+            if contig:
+                lengths[contig[1]] = int(contig[2])
+    if not from_radinitio or len(lengths) == 0:
+        return
+    different = [ f'{chrom} ({lengths[chrom]:,} bp in the variants, and {genome_dict[chrom].len:,} bp in the genome)'
+                  for chrom in sorted(genome_dict) if chrom in lengths and lengths[chrom] != genome_dict[chrom].len ]
+    if len(different) > 0:
+        sys.exit(f'Error: The variants ({vcf_file}) are from a different genome. The length of these sequences is not the same: {join_ids(different)}')
+    missing = [ chrom for chrom in sorted(genome_dict) if chrom not in lengths ]
+    if len(missing) > 0:
+        sys.exit(f'Error: {len(missing):,} of the {len(genome_dict):,} selected sequences do not have simulated variants ({vcf_file}): {join_ids(missing)}\n'
+                 f'    The variants file has: {join_ids(list(lengths))}\n'
+                  '    Use the same genome as in the simulation, and select its sequences with --chromosomes or --min-seq-len.')
+
 def filter_rad_variants(
         loci_dict : dict,
         pos_set_dict : dict,
@@ -493,7 +526,10 @@ def filter_rad_variants(
                 loci.update(pos_set_dict[chrom].get(bp, ()))
             if len(loci) == 0:
                 continue
-            # FIXME: The REF is not compared with the genome, and only phased or unphased diploid genotypes are supported
+            if not genome_dict[chrom].seq.startswith(ref, pos):
+                sys.exit(f'Error: The variants ({m_vcf_dir}/ri_master.vcf.gz) are from a different genome. In position {pos + 1:,} of {chrom}, their '
+                         f'reference allele is {ref}, but the genome has {genome_dict[chrom].seq[pos:pos+len(ref)] or "no bases"}.')
+            # FIXME: Only phased or unphased diploid genotypes are supported
             genotypes = ''.join( genotype[0] + genotype[2] for genotype in fields[9:] )
             for locus_id in sorted(loci):
                 locus = loci_dict[chrom][locus_id]

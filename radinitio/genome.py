@@ -28,7 +28,7 @@ import random
 import re
 import sys
 
-from .utils import GZIP_LEVEL
+from .utils import GZIP_LEVEL, open_text
 
 class Chromosome:
     '''
@@ -137,7 +137,7 @@ def load_genome(fasta_f : str, chrom_selection : list=None, min_seq_len : int=0)
                 empty_ids.append(name)
             elif len(chrom_sequence) >= min_seq_len:
                 genome_dict[name] = Chromosome(name, chrom_sequence)
-    with gzip.open(fasta_f, 'rt') if fasta_f.endswith('.gz') else open(fasta_f) as f:
+    with open_text(fasta_f) as f:
         name = None
         seq = list()
         for line_n, line in enumerate(f, start=1):
@@ -222,7 +222,8 @@ def fix_genome_bases(genome_dict : dict, output_fa_path : str, line_width : int=
     '''
     Write a copy of the genome without ambiguous nucleotides. Each one is replaced, at
     random, by one of the bases that it represents (e.g., R by A or G). Any other
-    character is replaced by N. Nothing in the package calls this function.
+    character is replaced by N. Exits if the output file exists. Nothing in the
+    package calls this function.
     Args:
         genome_dict :    (dict) Genome sequences: { chromosome ID : Chromosome object }
         output_fa_path : (str) Path to the output FASTA. It is always gzipped, and
@@ -232,10 +233,9 @@ def fix_genome_bases(genome_dict : dict, output_fa_path : str, line_width : int=
         None
     '''
     assert type(genome_dict) == dict
-    assert not os.path.exists(output_fa_path)
-    # FIXME: This removes any `.`, `g`, and `z` at both ends of the path, not only the extension
-    if output_fa_path.endswith('.gz'):
-        output_fa_path = output_fa_path.strip('.gz')
+    output_fa_path = output_fa_path.removesuffix('.gz') + '.gz'
+    if os.path.exists(output_fa_path):
+        sys.exit(f'Error: The output file ({output_fa_path}) already exists.')
     allowed_nucleotides = {'A', 'C', 'G', 'T', 'N'}
     # Bases represented by each ambiguous nucleotide
     ambiguous_nucleotides = {
@@ -250,7 +250,7 @@ def fix_genome_bases(genome_dict : dict, output_fa_path : str, line_width : int=
         'V' : ['A', 'C', 'G'],
         'W' : ['A', 'T'],
         'Y' : ['C', 'T'] }
-    with gzip.open(f'{output_fa_path}.gz', 'wt', compresslevel=GZIP_LEVEL) as out_fa:
+    with gzip.open(output_fa_path, 'wt', compresslevel=GZIP_LEVEL) as out_fa:
         for chrom in sorted(genome_dict):
             chromosome = genome_dict[chrom]
             assert isinstance(chromosome, Chromosome)

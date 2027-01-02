@@ -2,9 +2,9 @@
 
 Working plan for version 1.3.0, developed on the `dev` branch. Update this file as work is completed or plans change.
 
-**Status (2027-01-01):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is also done (section 8).
+**Status (2027-01-02):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is also done (section 8).
 
-**Next:** fix the problems found in the review, in the order of section 11. Groups 1 to 5 are done. The remaining small fixes (group 7) are next. The weights for the incomplete digestion (group 6) need to be discussed first.
+**Next:** fix the problems found in the review, in the order of section 11. Groups 1 to 5 and 7 are done. Next are more details in the log (section 9), and running the tests with GitHub Actions. The weights for the incomplete digestion (group 6) need to be discussed first.
 
 ## Contents
 
@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 528 tests in total (2027-01-01). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 563 tests in total (2027-01-02). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -232,7 +232,7 @@ Statistical checks (slower):
 
 Later:
 
-- [ ] Results are identical with 1 and 4 CPUs
+- [x] Results are identical with 1 and 4 CPUs (`test_parallel.py`)
 - [ ] GitHub Actions: fast tests on each push, on Linux and macOS; all tests every week
 
 ## 5. Refactor map
@@ -675,7 +675,7 @@ Before 1.3.0, since the results are wrong or information is lost without an erro
 If there is time, or in a later version:
 
 6. [ ] Weights for the incomplete digestion in ddRAD (section 9). Discuss first.
-7. [ ] Remaining small fixes: cutsite indels (done), enzyme names (done), `oops` messages (done), headers of the VCFs of each chromosome (left as is), warnings, and Python-only errors
+7. [x] Remaining small fixes: cutsite indels, enzyme names, `oops` messages, variants from another genome, genomes with the wrong extension, paths of `fix_genome_bases`, default PCR models, and warnings. The headers of the VCFs of each chromosome are left as is. The items below that are still open are minor.
 8. [ ] Decide if VCFs from other programs are supported
 
 Low priority: PHRED scores, and `dropout.py`.
@@ -692,8 +692,8 @@ Wrong or missing results without an error:
 - [x] `load_genome`: if two sequences have the same ID, only the last one is kept
 - [x] `load_genome`: an empty file, or one without headers, loads a sequence with `None` as its ID
 - [x] `parse_chrom_file`: `chr1,chr2` (without a space) is accepted as a single ID, while `chr1, chr2` is an error. It is still accepted, since some assemblies have commas in their IDs, but it is now an error if it is not in the genome. The message suggests writing one ID per line.
-- [ ] `fix_genome_bases`: a path that ends in `.gz` can lose other characters: `zebra.fa.gz` is written to `ebra.fa.gz`, and `./genome.fa.gz` becomes `/genome.fa.gz`, in the root directory. Use `removesuffix()`.
-- [ ] `fix_genome_bases`: replaces an existing file without a warning, if the path is given without `.gz`
+- [x] `fix_genome_bases`: a path that ends in `.gz` can lose other characters: `zebra.fa.gz` is written to `ebra.fa.gz`, and `./genome.fa.gz` becomes `/genome.fa.gz`, in the root directory. Use `removesuffix()`. Done.
+- [x] `fix_genome_bases`: replaces an existing file without a warning, if the path is given without `.gz` Now it stops.
 
 Unclear errors:
 
@@ -701,7 +701,7 @@ Unclear errors:
 - [x] `load_genome`: a header without an ID fails with `IndexError`
 - [x] `check_invalid_chars_in_genome`: report the characters found and their sequences. A space at the end of a line is also an error, and the message does not make this clear.
 - [x] `check_invalid_chars_in_genome`: the message suggests `fix_genome_bases`, which cannot load these genomes (section 5). It now suggests replacing the bases with `N`.
-- [ ] `load_genome`: a gzipped file without `.gz` in its name, or the opposite, fails with an unclear error (`UnicodeDecodeError` or `BadGzipFile`)
+- [x] `load_genome`: a gzipped file without `.gz` in its name, or the opposite, fails with an unclear error (`UnicodeDecodeError` or `BadGzipFile`) `open_text` finds gzipped files from their first two bytes.
 
 All of these errors say which file is wrong, the FASTA or the chromosome list, and are also written to the log. Problems in sequences that are not selected are ignored.
 
@@ -736,8 +736,8 @@ All of these errors say which file is wrong, the FASTA or the chromosome list, a
 - [x] Chromosome IDs with a `/` fail with `FileNotFoundError`, since the ID is the name of the VCF
 - [x] The VCFs of each chromosome (`--sim-out-fmt vcf`) have `1` as the ID of the chromosome, and a length that is 1 bp too long. Left as is: both come from the `write_vcf()` function of `tskit`. `ri_master.vcf.gz` is correct.
 - [ ] The diversity in the log includes the variants that `merge_vcf` removes because they overlap with indels
-- [ ] Very high mutation rates can take too long, without a message. In Python, a rate of 2 for 2 kb did not finish in 20 s. The command line only rejects rates of 1 or more. Add a warning, or a lower limit.
-- [ ] Add a warning if there are more sampled individuals than the population size
+- [x] Very high mutation rates can take too long, without a message. In Python, a rate of 2 for 2 kb did not finish in 20 s. The command line only rejects rates of 1 or more. Add a warning, or a lower limit. Now there is a warning above 1e-4 (`warn_about_population`).
+- [x] Add a warning if there are more sampled individuals than the population size
 - [ ] No message when an old `msprime.simulate()` model has an odd number of sequences, or when the recombination rate is an integer, such as `0`. `PopulationOptions` accepts decimals as the number of individuals.
 
 ### Future fixes: `loci.py`
@@ -789,7 +789,7 @@ With VCFs from other programs, or edited files. Decide if these should be suppor
 
 - [x] `rename_vcf_samples` fails with `IndexError` if the samples are not named `tsk_` or `msp_`
 - [ ] Genotypes other than `0|1` and `0/1` fail in `create_allele` with unclear errors: missing (`.|.`), haploid, or with other alleles
-- [ ] `filter_rad_variants` does not check that the REF matches the genome, so `--make-library-seq` accepts the variants of a different genome
+- [x] `filter_rad_variants` does not check that the REF matches the genome, so `--make-library-seq` accepts the variants of a different genome Now `check_variants_genome` compares the IDs and lengths of the sequences with the header of the VCF, before making the loci, and `filter_rad_variants` compares the REF of the variants in the loci. The lengths are only checked in files made by RADinitio (1.2.5 already had them), since other programs, such as `tskit`, can write them with a difference of 1 bp.
 - [ ] Variants that change several bases (`AC` to `GT`, or `ACG` to `TT`) are counted as indels, and are not applied correctly to the alleles
 - [ ] Alleles in lowercase are replaced with random ones. Symbolic alleles, such as `<DEL>`, are also replaced.
 - [ ] Two variants at the same position are both kept
@@ -819,8 +819,9 @@ To decide:
 ### Future fixes: `pcr.py`
 
 - [x] **PCR options are ignored without a warning if there is no `--pcr-model`.** With only `--pcr-cycles 12`, there is no PCR, although the log says `PCR cycles: 12`. Stop with an error, or choose a default model.
+  - `--pcr-cycles` by itself selects the `inheff` model. The default is 0 cycles, without PCR (Angel, 2027-01-02). Selecting `inheff` or `inheffbeta` without cycles is still an error, to not run without PCR by mistake. To compare numbers of cycles that include 0, do not select a model.
 - [x] Options of the other models are also ignored, e.g., the number of cycles with `lognormal`. The log still reports the cycles.
-- [ ] In Python, `PCRDups` without the standard deviation (`lognormal`), the skew (`logskewnormal`), or the mean and standard deviation (`inheff`) fails with an unclear `TypeError`. The command line has default values for them: use the same here.
+- [x] In Python, `PCRDups` without the standard deviation (`lognormal`), the skew (`logskewnormal`), or the mean and standard deviation (`inheff`) fails with an unclear `TypeError`. The command line has default values for them: use the same here. Done.
 - [x] In Python, integers are not accepted for the ratio, or for the standard deviations
 - [x] Typo in two error messages: `InEff`, instead of `InhEff`
 

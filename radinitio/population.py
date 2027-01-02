@@ -39,7 +39,7 @@ from .genome import Chromosome, join_ids
 from .mutations import MutationModel
 from .parallel import run_tasks
 from .rng import derive_seed, seed_task
-from .utils import GZIP_LEVEL
+from .utils import GZIP_LEVEL, warn
 
 # Populations have shorter names than this, since they are part of the names of the samples and files
 MAX_POP_NAME_LENGTH = 20
@@ -65,6 +65,9 @@ def check_population_names(names : list) -> None:
         if other != name:
             sys.exit(f'Error: The names of the populations `{other}` and `{name}` only differ in upper and lower case, so their files '
                      'could replace each other. Rename one of them.')
+
+# Mutation rates above this one have a warning. The default is 7e-8.
+HIGH_MUTATION_RATE = 1e-4
 
 class PopulationOptions:
     '''
@@ -374,6 +377,23 @@ def print_msp_params(population_opts, log_file) -> None:
         None
     '''
     print(f'\n{get_population_options(population_opts)}', file=log_file, flush=True)
+
+def warn_about_population(population_opts) -> None:
+    '''
+    Print warnings for options of the populations that are valid, but probably a mistake: more
+    individuals than the size of their population, or a very high mutation rate.
+    Args:
+        population_opts : (PopulationOptions or dict) Options of the populations
+    Returns:
+        None
+    '''
+    population_opts = get_population_options(population_opts)
+    for pop, n_indv in population_opts.samples.items():
+        size = population_opts.demography[pop].initial_size
+        if n_indv > size:
+            warn(f'{n_indv:,} individuals are sampled from the population `{pop}`, but its effective size is only {size:g}.')
+    if population_opts.mut_rate > HIGH_MUTATION_RATE:
+        warn(f'The mutation rate ({population_opts.mut_rate:g}) is very high, so the simulation can take a long time and use a lot of memory.')
 
 def remove_invariant_sites(tree_seq : tskit.TreeSequence) -> tskit.TreeSequence:
     '''

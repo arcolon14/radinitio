@@ -143,3 +143,28 @@ def test_fix_genome_bases(tmp_path):
         assert { new for old, new in zip(seq, fixed['chr1'].seq, strict=True) if old == character } == set(bases)
     with gzip.open(tmp_path / 'fixed.fa.gz', 'rt') as fasta:
         assert { len(line.strip()) for line in list(fasta)[1:28] } == {50}
+
+
+@pytest.mark.parametrize('name', ['zebra.fa.gz', 'zebra.fa', 'fixed.gz.gz'])
+def test_path_of_the_fixed_genome(tmp_path, name):
+    '''Only the extension is removed, and existing files are not replaced.'''
+    genome = {'chr1' : ri.Chromosome('chr1', 'ACGT')}
+    ri.fix_genome_bases(genome, str(tmp_path / name))
+    expected = name if name.endswith('.gz') else f'{name}.gz'
+    assert [ path.name for path in tmp_path.iterdir() ] == [expected]
+    with pytest.raises(SystemExit, match='already exists'):
+        ri.fix_genome_bases(genome, str(tmp_path / name))
+
+
+def test_relative_path_of_the_fixed_genome(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    ri.fix_genome_bases({'chr1' : ri.Chromosome('chr1', 'ACGT')}, './genome.fa.gz')
+    assert (tmp_path / 'genome.fa.gz').exists()
+
+
+@pytest.mark.parametrize('name, compress', [('genome.fa', True), ('genome.fa.gz', False), ('genome.gzip', True)])
+def test_wrong_extension(tmp_path, name, compress):
+    '''Gzipped files are found from their contents.'''
+    path = tmp_path / name
+    path.write_bytes(gzip.compress(FASTA.encode()) if compress else FASTA.encode())
+    assert set(ri.load_genome(str(path))) == {'chr1', 'chr2', 'chr3'}
