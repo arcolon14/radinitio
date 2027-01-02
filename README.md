@@ -910,6 +910,23 @@ Here, the `clone_size` describes the number of molecules in a clone. A clone siz
 
 The `radinitio.log` file is generated in the top level output directory. It contains information about the **RADinitio** version, a time stamp of the current run, as well as information on the different stages of the program.
 
+For example, these are the variants found in the loci, and the reads, of a small ddRAD simulation with 6 samples and 12 PCR cycles:
+
+```sh
+Filtering RAD variants...
+    Found 135 of the 2,507 variants in the 54 retained loci (mean of 2.5 per locus).
+        In the main cutsite, where they drop alleles: 0
+    Loci without variants: 9 (16.67%)
+...
+Sequencing library...
+    Sequenced 1,533 read pairs in 6 samples.
+        PCR duplicates: 118 (7.70%)
+        With PCR errors: 0 (0.00%)
+    The average sample has 255.5 read pairs (range: 252 - 260).
+```
+
+The PCR duplicates are those in the reads, so their proportion is close to the expected `PCR duplicates rate`, which is reported with the PCR model options. The variants are those of all the samples in the population, even if only some of them are sequenced.
+
 ### Msprime variants directory
 
 The `msprime_variants/` directory contains the genealogies and genetic variants simulated by **msprime** for each individual chromosome, as compressed [tree sequences](https://tskit.dev/tutorials/what_is.html). These include all the simulated variants, before some of them are removed from the genomic VCF. The files can be analyzed in Python with **tskit**, which is installed with **RADinitio**:
@@ -1194,6 +1211,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: Added the `--mut-kappa` option to set the kappa (transition/transversion bias) of the substitution model. The `equal`, `ts`, and `tv` models are the same as a kappa of 1, 2, and 0.5.
 * Feature: Updated the population simulations to the current **msprime** functions, which replace the deprecated `msprime.simulate()`. Version 1.3.4 or higher is now required. Scripts can define the population with the new `PopulationOptions()` and `island_model()`, and the previous arguments still work.
 * Feature: The command used for each run is now reported in the log.
+* Feature: The log now reports the number of variants in the retained loci and in their cutsites, and the number of reads, PCR duplicates, and reads with PCR errors. There is a warning if any of the samples do not have reads.
 * Feature: The samples are now named after their population, e.g., `ri_pop1_01`, instead of `msp_00`. The default populations are now `pop1`, `pop2`, etc., so `pop1` is now the first population instead of the second. Names of sampled populations can only have letters and numbers, and up to 20 characters. Scripts that look for `msp_` need to be updated.
 * Feature: The simulated variants of each chromosome are now saved as compressed tree sequences by default (e.g., `chr1.trees.tsz`). These also have the genealogies, and can be opened with `tszip.load()` and analyzed with `tskit`. This adds `tszip` to the dependencies. Use `--sim-out-fmt vcf` to save VCFs, as before. The directory is now `msprime_variants/`, instead of `msprime_vcfs/`, for both formats. The other results are the same.
 * Feature: Added a VCF with the variants of the RAD loci (`rad_alleles/rad_loci.vcf.gz`), with their position in the locus and in the genome. Dropped alleles have missing genotypes, and the variants that alter the main cutsite are labelled.

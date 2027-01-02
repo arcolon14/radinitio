@@ -38,7 +38,7 @@ from .parallel import run_tasks
 from .pcr import PCRDups
 from .population import read_popmap_samples
 from .rng import seed_task
-from .utils import GZIP_LEVEL, check_alleles_dir, make_out_dir, rev_comp
+from .utils import GZIP_LEVEL, check_alleles_dir, make_out_dir, rev_comp, warn
 
 def target_reads(n_alleles : int, coverage : float) -> int:
     '''
@@ -196,7 +196,7 @@ def sequence_sample(
         mutation_opts : MutationModel=MutationModel(),
         pcr_opts : PCRDups=PCRDups(),
         def_score : int=37,
-        phred_offet : int=33) -> None:
+        phred_offet : int=33) -> dict:
     '''
     Sequence the reads of a sample. Clones are added until reaching the number of reads for the
     coverage, so there can be more reads than expected if the last clone has several. All the reads
@@ -213,7 +213,8 @@ def sequence_sample(
         def_score :     (int) PHRED score of all the bases, for FASTQ
         phred_offet :   (int) Offset of the PHRED scores, for FASTQ
     Returns:
-        None
+        counts : (dict) Number of `read_pairs`, of `duplicates` (read pairs after the first one of
+                 each clone), and of read pairs with `pcr_errors`
     '''
     assert isinstance(library_opts, LibraryOptions)
     assert isinstance(mutation_opts, MutationModel)
@@ -223,6 +224,7 @@ def sequence_sample(
     score = chr(def_score + phred_offet)
     remaining_reads = target_reads(len(alleles_list), library_opts.cov)
     clone_i = 0
+    n_pairs, n_pcr_errors = 0, 0
     with gzip.open(f'{out_dir}/{sample_n}.1.{suffix}.gz', 'wt', compresslevel=GZIP_LEVEL) as reads1, \
          gzip.open(f'{out_dir}/{sample_n}.2.{suffix}.gz', 'wt', compresslevel=GZIP_LEVEL) as reads2:
         while remaining_reads > 0:
@@ -241,6 +243,9 @@ def sequence_sample(
                 reads2.write(format_read(f'{name}/2', rv_read, out_fmt, score))
             clone_i += 1
             remaining_reads -= clone_size
+            n_pairs += clone_size
+            n_pcr_errors += n_mut_reads
+    return {'read_pairs' : n_pairs, 'duplicates' : n_pairs - clone_i, 'pcr_errors' : n_pcr_errors}
 
 def load_and_sequence_sample(
         sample : str,
@@ -249,18 +254,18 @@ def load_and_sequence_sample(
         library_opts : LibraryOptions,
         mutation_opts : MutationModel,
         pcr_opts : PCRDups,
-        seed : int=None) -> None:
+        seed : int=None) -> dict:
     '''
     Sequence one sample of `sequence_library()`, with its own random seed.
     Args:
         sample : (str) Sample ID
         The others are the same as in `sequence_library()`
     Returns:
-        None
+        counts : (dict) Number of reads, see `sequence_sample()`
     '''
     alleles_list = load_sample_alleles(sample, alleles_dir, library_opts)
     seed_task(seed, 'sequence_library', sample)
-    sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
+    return sequence_sample(sample, out_dir, alleles_list, library_opts, mutation_opts, pcr_opts)
 
 def sequence_library(
         out_dir : str,
@@ -272,7 +277,7 @@ def sequence_library(
         seed : int=None,
         cpus : int=1) -> None:
     '''
-    Sequence the reads of all the samples.
+    Sequence the reads of all the samples, and print their number to the log.
     Args:
         out_dir :       (str) Path to the output directory. Created if it does not exist
         popmap_file :   (str) Path to the population map
@@ -292,10 +297,20 @@ def sequence_library(
     make_out_dir(out_dir)
     alleles_dir = alleles_dir.rstrip('/')
     check_alleles_dir(alleles_dir)
-    # TODO: Report the number of reads to the log
     tasks = [ dict(sample=sample) for sample in read_popmap_samples(popmap_file) ]
     shared = dict(out_dir=out_dir, alleles_dir=alleles_dir, library_opts=library_opts, mutation_opts=mutation_opts, pcr_opts=pcr_opts, seed=seed)
-    run_tasks(load_and_sequence_sample, tasks, shared, cpus)
+    counts = run_tasks(load_and_sequence_sample, tasks, shared, cpus)
+    per_sample = [ count['read_pairs'] for count in counts ]
+    total = sum(per_sample)
+    def percent(field):
+        number = sum( count[field] for count in counts )
+        return f'{number:,} ({number / max(total, 1):.2%})'
+    print(f'''    Sequenced {total:,} read pairs in {len(per_sample):,} samples.
+        PCR duplicates: {percent('duplicates')}
+        With PCR errors: {percent('pcr_errors')}
+    The average sample has {np.mean(per_sample):,.1f} read pairs (range: {min(per_sample):,} - {max(per_sample):,}).''', flush=True)
+    if 0 in per_sample:
+        warn(f'{per_sample.count(0):,} samples do not have any reads.')
 
 def read_sample_pairs(sample : str, reads_dir : str, alleles_dir : str):
     '''

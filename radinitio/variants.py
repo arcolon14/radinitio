@@ -491,8 +491,8 @@ def filter_rad_variants(
         genome_dict : dict,
         library_opts : LibraryOptions=LibraryOptions()) -> dict:
     '''
-    Find the variants in each locus, from the merged VCF (`ri_master.vcf.gz`). A variant can be in
-    several loci, e.g., those that share a cutsite.
+    Find the variants in each locus, from the merged VCF (`ri_master.vcf.gz`), and print their
+    number to the log. A variant can be in several loci, e.g., those that share a cutsite.
     Args:
         loci_dict :    (dict) Loci from `extract_reference_rad_loci()`: { chromosome : { locus ID : ReferenceRADLocus } }
         pos_set_dict : (dict) Loci at each position, from `create_rad_pos_set_dict()`
@@ -508,8 +508,9 @@ def filter_rad_variants(
     assert type(genome_dict) == dict
     assert isinstance(library_opts, LibraryOptions)
     rad_variants_dict = dict()
-    # TODO: Report the number of variants in the loci, and in their cutsites, to the log
     # TODO: Run chromosomes in parallel?
+    # Each variant is counted once, even if it is in several loci
+    n_variants, n_in_loci, n_in_cutsites = 0, 0, 0
     with gzip.open(f'{m_vcf_dir}/ri_master.vcf.gz', 'rt') as vcf:
         for line in vcf:
             if line.startswith('#'):
@@ -520,6 +521,7 @@ def filter_rad_variants(
             ref, alts = fields[3], fields[4].split(',')
             if chrom not in pos_set_dict:
                 continue
+            n_variants += 1
             # Find all the loci with any of the positions of the variant. Deletions have several.
             loci = set()
             for bp in range(pos, pos + len(ref)):
@@ -531,6 +533,7 @@ def filter_rad_variants(
                          f'reference allele is {ref}, but the genome has {genome_dict[chrom].seq[pos:pos+len(ref)] or "no bases"}.')
             # FIXME: Only phased or unphased diploid genotypes are supported
             genotypes = ''.join( genotype[0] + genotype[2] for genotype in fields[9:] )
+            in_cutsite = False
             for locus_id in sorted(loci):
                 locus = loci_dict[chrom][locus_id]
                 locus_pos, locus_ref, locus_alts = pos, ref, alts
@@ -542,6 +545,15 @@ def filter_rad_variants(
                 variant.chrom_pos = pos
                 variant.chrom_alleles = [ref, *alts]
                 rad_variants_dict.setdefault(locus.id, []).append(variant)
+                in_cutsite |= any(variant.cut_variants)
+            n_in_loci += 1
+            n_in_cutsites += in_cutsite
+    n_loci = sum( len(loci) for loci in loci_dict.values() )
+    mean = sum( len(variants) for variants in rad_variants_dict.values() ) / max(n_loci, 1)
+    n_invariant = n_loci - len(rad_variants_dict)
+    print(f'''    Found {n_in_loci:,} of the {n_variants:,} variants in the {n_loci:,} retained loci (mean of {mean:,.1f} per locus).
+        In the main cutsite, where they drop alleles: {n_in_cutsites:,}
+    Loci without variants: {n_invariant:,} ({n_invariant / max(n_loci, 1):.2%})''', flush=True)
     return rad_variants_dict
 
 def write_loci_vcf(

@@ -175,3 +175,38 @@ def test_library_is_repeatable(tmp_path):
         assert sorted( path.name for path in (tmp_path / f'reads{i}').iterdir() ) == [ f'{s}.{r}.fa.gz' for s in samples for r in (1, 2) ]
         reads.append(read_records(tmp_path / f'reads{i}/two.2.fa.gz', 2))
     assert reads[0] == reads[1]
+
+
+@pytest.mark.parametrize('pcr_opts', [dict(), dict(pcr_cycles=12, deco_ratio=2.0, pol_error=1e-4)], ids=['no_pcr', 'pcr'])
+def test_reported_reads(tmp_path, capsys, pcr_opts):
+    '''The numbers in the log are those in the files, and the PCR duplicates have the expected rate.'''
+    sequences = { f't{i}p' : random_sequence(1000, seed=i) for i in range(1, 41) }
+    (tmp_path / 'popmap.tsv').write_text('one\tpop1\ntwo\tpop1\n')
+    for sample, n_loci in (('one', 40), ('two', 20)):
+        with gzip.open(tmp_path / f'{sample}.alleles.fa.gz', 'wt') as fasta:
+            for locus in list(sequences)[:n_loci]:
+                fasta.write(''.join( f'>{locus}:{sample}:a{allele} cig=1000M\n{sequences[locus]}\n' for allele in (1, 2) ))
+    opts = ri.LibraryOptions(coverage=100, read_len=100)
+    pcr = ri.PCRDups(**pcr_opts, library_opts=opts, seed=1)
+    ri.sequence_library(str(tmp_path / 'reads'), str(tmp_path / 'popmap.tsv'), str(tmp_path), opts, pcr_opts=pcr, seed=1)
+    log = capsys.readouterr().out
+    n_reads, n_duplicates = [], 0
+    for sample in ('one', 'two'):
+        with gzip.open(tmp_path / f'reads/{sample}.1.fa.gz', 'rt') as fasta:
+            names = [ line.split('/')[0] for line in fasta if line.startswith('>') ]
+        n_reads.append(len(names))
+        n_duplicates += sum( not name.endswith(':1') for name in names )
+    total = sum(n_reads)
+    assert f'Sequenced {total:,} read pairs in 2 samples.' in log
+    assert f'PCR duplicates: {n_duplicates:,} ({n_duplicates / total:.2%})' in log
+    assert f'{total / 2:,.1f} read pairs (range: {min(n_reads):,} - {max(n_reads):,})' in log
+    assert n_duplicates / total == pytest.approx(pcr.perc_duplicates, abs=0.02)
+    assert ('With PCR errors: 0 ' in log) == (len(pcr_opts) == 0)
+
+
+def test_warning_for_samples_without_reads(tmp_path, capsys):
+    (tmp_path / 'popmap.tsv').write_text('one\tpop1\n')
+    gzip.open(tmp_path / 'one.alleles.fa.gz', 'wt').close()
+    ri.sequence_library(str(tmp_path / 'reads'), str(tmp_path / 'popmap.tsv'), str(tmp_path), seed=1)
+    log = capsys.readouterr().out
+    assert 'Sequenced 0 read pairs in 1 samples.' in log and 'Warning: 1 samples do not have any reads.' in log

@@ -4,7 +4,7 @@ Working plan for version 1.3.0, developed on the `dev` branch. Update this file 
 
 **Status (2027-01-02):** the code has been split into modules (section 5), and all of them have been reviewed (section 11). Bugs 1 to 8 were fixed in version 1.2.5, and bugs 9 to 13 are fixed on `dev`. The `msprime` update is also done (section 8).
 
-**Next:** fix the problems found in the review, in the order of section 11. Groups 1 to 5 and 7 are done. Next are more details in the log (section 9), and running the tests with GitHub Actions. The weights for the incomplete digestion (group 6) need to be discussed first.
+**Next:** fix the problems found in the review, in the order of section 11. Groups 1 to 5 and 7 are done. Next is running the tests with GitHub Actions. The weights for the incomplete digestion (group 6) need to be discussed first.
 
 ## Contents
 
@@ -178,7 +178,7 @@ Run the tests from the repository:
 pytest
 ```
 
-`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 563 tests in total (2027-01-02). When results are expected to change, save a new baseline and commit it with the change:
+`test_baseline.py` compares the output of 14 small seeded runs with the checksums in `tests/baseline.json`. They depend on the package versions, and were made with Python 3.11, `msprime` 1.4.4, `numpy` 2.4.6, `scipy` 1.17.1, `tskit` 1.0.3, and `decoratio` 1.0.5, on macOS (arm64). With other versions, these tests are skipped. **Check that they are not skipped**, especially in changes that should not alter the results. There are 566 tests in total (2027-01-02). When results are expected to change, save a new baseline and commit it with the change:
 
 ```sh
 pytest tests/test_baseline.py --update-baseline
@@ -227,7 +227,7 @@ With each module:
 Statistical checks (slower):
 
 - [x] Insert sizes (`test_library.py`), and mutation types (`test_mutations.py`, `test_simulated_variants.py`), match the requested values
-- [ ] PCR duplicates match the rate reported in the log
+- [x] PCR duplicates match the rate reported in the log
 - [ ] Positive and negative loci have similar diversity
 
 Later:
@@ -617,7 +617,7 @@ Requested by Angel:
 
 From comments in the code:
 
-- [ ] Improve the log messages of each step: number of variants in the loci and in their cutsites, alleles, dropped alleles, and reads
+- [x] Improve the log messages of each step: number of variants in the loci and in their cutsites, alleles, dropped alleles, and reads. They are counted in `filter_rad_variants` and `sequence_sample`, without reading the files again.
 
 Documentation and release:
 

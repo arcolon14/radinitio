@@ -124,7 +124,7 @@ def test_variant_coordinates(seq, loci_dict, library_opts, ref_len, alt):
         assert variant.cut_variants == [False]
 
 
-def test_filter_variants(seq, loci_dict, library_opts, tmp_path):
+def test_filter_variants(seq, loci_dict, library_opts, tmp_path, capsys):
     '''Loci of each variant. Those outside of the loci, or in other chromosomes, are not included.'''
     positive, negative = ( get_locus(loci_dict, strand) for strand in ('positive', 'negative') )
     def substitution(position):
@@ -139,6 +139,11 @@ def test_filter_variants(seq, loci_dict, library_opts, tmp_path):
     assert [ (v.type, v.cut_variants[0], v.geno) for v in found[negative.id] ] \
         == [('deletion', False, '1000'), ('substitution', False, '0110'), ('substitution', True, '0110')]
     assert [ (v.type, v.cut_variants[0]) for v in found[positive.id] ] == [('substitution', True), ('substitution', False)]
+    # The variant in the cutsite is in both loci, but it is only counted once
+    log = capsys.readouterr().out
+    n_loci = sum( len(loci) for loci in loci_dict.values() )
+    assert f'Found 4 of the 6 variants in the {n_loci} retained loci (mean of {5 / n_loci:.1f} per locus)' in log
+    assert 'where they drop alleles: 1\n' in log and f'Loci without variants: {n_loci - 2} ' in log
     write_master_vcf(tmp_path / 'ri_master.vcf.gz', variants, chrom='chr2')
     assert ri.filter_rad_variants(loci_dict, positions, str(tmp_path), {'chr1' : ri.Chromosome('chr1', seq)}, library_opts) == {}
 
