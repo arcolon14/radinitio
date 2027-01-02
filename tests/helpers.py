@@ -6,7 +6,9 @@ Positions are 0-based genome indexes unless noted. Variants are tuples of
 characters per sample, e.g., '1000' for two samples.
 '''
 import gzip
+import itertools
 import random
+import re
 import sys
 from unittest import mock
 
@@ -72,6 +74,28 @@ def expected_allele(seq, locus, variants):
     return ri.rev_comp(allele) if locus.dir == 'negative' else allele
 
 
+def expected_cigar(locus, variants):
+    '''Expected CIGAR of an allele, made one base at a time in the direction of the chromosome.'''
+    ops = { i : 'M' for i in range(locus.sta, locus.end + 1) }
+    for position, ref, alt, _ in variants:
+        for i in range(position + 1, position + len(ref)):
+            if i in ops:
+                ops[i] = 'D'
+        # Variants outside of the locus do not matter
+        if len(alt) > 1 and position in ops:
+            ops[position] += 'I' * (len(alt) - 1)
+    text = ''.join( ops[i] for i in sorted(ops) )
+    if locus.dir == 'negative':
+        text = text[::-1]
+    return ''.join( f'{len(list(group))}{op}' for op, group in itertools.groupby(text) )
+
+
+def cigar_lengths(cigar):
+    '''Number of bases in the reference and in the allele.'''
+    sizes = { op : sum( int(size) for size in re.findall(rf'(\d+){op}', cigar) ) for op in 'MID' }
+    return sizes['M'] + sizes['D'], sizes['M'] + sizes['I']
+
+
 def write_master_vcf(path, variants, chrom='chr1'):
     n_samples = len(variants[0][3]) // 2
     samples = [ f'msp_{i}' for i in range(n_samples) ]
@@ -128,9 +152,10 @@ def alleles_from_variants(seq, variants, library_opts, work_dir):
     for sample in range(len(variants[0][3]) // 2):
         for direction, locus in loci.items():
             for allele in (0, 1):
-                allele_seq, _, dropped = ri.create_allele(
+                allele_seq, cigar, dropped = ri.create_allele(
                     locus.seq, rad_variants.get(locus.id, []), allele, sample, library_opts)
                 if not dropped:
+                    assert cigar_lengths(cigar) == (len(locus.seq), len(allele_seq))
                     alleles[(sample, direction, allele)] = allele_seq
     return loci, alleles
 

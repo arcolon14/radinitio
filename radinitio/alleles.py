@@ -28,6 +28,7 @@ import sys
 
 import numpy as np
 
+from .cigar import build_cigar
 from .genome import join_ids
 from .library import LibraryOptions
 from .loci import double_digest
@@ -56,15 +57,15 @@ def create_allele(
         library_opts :       (LibraryOptions) Library options
     Returns:
         allele_seq : (str) Sequence of the allele. It is incomplete if a variant alters the main cutsite
-        cigar :      (str) For now, the same in all the alleles (e.g., 1000M)
+        cigar :      (str) Alignment of the allele to the sequence of the locus, e.g., `300M2D698M`. Like
+                     the sequence, it is incomplete if a variant alters the main cutsite
         dropped :    (int) 0 if the allele is kept, 1 if it loses the main cutsite, or 2 if it does not
                      have any second cutsites in the insert size range (only in ddRAD). If both, it is 1
     '''
     assert isinstance(library_opts, LibraryOptions)
     # One element per base. Insertions add bases to an element, and deletions make it empty.
     seq_list = list(ref_locus_sequence)
-    # TODO: Set the CIGARs
-    cigar = f'{library_opts.base_len}M'
+    indels = set() # Indexes of the elements with indels
     dropped = 0
     for variant in locus_variants:
         assert isinstance(variant, RADVariant)
@@ -80,10 +81,13 @@ def create_allele(
             continue
         if variant.type in ('substitution', 'insertion'):
             seq_list[variant.pos] = variant.alts[genotype-1]
+            if variant.type == 'insertion':
+                indels.add(variant.pos)
         elif variant.type == 'deletion':
             # The deleted bases are those after the position of the variant. They can continue after the locus.
             for i in range(variant.pos + 1, min(variant.pos + len(variant.ref), len(seq_list))):
                 seq_list[i] = ''
+                indels.add(i)
     allele_seq = ''.join(seq_list)
     # FIXME: New cutsites made by the variants of the allele do not shorten it
     if not allele_seq.startswith(library_opts.renz_1.remainder):
@@ -92,7 +96,7 @@ def create_allele(
     if not dropped and library_opts.type == 'ddrad':
         if not double_digest(allele_seq, library_opts.renz_2, library_opts):
             dropped = DROPPED_SECOND_CUTSITE
-    return allele_seq, cigar, dropped
+    return allele_seq, build_cigar(seq_list, indels), dropped
 
 def extract_sample_alleles(
         loci_dict : dict,

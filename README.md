@@ -954,19 +954,27 @@ chr6       27346    pos      kept
 The `rad_alleles/` directory contains per-individual gzipped fasta files containing the RAD alleles for each simulated sample. For each allele, the fasta headers contains the following information:
 
 ```sh
->reference_locus_id:sample_id:allele_i
+>reference_locus_id:sample_id:allele_i cig=cigar
 ```
 
 Here, `reference_locus_id` refers to the original reference locus the allele was generated. `sample_id` is the sample ID in the population map, and `allele_i` refers to the allele number (`a1` or `a2` in diploid individuals).
 
+`cigar` is the alignment of the allele to its reference locus, in the direction of the locus (i.e., starting from the cutsite). The operations are:
+
+* `M`: bases present in both, either the same or with a substitution.
+* `D`: bases of the reference locus that are deleted in the allele.
+* `I`: bases inserted in the allele.
+
+For example, `300M2D698M` has a deletion of two bases after the first 300. `M` and `D` always add up to the length of the reference locus, and `M` and `I` to the length of the allele.
+
 ```sh
->t0n:ri_pop1_01:a1
+>t0n:ri_pop1_01:a1 cig=1000M
 TGCAGGCACGCAAGCGGCTCTAGGGATTCCTTGAGAGGAAAAATGCAACGCTGGTTTAACG...
->t0n:ri_pop1_01:a2
+>t0n:ri_pop1_01:a2 cig=1000M
 TGCAGGCACGCAAGCGGCTCTAGGGATTCCTTGAGAGGAAAAATGCAACGCTGGTTTAACG...
->t1p:ri_pop1_01:a1
+>t1p:ri_pop1_01:a1 cig=1000M
 TGCAGGGGCCCCCGCACCACACGTTGGGAACCCCTGATTGACCAGAAACATATTAAAGTTG...
->t1p:ri_pop1_01:a2
+>t1p:ri_pop1_01:a2 cig=1000M
 TGCAGGGGCCCCCGCACCACACGTTGGGAACCCCTGATTGACCACAAACATATTAAAGTTG...
 ```
 
@@ -1081,6 +1089,7 @@ If you have any questions or are encountering any problems when running **RADini
 * Feature: Added a VCF with the variants of the RAD loci (`rad_alleles/rad_loci.vcf.gz`), with their position in the locus and in the genome. Dropped alleles have missing genotypes, and the variants that alter the main cutsite are labelled.
 * Feature: The `dropped_alleles.tsv.gz` file now has the reason why each allele was dropped: `1` if it lost the main cutsite, and `2` if it lost the second cutsite in ddRAD libraries. Previously, all the dropped alleles had a `1`.
 * Feature: The log now has a summary of the dropped alleles. `summarize_dropped_alleles()` gives the numbers of each sample and each locus in Python, and `get_sample_dropped_alleles()` the dropped alleles of one sample.
+* Feature: The headers of the alleles now have their real CIGAR, aligned to the reference locus (e.g., `cig=300M2D698M`). Previously, all the alleles had the same one, even with indels.
 * Bug Fix: The `lognormal` and `logskewnormal` PCR models now finish in under a second with the default options. Previously, they were too slow to be used. The `inheff` and `inheffbeta` models are also faster with many PCR cycles.
 * Bug Fix: PCR duplicate rates are now correct with a high depth/complexity ratio. Previously, they could be reported as 0%. RADinitio now stops if the ratio is too high for the PCR model.
 * Bug Fix: New model for PCR errors, in which each copy of a molecule can have a new error. Previously, each clone could only have one, so PCR errors were too rare in libraries with many PCR cycles, or with the log-normal models. The `max_iter` option of `PCRDups()` was removed, along with four functions of the previous model: `mutated_node_freq()`, `prob_pcr_no_error()`, `per_clone_no_error_prob_log_dist()`, and `generate_mut_node_log_distrib()`. `adjust_dist_of_ampl_errors()` was replaced by `get_ampl_error_distrib()`.

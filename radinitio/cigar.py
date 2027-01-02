@@ -22,7 +22,37 @@ CIGAR strings of alleles and reads.
 # along with RADinitio. If not, see <http://www.gnu.org/licenses/>.
 #
 
-# These functions are not used for now. They are kept to add the CIGARs of the alleles and reads.
+def build_cigar(bases : list, indels : set) -> str:
+    '''
+    Make the CIGAR of an allele, aligned to its reference locus. Substitutions are matches (`M`).
+    Args:
+        bases :  (list) Sequence of the allele, with one element per base of the reference locus. It
+                 is empty if the base is deleted, or has several bases if there is an insertion after it
+        indels : (set) Indexes of the elements that can have indels. All the others have one base
+    Returns:
+        cigar : (str) CIGAR, e.g., `300M2D698M`. `M` and `D` add up to the length of the locus
+    '''
+    operations = [] # Size and type of each operation
+    def add(size, op_type):
+        if size == 0:
+            return
+        if operations and operations[-1][1] == op_type:
+            operations[-1][0] += size
+        else:
+            operations.append([size, op_type])
+    previous = 0
+    for i in sorted(indels):
+        add(i - previous, 'M')
+        if bases[i] == '':
+            add(1, 'D')
+        else:
+            add(1, 'M')
+            add(len(bases[i]) - 1, 'I')
+        previous = i + 1
+    add(len(bases) - previous, 'M')
+    return ''.join( f'{size}{op_type}' for size, op_type in operations )
+
+# The next functions are not used for now. They are kept to add the CIGARs of the reads.
 
 def split_cigar_str(cigar : str) -> list:
     '''

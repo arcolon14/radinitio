@@ -6,7 +6,7 @@ import gzip
 import pytest
 
 import radinitio as ri
-from helpers import (apply_variants, expected_allele, make_variant, plant, random_sequence, read_alleles,
+from helpers import (apply_variants, cigar_lengths, expected_allele, expected_cigar, make_variant, plant, random_sequence, read_alleles,
                      read_master_vcf, write_fasta, write_master_vcf)
 
 SITES = {'EcoRI' : 'GAATTC', 'MspI' : 'CCGG'}
@@ -98,16 +98,35 @@ def test_reference_alleles_match_genome(run):
             assert run.genome[chrom][position:position+len(ref)] == ref
 
 
+def read_cigars(run):
+    '''Returns { (sample, locus_id, allele_index) : CIGAR }, from the headers of the alleles.'''
+    cigars = {}
+    for sample in run.samples:
+        for header, _ in ri.load_sample_alleles(sample, str(run.run_dir / 'rad_alleles')):
+            name, cigar = header.split(' cig=')
+            locus_id, _, allele = name.split(':')
+            cigars[(sample, locus_id, int(allele[1:]) - 1)] = cigar
+    return cigars
+
+
+def test_cigars_match_the_lengths(run):
+    '''In all the alleles, including those with indels at the ends.'''
+    lengths = { locus.id : len(locus.seq) for locus in run.loci }
+    for (sample, locus_id, allele), cigar in read_cigars(run).items():
+        assert cigar_lengths(cigar) == (lengths[locus_id], len(run.alleles[sample][(locus_id, allele)]))
+
+
 @pytest.mark.parametrize('strand', ['positive', 'negative'])
 def test_alleles_can_be_rebuilt(run, strand):
     '''
-    Rebuild every allele from the genome, the VCF, and the genotypes.
+    Rebuild every allele and its CIGAR from the genome, the VCF, and the genotypes.
 
     Skips alleles without a single clear answer: those with an indel at the cutsite (see
     test_alleles.py) or at the far end of the locus, and those with two variants at the
     same position (see the open questions in DEVELOPMENT.md).
     '''
-    compared = with_variants = several = 0
+    compared = with_variants = several = with_indels = 0
+    cigars = read_cigars(run)
     reasons = set()
     wrong = []
     site_len = len(run.library_opts.renz_1.cutsite)
@@ -140,7 +159,10 @@ def test_alleles_can_be_rebuilt(run, strand):
                 with_variants += expected != locus.seq
                 if run.alleles[sample].get((locus.id, allele)) != (None if dropped else expected):
                     wrong.append((sample, locus.id, allele))
-    assert compared > 50 and with_variants > 50 and several > 10, several
+                if not dropped:
+                    assert cigars[(sample, locus.id, allele)] == expected_cigar(locus, carried)
+                    with_indels += len(indels) > 0
+    assert compared > 50 and with_variants > 50 and several > 10 and with_indels > 50, (several, with_indels)
     # Few alleles lose the second cutsite, so some runs do not have any
     assert {0, 1} <= reasons
     assert not wrong, f'{len(wrong)} of {compared} alleles are wrong, e.g., {wrong[:3]}'

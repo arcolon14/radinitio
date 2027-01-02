@@ -47,7 +47,7 @@ from .loci import (
 from .variants import (
     RADVariant, read_trees, read_vcf, read_simulated_variants, remove_unused_alleles, merge_vcf, create_rad_pos_set_dict, is_in_cutsite, move_indel_from_cutsite, variant_vcf_to_rad,
     get_sample_indexes, filter_rad_variants, write_loci_vcf)
-from .cigar import split_cigar_str, extract_read_cigar
+from .cigar import build_cigar, split_cigar_str, extract_read_cigar
 from .alleles import (
     create_allele, extract_sample_alleles, extract_rad_alleles, read_dropped_alleles, summarize_dropped_alleles,
     get_sample_dropped_alleles, report_dropped_alleles, load_sample_alleles)

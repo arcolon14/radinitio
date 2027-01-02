@@ -120,7 +120,7 @@ def test_dropped_alleles(sdrad):
     '''Losing the main cutsite, by a variant or by the sequence.'''
     seq = sdrad.renz_1.remainder + 'ACGTACGT'
     cut = ri.RADVariant('t1p', 1, 'A', ['C'], '01', [True])
-    assert ri.create_allele(seq, [cut], 0, 0, sdrad) == (seq, '1000M', False)
+    assert ri.create_allele(seq, [cut], 0, 0, sdrad) == (seq, f'{len(seq)}M', False)
     assert ri.create_allele(seq, [cut], 1, 0, sdrad)[2]
     assert ri.create_allele('C' + seq, [], 0, 0, sdrad)[2]
 
@@ -146,9 +146,9 @@ def test_variants_at_the_ends(sdrad):
     outside = [ ri.RADVariant('t1p', position, 'A', ['C'], '11') for position in (-1, n) ]
     assert ri.create_allele(seq, outside, 0, 0, sdrad)[0] == seq
     deletion = ri.RADVariant('t1p', n - 3, 'CGTTT', ['C'], '11')
-    assert ri.create_allele(seq, [deletion], 0, 0, sdrad)[0] == seq[:-2]
+    assert ri.create_allele(seq, [deletion], 0, 0, sdrad)[:2] == (seq[:-2], f'{n-2}M2D')
     insertion = ri.RADVariant('t1p', n - 1, 'T', ['TGG'], '11')
-    assert ri.create_allele(seq, [insertion], 0, 0, sdrad)[0] == seq + 'GG'
+    assert ri.create_allele(seq, [insertion], 0, 0, sdrad)[:2] == (seq + 'GG', f'{n}M2I')
 
 
 def write_vcf_header(tmp_path, samples):
@@ -174,9 +174,9 @@ def test_allele_files(sdrad, tmp_path, with_log):
     ri.extract_rad_alleles(loci, variants, str(tmp_path / 'popmap.tsv'), vcf, str(tmp_path / 'alleles'), sdrad, log_f=log)
     alternative = seq[:6] + 'G' + seq[7:]
     assert ri.load_sample_alleles('one', str(tmp_path / 'alleles')) == [
-        ('t1p:one:a1 cig=1000M', seq), ('t2p:one:a1 cig=1000M', alternative), ('t2p:one:a2 cig=1000M', seq)]
+        ('t1p:one:a1 cig=13M', seq), ('t2p:one:a1 cig=13M', alternative), ('t2p:one:a2 cig=13M', seq)]
     assert ri.load_sample_alleles('two', str(tmp_path / 'alleles')) == [
-        ('t1p:two:a1 cig=1000M', seq), ('t1p:two:a2 cig=1000M', seq), ('t2p:two:a1 cig=1000M', seq), ('t2p:two:a2 cig=1000M', alternative)]
+        ('t1p:two:a1 cig=13M', seq), ('t1p:two:a2 cig=13M', seq), ('t2p:two:a1 cig=13M', seq), ('t2p:two:a2 cig=13M', alternative)]
     if with_log:
         with gzip.open(tmp_path / 'dropped.gz', 'rt') as table:
             assert table.read() == 'locus\tallele\tone\ttwo\nt1p\ta1\t0\t0\nt1p\ta2\t1\t0\nt2p\ta1\t0\t0\nt2p\ta2\t0\t0\n'
